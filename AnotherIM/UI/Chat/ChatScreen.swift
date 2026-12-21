@@ -544,22 +544,30 @@ private extension ChatScreen {
                         onPickerError: viewModel.reportAttachmentPickerError,
                         onEdit: viewModel.edit,
                         onSend: { text, replyTo, options in
-                            if viewModel.pendingForward != nil {
-                                return await viewModel.sendPendingForward(comment: text, options: options)
+                            let sent = if viewModel.pendingForward != nil {
+                                await viewModel.sendPendingForward(comment: text, options: options)
+                            } else if !viewModel.tray.isEmpty {
+                                await viewModel.sendTray(text, replyTo: replyTo, options: options)
+                            } else {
+                                await viewModel.sendMessage(text, replyTo: replyTo, options: options)
                             }
-                            if !viewModel.tray.isEmpty {
-                                return await viewModel.sendTray(text, replyTo: replyTo, options: options)
-                            }
-                            return await viewModel.sendMessage(text, replyTo: replyTo, options: options)
+                            // one's own message is waited for at the newest row, wherever the reader was
+                            if sent { jumpToLatest() }
+                            return sent
                         },
                         voiceNotes: ComposerVoiceNotes(
                             isInCall: { env.calls?.hasLiveCall ?? false },
                             callChanges: env.calls?.objectWillChange,
                             send: { url, milliseconds in
+                                jumpToLatest()
                                 await viewModel.sendVoiceNote(fileURL: url, durationMilliseconds: milliseconds)
                             }
                         ),
-                        stickers: ComposerStickers(library: viewModel.stickerLibrary, send: viewModel.sendSticker),
+                        stickers: ComposerStickers(library: viewModel.stickerLibrary) { sticker, replyTo in
+                            let sent = await viewModel.sendSticker(sticker, replyTo: replyTo)
+                            if sent { jumpToLatest() }
+                            return sent
+                        },
                         forwarding: viewModel.pendingForward,
                         onCancelForwarding: { viewModel.pendingForward = nil },
                         onDropFiles: takeDropped,

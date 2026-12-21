@@ -382,6 +382,102 @@ extension ScrollEngineBehaviourTests {
     }
 }
 
+// MARK: - The end followed
+extension ScrollEngineBehaviourTests {
+    /// the row as a picture or a link preview leaves it once loaded: much taller than it was drawn
+    private func grown(_ index: Int) -> TackyMessage {
+        var fields = ScrollEngineFixtures.message(index: index).raw.objectValue
+        fields["content"] = ["type": "text", "body": .string(String(repeating: "a picture's worth of words, ", count: 30))]
+        return TackyMessage(.object(fields))
+    }
+
+    func testTheLastRowGrowingAtTheEndKeepsTheEnd() {
+        let host = open(count: 40)
+        var messages = ScrollEngineFixtures.messages(count: 40)
+        let before = host.visibleRows().last?.frame.height ?? 0
+        messages[39] = grown(39)
+        patch(host, messages, 39)
+        host.pump(0.05)
+        XCTAssertGreaterThan(host.visibleRows().last?.frame.height ?? 0, before + 100)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+        XCTAssertEqual(host.model.atBottom, true)
+    }
+
+    func testARowLandingAfterTheLastGrewIsFollowed() {
+        let host = open(count: 40)
+        var messages = ScrollEngineFixtures.messages(count: 40)
+        messages[39] = grown(39)
+        patch(host, messages, 39)
+        append(host, &messages, index: 40)
+        host.pump(0.05)
+        XCTAssertEqual(host.visibleRows().last?.id, host.model.items.last?.id)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+        host.pump(until: { host.model.atBottom })
+        XCTAssertEqual(host.model.atBottom, true, "no button to the latest")
+    }
+
+    /// a tall newest row moved to the server's stamp (a picture or a link preview sent) is another row, estimated
+    /// short again: the end is kept, and the next row lands under it and is followed
+    func testATallLastRowMovedToAnotherStampKeepsTheEnd() {
+        let host = open(count: 40)
+        var messages = ScrollEngineFixtures.messages(count: 40)
+        messages.append(grown(40))
+        host.model.items = ChatScreenLayout.buildItems(messages)
+        host.pump(0.05)
+        var fields = messages[40].raw.objectValue
+        fields["timestamp"] = .number(Double(ScrollEngineFixtures.base + 40 * ScrollEngineFixtures.minute + 1))
+        messages[40] = TackyMessage(.object(fields))
+        host.model.items = ChatScreenLayout.buildItems(messages)
+        host.pump(0.05)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1, host.geometry)
+        append(host, &messages, index: 41)
+        host.pump(0.05)
+        XCTAssertEqual(host.collectionView.numberOfItems(inSection: 0), host.model.items.count, "not held back")
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1, host.geometry)
+        host.pump(until: { host.model.atBottom })
+        XCTAssertEqual(host.model.atBottom, true, "no button to the latest")
+    }
+
+    /// an own send goes to the newest row before the row is back from the engine: the row lands under the
+    /// scroll on its way or after it, and is followed
+    func testAnOwnSendFromUpInTheHistoryEndsAtTheNewRow() {
+        let host = open(count: 100)
+        var messages = ScrollEngineFixtures.messages(count: 100)
+        host.collectionView.contentOffset.y -= 2000
+        host.pump(0.05)
+        messages[99] = grown(99)
+        patch(host, messages, 99)
+        host.model.scroll(.scrollToBottom(animated: true))
+        host.pump(0.03)
+        append(host, &messages, index: 100)
+        host.pump(until: { !host.collectionView.isScrollAnimating && host.isAtBottom && host.visibleRows().last?.id == host.model.items.last?.id })
+        host.pump(0.1)
+        XCTAssertEqual(host.visibleRows().last?.id, host.model.items.last?.id)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1, host.geometry)
+        host.pump(until: { host.model.atBottom })
+        XCTAssertEqual(host.model.atBottom, true)
+    }
+
+    func testAReaderUpInTheHistoryIsNotMovedByTheLastRowGrowingOrARowLanding() throws {
+        let host = open(count: 100)
+        var messages = ScrollEngineFixtures.messages(count: 100)
+        host.collectionView.contentOffset.y -= 1500
+        host.pump(0.05)
+        let anchor = try XCTUnwrap(host.visibleRows().first)
+        let anchorY = host.screenY(of: anchor.id)
+        messages[99] = grown(99)
+        patch(host, messages, 99)
+        XCTAssertEqual(host.screenY(of: anchor.id), anchorY)
+        append(host, &messages, index: 100)
+        XCTAssertEqual(host.screenY(of: anchor.id), anchorY)
+        XCTAssertFalse(host.isAtBottom)
+    }
+}
+
 extension ScrollEngineBehaviourTests {
     /// the opening's landing on the new messages line with the rows under it not measured yet: they are measured
     /// where the list stands before the line's place is taken from them, else their estimates put it at the end

@@ -449,6 +449,9 @@ private extension ScrollEngineCoordinator {
             }
         }
         isApplyingUpdate = false
+        // the rows that came in measured now, with animations off: laid out later, a row gone from the end had
+        // uikit slide the offset to where the estimates put the end, the list busy all the while
+        UIView.performWithoutAnimation { collectionView.layoutIfNeeded() }
 
         // A page that did not fill the room above: the next one.
         if let topRow, let index = items.firstIndex(where: { $0.id == topRow.id }), index > topRow.index,

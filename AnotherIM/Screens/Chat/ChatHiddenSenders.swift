@@ -192,13 +192,13 @@ final class ChatHiddenSenders: ObservableObject {
         return hidden(keys, room: room, sender: Sender(occupantID: occupant?.occupantId ?? occupantID, jid: jid, nick: nick))
     }
 
-    /// The sender of another's room message: its occupant id and nick, and the real JID the room shows behind the
-    /// nick; none for ours, a notice, a withdrawn or unreadable row.
-    nonisolated static func sender(of message: TackyMessage, realJID: (String) -> String?) -> Sender? {
+    /// The sender of another's room message: its occupant id and nick, and their real JID where the room shows it;
+    /// none for ours, a notice, a withdrawn or unreadable row.
+    nonisolated static func sender(of message: TackyMessage, jids: RoomRealJIDs) -> Sender? {
         guard !message.isOutgoing, !message.retracted, message.unreadable.isEmpty, message.call == nil else { return nil }
         let nick = message.nick
         guard !nick.isEmpty || !message.occupantID.isEmpty else { return nil }
-        return Sender(occupantID: message.occupantID, jid: nick.isEmpty ? "" : realJID(nick) ?? "", nick: nick)
+        return Sender(occupantID: message.occupantID, jid: jids.author(occupantID: message.occupantID, nick: nick), nick: nick)
     }
 }
 
@@ -218,15 +218,21 @@ enum ChatHideAct {
 }
 
 /// The rows a room folds (`ChatRowMarks`): its hidden people's keys, the rows shown by Show, and the real JIDs the
-/// room showed behind the nicks when marked
+/// room showed when marked
 struct ChatHidingMark: Equatable {
     let room: String
     let keys: Set<String>
     let shown: Set<TackyMessageKey>
-    let realJIDs: [String: String]
+    let realJIDs: RoomRealJIDs
 
     func veils(_ message: TackyMessage) -> Bool {
-        guard !keys.isEmpty, let sender = ChatHiddenSenders.sender(of: message, realJID: { realJIDs[$0] }) else { return false }
+        guard !keys.isEmpty, let sender = ChatHiddenSenders.sender(of: message, jids: realJIDs) else { return false }
         return ChatHiddenSenders.hidden(keys, room: room, sender: sender) && !(TackyMessageKey(message).map(shown.contains) ?? false)
+    }
+
+    /// Whether a mention is from someone hidden; Show on its row changes nothing.
+    func hides(_ row: ChatMentions.Row) -> Bool {
+        let jid = realJIDs.author(occupantID: row.occupantID, nick: row.nick)
+        return ChatHiddenSenders.hidden(keys, room: room, sender: .init(occupantID: row.occupantID, jid: jid, nick: row.nick))
     }
 }

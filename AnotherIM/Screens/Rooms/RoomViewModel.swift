@@ -259,10 +259,12 @@ final class RoomViewModel: ObservableObject {
 
     /// The real JIDs the room shows, once per flush.
     private func refreshRealJIDs() {
-        var jids: [String: String] = [:]
+        var jids = RoomRealJIDs()
         for occupant in state.occupants.values {
             if let jid = occupant.jid, !jid.isEmpty {
-                jids[occupant.nick] = String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+                let bare = String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+                jids.byNick[occupant.nick] = bare
+                if let id = occupant.occupantId, !id.isEmpty { jids.byOccupantID[id] = bare }
             }
         }
         authors.setRealJIDs(jids)

@@ -119,6 +119,24 @@ final class MentionJumpTests: XCTestCase {
         XCTAssertNil(mentions.next())
     }
 
+    func testAMentionFromSomeoneHiddenIsSkippedUntilTheyAreShownAgain() {
+        var mentions = ChatMentions()
+        var theirs = ChatMentions.Row(timestamp: 10, id: "a")
+        theirs.occupantID = "A"
+        theirs.nick = "ann"
+        mentions.add([theirs, ChatMentions.Row(timestamp: 20, id: "b")], after: 0)
+        let room = "team@conference.example.org"
+        let mark = ChatHidingMark(room: room, keys: ["hide/\(room)/occ:A"], shown: [], realJIDs: RoomRealJIDs())
+        mentions.skip(mark.hides)
+        XCTAssertEqual(mentions.unread, [20])
+        XCTAssertFalse(mentions.add([theirs], after: 0), "held apart, not new")
+        mentions.skip { _ in false }
+        XCTAssertEqual(mentions.unread, [10, 20])
+        mentions.skip(mark.hides)
+        XCTAssertEqual(mentions.next(), 20)
+        XCTAssertNil(mentions.next())
+    }
+
     func testSeekStopsAtTheCountTheListGives() async {
         let pages = SeekPages(rows: (1 ... 1000).map { Int64($0) })
         let found = await ChatMentions.seek(after: 0, wanted: 2) { after, limit in await pages.read(after: after, limit: limit) }

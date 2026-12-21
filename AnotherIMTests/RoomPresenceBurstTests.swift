@@ -40,7 +40,7 @@ extension RoomViewModelTests {
         let flushes = Int(took / RoomViewModel.steadyGap) + 3
         let asks = transport.calls("color", "batch").count - colorAsks
         print("500-occupant join: \(took), room \(page.roomPublishes), authors \(page.authorPublishes), draws \(page.draws), section builds \(page.builds), colour asks \(asks)")
-        XCTAssertEqual(model.authors.realJIDs.count, 502)
+        XCTAssertEqual(model.authors.realJIDs.byNick.count, 502)
         XCTAssertEqual(model.memberRows.count, 502)
         XCTAssertLessThanOrEqual(page.roomPublishes, flushes, "the room, per flush")
         XCTAssertLessThanOrEqual(page.authorPublishes, flushes * 2, "the real JIDs and the colours, per flush")

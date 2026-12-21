@@ -245,6 +245,8 @@ final class ChatViewModel: ObservableObject {
     /// The room's `start` was called for this stay and waits for its `stop`.
     private var holdsRoom = false
     private var marksChange: [AnyCancellable] = []
+    /// the room's hidden people as the rows were last marked
+    private var hiding: ChatHidingMark?
     /// The rows' pin glyphs and check circles, kept (ChatSelection.swift).
     private var marks: ChatRowMarks
     /// `strangerBounced` for the window as it is; `nil` once it changed.
@@ -408,7 +410,10 @@ final class ChatViewModel: ObservableObject {
             // a hidden sender's rows fold, a Show unfolds one, and a JID the room shows finds a person hidden by it
             marksChange.append(hidden.$keys.combineLatest(hidden.$shown, authors.$realJIDs).sink { [weak self] keys, shown, jids in
                 guard let self else { return }
-                marks.set(hiding: ChatHidingMark(room: hidden.room, keys: keys, shown: shown, realJIDs: jids))
+                let mark = ChatHidingMark(room: hidden.room, keys: keys, shown: shown, realJIDs: jids)
+                marks.set(hiding: mark)
+                hiding = mark
+                skipHiddenMentions()
                 objectWillChange.send()
             })
         }
@@ -1829,8 +1834,22 @@ final class ChatViewModel: ObservableObject {
                 try await api.messageHistory(acc, chat: chat, limit: limit, tag: tag, after: after)
             }
             guard let self, self.visit == visit, !found.isEmpty else { return }
-            mentions.add(found, after: markedRead)
+            addMentions(found)
         }
+    }
+
+    private func addMentions(_ rows: [ChatMentions.Row]) {
+        var next = mentions
+        guard next.add(rows, after: markedRead) else { return }
+        if let hiding { next.skip(hiding.hides) }
+        mentions = next
+    }
+
+    private func skipHiddenMentions() {
+        guard let hiding else { return }
+        var next = mentions
+        next.skip(hiding.hides)
+        if next != mentions { mentions = next }
     }
 
     /// To the oldest mention not jumped to yet.
@@ -3028,7 +3047,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
             if message.isOutgoing { dropNewMessages() }
-            if isGroupChat, ChatMentions.counts(message) { mentions.add([ChatMentions.Row(message)], after: markedRead) }
+            if isGroupChat, ChatMentions.counts(message) { addMentions([ChatMentions.Row(message)]) }
             noteRunTold(message)
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open

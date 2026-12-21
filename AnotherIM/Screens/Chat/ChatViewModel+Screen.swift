@@ -17,7 +17,7 @@ extension ChatViewModel {
     /// What a room message's menu offers of hiding its sender (anotherim-js hide-sender.ts): Hide messages from
     /// ‹nick› on another's message, for anyone in the room but a visitor; Show or Hide, and Stop hiding, once hidden
     func hideMenu(_ message: TackyMessage) -> ChatHideMenu {
-        guard let hidden, let room, let sender = ChatHiddenSenders.sender(of: message, realJID: { room.authors.realJIDs[$0] }) else { return .none }
+        guard let hidden, let room, let sender = ChatHiddenSenders.sender(of: message, jids: room.authors.realJIDs) else { return .none }
         if hidden.hides(sender) { return hidden.isShown(message) ? .shown : .folded }
         // a visitor has no voice in the room, and no hiding either
         guard !room.abilities.canRequestVoice else { return .none }
@@ -25,7 +25,7 @@ extension ChatViewModel {
     }
 
     func hide(_ act: ChatHideAct, on message: TackyMessage) {
-        guard let hidden, let room, let sender = ChatHiddenSenders.sender(of: message, realJID: { room.authors.realJIDs[$0] }) else { return }
+        guard let hidden, let room, let sender = ChatHiddenSenders.sender(of: message, jids: room.authors.realJIDs) else { return }
         switch act {
         case .hide: hidden.hide(sender)
         case .stop: hidden.unhide(sender)

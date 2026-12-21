@@ -12,6 +12,9 @@ struct ChatMentions: Equatable {
     struct Row: Equatable, Sendable {
         let timestamp: Int64
         let id: String
+        /// who wrote it, for `skip`
+        var occupantID = ""
+        var nick = ""
 
         init(timestamp: Int64, id: String) {
             self.timestamp = timestamp
@@ -20,6 +23,8 @@ struct ChatMentions: Equatable {
 
         init(_ message: TackyMessage) {
             self.init(timestamp: message.timestamp, id: message.rowID)
+            occupantID = message.occupantID
+            nick = message.nick
         }
     }
 
@@ -27,10 +32,12 @@ struct ChatMentions: Equatable {
     static let page = 200
     static let pages = 5
 
+    /// The rows left to jump to; those of people hidden in the room are held apart (anotherim-js `fromHidden`).
     private(set) var unread: [Int64] = []
+    private var hidden: Set<Int64> = []
     private var seen: Set<Int64> = []
-    /// the rows' ids by their stamps: the read point is moved by a row's id (libtacky 1.3)
-    private var rowIDs: [Int64: String] = [:]
+    /// by their stamps: the read point is moved by a row's id (libtacky 1.3)
+    private var rows: [Int64: Row] = [:]
 
     var count: Int { unread.count }
     var isEmpty: Bool { unread.isEmpty }
@@ -39,11 +46,18 @@ struct ChatMentions: Equatable {
     /// visit; false when there was none.
     @discardableResult
     mutating func add(_ rows: [Row], after markedRead: Int64) -> Bool {
-        let fresh = Set(rows.map(\.timestamp)).filter { $0 > markedRead && !seen.contains($0) && !unread.contains($0) }
+        let fresh = Set(rows.map(\.timestamp)).filter { $0 > markedRead && !seen.contains($0) && !unread.contains($0) && !hidden.contains($0) }
         guard !fresh.isEmpty else { return false }
-        for row in rows where !row.id.isEmpty { rowIDs[row.timestamp] = row.id }
+        for row in rows where fresh.contains(row.timestamp) { self.rows[row.timestamp] = row }
         unread = (unread + fresh).sorted()
         return true
+    }
+
+    /// Holds apart the rows whose sender is hidden, and gives back those whose sender no longer is.
+    mutating func skip(_ hides: (Row) -> Bool) {
+        let all = (unread + hidden).sorted()
+        hidden = Set(all.filter { rows[$0].map(hides) ?? false })
+        unread = all.filter { !hidden.contains($0) }
     }
 
     /// The oldest mention not jumped to yet, seen from now on.
@@ -59,16 +73,18 @@ struct ChatMentions: Equatable {
         guard let newest = unread.last else { return nil }
         seen.formUnion(unread)
         unread = []
-        return Row(timestamp: newest, id: rowIDs[newest] ?? "")
+        return Row(timestamp: newest, id: rows[newest]?.id ?? "")
     }
 
     mutating func remove(_ timestamp: Int64) {
         unread.removeAll { $0 == timestamp }
+        hidden.remove(timestamp)
     }
 
     /// The read point moved: what it passed is read.
     mutating func read(upTo timestamp: Int64) {
         unread.removeAll { $0 <= timestamp }
+        hidden = hidden.filter { $0 > timestamp }
     }
 
     /// Whether a row counts as a mention of us: someone else's live row that names us.

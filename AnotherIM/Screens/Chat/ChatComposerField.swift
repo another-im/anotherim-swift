@@ -174,8 +174,8 @@ struct ChatComposerField: UIViewRepresentable {
     /// how far the words are scrolled, for what is drawn over the first line
     var onScroll: ((CGFloat) -> Void)?
 
-    /// SharedStyle.Fonts.composer for UIKit, which the phone's field and
-    /// the prompt over this one are drawn in, at the reader's text size.
+    /// SharedStyle.Fonts.composer for UIKit, which the prompt over the field
+    /// is drawn in too, at the reader's text size.
     static var font: UIFont {
         SharedStyle.Fonts.composerUIFont
     }
@@ -251,8 +251,7 @@ struct ChatComposerField: UIViewRepresentable {
     }
 
     /// the view's words after a key; when the binding moved on since the two last agreed and the view was not told
-    /// yet (a send emptied it, the next key came before the screen's pass), the binding's and what was typed since.
-    /// the view's whole words went back into the emptied draft, and the sent message went again with the next one
+    /// yet (a send emptied it, the next key came before the screen's pass), the binding's and what was typed since
     static func words(typed: String, agreed: String, bound: String) -> String {
         guard bound != agreed else { return typed }
         guard typed.hasPrefix(agreed) else { return bound }

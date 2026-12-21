@@ -166,13 +166,7 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
 
     /// The stored word as the switch reads it.
     func isOn(stored value: String) -> Bool {
-        switch self {
-        case .preserveHistory, .profileStyles:
-            value != "0"
-
-        case .relayOnly, .legacyFileMetadata:
-            value == "1"
-        }
+        defaultOn ? value != "0" : value == "1"
     }
 
     /// The word written for the switch turned on or off.

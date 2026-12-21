@@ -24,10 +24,6 @@ struct AccountSettingsScreen: View {
     @State private var showsServerDeletionAlert = false
     @State private var showsBackupSheet = false
 
-    enum ContactsRow { case networks, privacy, blocked }
-
-    static let contactsRows: [ContactsRow] = [.networks, .privacy, .blocked]
-
     /// made once, with the page: a parent drawn again passes the expression, not a new model
     init(viewModel: @escaping @autoclosure () -> AccountSettingsViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel())
@@ -264,28 +260,19 @@ private extension AccountSettingsScreen {
 
     func contactsSection(_ account: AccountRecord) -> some View {
         KitSection(title: String(localized: "Settings.Account.contactsAndNetworks", defaultValue: "Contacts and networks")) {
-            ForEach(AccountSettingsScreen.contactsRows, id: \.self) { row in
-                switch row {
-                case .networks:
-                    SettingsLinkRow(icon: .network, title: String(localized: "Networks.title", defaultValue: "Networks")) {
-                        router.showScreen(.push) { _ in
-                            NetworksScreen(account: account.bareJID)
-                        }
-                    }
-
-                case .privacy:
-                    SettingsLinkRow(icon: .privacy, title: SettingsPage.privacy.title) {
-                        router.showScreen(.push) { _ in
-                            AccountPrivacyScreen(account: account.bareJID)
-                        }
-                    }
-
-                case .blocked:
-                    SettingsLinkRow(icon: .blocked, title: String(localized: .settingsAccountBlockingHeader)) {
-                        router.showScreen(.push) { _ in
-                            BlockedContactsScreen(appEnv: env, account: account.bareJID)
-                        }
-                    }
+            SettingsLinkRow(icon: .network, title: String(localized: "Networks.title", defaultValue: "Networks")) {
+                router.showScreen(.push) { _ in
+                    NetworksScreen(account: account.bareJID)
+                }
+            }
+            SettingsLinkRow(icon: .privacy, title: SettingsPage.privacy.title) {
+                router.showScreen(.push) { _ in
+                    AccountPrivacyScreen(account: account.bareJID)
+                }
+            }
+            SettingsLinkRow(icon: .blocked, title: String(localized: .settingsAccountBlockingHeader)) {
+                router.showScreen(.push) { _ in
+                    BlockedContactsScreen(appEnv: env, account: account.bareJID)
                 }
             }
         }

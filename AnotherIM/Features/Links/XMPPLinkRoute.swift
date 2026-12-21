@@ -21,7 +21,7 @@ import Foundation
 enum XMPPLinkRoute: Equatable, Sendable {
     case login(uri: String, jid: String)
     case invitation(uri: String, jid: String)
-    case join(room: String, password: String?, uri: String)
+    case join(room: String, password: String?)
     case chat(jid: String, body: String?)
     case contact(jid: String, name: String?)
     case register(domain: String, username: String, uri: String, invitation: Bool)
@@ -46,7 +46,7 @@ enum XMPPLinkRoute: Equatable, Sendable {
             return .contact(jid: bare, name: nil)
 
         case "join":
-            return .join(room: bare, password: nonEmpty(link.params["password"]), uri: uri)
+            return .join(room: bare, password: nonEmpty(link.params["password"]))
 
         case "message":
             return .chat(jid: bare, body: nonEmpty(link.params["body"]))

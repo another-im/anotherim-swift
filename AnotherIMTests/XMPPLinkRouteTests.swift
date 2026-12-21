@@ -48,11 +48,11 @@ final class XMPPLinkRouteTests: XCTestCase {
         let uri = "xmpp:room@conference.example.org?join;password=pw"
         XCTAssertEqual(
             XMPPLinkRoute.make(link("join", jid: "room@conference.example.org", params: ["password": "pw"]), uri: uri),
-            .join(room: "room@conference.example.org", password: "pw", uri: uri)
+            .join(room: "room@conference.example.org", password: "pw")
         )
         XCTAssertEqual(
             XMPPLinkRoute.make(link("join", jid: "room@conference.example.org"), uri: "xmpp:room@conference.example.org?join"),
-            .join(room: "room@conference.example.org", password: nil, uri: "xmpp:room@conference.example.org?join")
+            .join(room: "room@conference.example.org", password: nil)
         )
     }
 
@@ -113,7 +113,7 @@ final class XMPPLinkRouteTests: XCTestCase {
         }
 
         let join = try await XMPPLinkRoute.resolve(" xmpp:room@conference.example.org?join;password=s3 ") { try await api.accountParseUri($0) }
-        XCTAssertEqual(join, .join(room: "room@conference.example.org", password: "s3", uri: "xmpp:room@conference.example.org?join;password=s3"))
+        XCTAssertEqual(join, .join(room: "room@conference.example.org", password: "s3"))
         XCTAssertEqual(transport.last("account", "parse_uri")?.args, ["uri": "xmpp:room@conference.example.org?join;password=s3"])
 
         let plain = try await XMPPLinkRoute.resolve("xmpp:juliet@example.org") { try await api.accountParseUri($0) }
@@ -228,7 +228,7 @@ final class XMPPLinkRouteTests: XCTestCase {
     }
 
     func testAContactAndAnInvitationAreAskedAboutInTheirOwnWordsAndARoomByItsSheet() {
-        XCTAssertNil(XMPPLinkQuestion(.join(room: "club@conference.example.net", password: "pw", uri: "x"), known: false))
+        XCTAssertNil(XMPPLinkQuestion(.join(room: "club@conference.example.net", password: "pw"), known: false))
 
         let contact = XMPPLinkQuestion(.contact(jid: "juliet@example.net", name: "Juliet"), known: false)
         XCTAssertEqual(contact?.title, "Add juliet@example.net as a contact?")

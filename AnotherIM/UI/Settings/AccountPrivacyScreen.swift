@@ -1,6 +1,5 @@
 import SwiftfulRouting
 import SwiftUI
-import UIKit
 
 /// An account's privacy (libtacky 1.4.0, libtacky#88), opened from its page, as anotherim-js's account page has it
 /// (views/preferences.ts `#privacySyncCard`, `#strangersCard`, `#seenCard`): first whether this device takes the
@@ -104,18 +103,6 @@ struct PrivacyAccountsScreen: View {
         func lists(enabled: Bool) -> Bool {
             self == .privacy || enabled
         }
-
-        func page(of account: BareJID) -> Page {
-            switch self {
-            case .privacy: .accountPrivacy(account)
-            case .blocked: .blockedContacts(account)
-            }
-        }
-    }
-
-    enum Page: Equatable {
-        case accountPrivacy(BareJID)
-        case blockedContacts(BareJID)
     }
 
     @Environment(\.router) private var router
@@ -137,7 +124,7 @@ struct PrivacyAccountsScreen: View {
                         isEnabled: .constant(viewModel.isEnabled(account)),
                         avatars: env.avatars,
                         hasSwitch: false,
-                        onOpen: { open(destination.page(of: account.id)) }
+                        onOpen: { open(account.id) }
                     )
                 }
             }
@@ -148,38 +135,12 @@ struct PrivacyAccountsScreen: View {
         }
     }
 
-    private func open(_ page: Page) {
+    private func open(_ account: BareJID) {
         router.showScreen(.push) { _ in
-            switch page {
-            case .accountPrivacy(let account): AccountPrivacyScreen(account: account)
-            case .blockedContacts(let account): BlockedContactsScreen(appEnv: env, account: account)
+            switch destination {
+            case .privacy: AccountPrivacyScreen(account: account)
+            case .blocked: BlockedContactsScreen(appEnv: env, account: account)
             }
-        }
-    }
-}
-
-/// which device this is, for the words and glyphs that name it
-enum DeviceKind {
-    case iPhone, iPad, mac
-
-    @MainActor static var current: DeviceKind {
-        if ProcessInfo.processInfo.isMacCatalystApp { return .mac }
-        return UIDevice.current.userInterfaceIdiom == .pad ? .iPad : .iPhone
-    }
-
-    var syncedTitle: String {
-        switch self {
-        case .iPhone: String(localized: "Privacy.syncedOn.iphone", defaultValue: "Synced on this iPhone")
-        case .iPad: String(localized: "Privacy.syncedOn.ipad", defaultValue: "Synced on this iPad")
-        case .mac: String(localized: "Privacy.syncedOn.mac", defaultValue: "Synced on this Mac")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .iPhone: "iphone"
-        case .iPad: "ipad"
-        case .mac: "laptopcomputer"
         }
     }
 }

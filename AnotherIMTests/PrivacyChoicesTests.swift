@@ -121,25 +121,10 @@ final class PrivacyChoicesTests: XCTestCase {
 
     // MARK: - Routes
 
-    func testPrivacysFirstSectionIsAccountPrivacyAndBlockedContactsWhateverTheAccounts() {
-        XCTAssertEqual(PrivacySettingsScreen.accountRows, [.privacy, .blocked])
-        XCTAssertEqual(PrivacySettingsScreen.accountRows.map(\.title), ["Account privacy", "Blocked contacts"])
-    }
-
-    func testTheAccountsListOpensTheAccountsPrivacyOrItsBlockedList() throws {
-        let jid = try BareJID(account)
-        XCTAssertEqual(PrivacyAccountsScreen.Destination.privacy.page(of: jid), .accountPrivacy(jid))
-        XCTAssertEqual(PrivacyAccountsScreen.Destination.blocked.page(of: jid), .blockedContacts(jid))
-    }
-
     func testTheBlockedListsAccountsAreTheEnabledOnes() {
         XCTAssertTrue(PrivacyAccountsScreen.Destination.privacy.lists(enabled: false))
         XCTAssertTrue(PrivacyAccountsScreen.Destination.blocked.lists(enabled: true))
         XCTAssertFalse(PrivacyAccountsScreen.Destination.blocked.lists(enabled: false))
-    }
-
-    func testTheAccountPagesContactsAndNetworksAreNetworksPrivacyBlocked() {
-        XCTAssertEqual(AccountSettingsScreen.contactsRows, [.networks, .privacy, .blocked])
     }
 
     // MARK: - A chat opened before its account is read

@@ -21,7 +21,7 @@ struct PrivacySettingsScreen: View {
     var body: some View {
         KitForm {
             Section {
-                ForEach(Self.accountRows, id: \.self) { destination in
+                ForEach(PrivacyAccountsScreen.Destination.allCases, id: \.self) { destination in
                     SettingsLinkRow(icon: destination.icon, title: destination.title) {
                         router.showScreen(.push) { _ in
                             PrivacyAccountsScreen(viewModel: SettingsViewModel(appEnv: env), destination: destination)
@@ -67,11 +67,6 @@ struct PrivacySettingsScreen: View {
             Text(serverHistory.errorMessage ?? "")
         }
     }
-}
-
-extension PrivacySettingsScreen {
-    /// two ways to an account's pages, through the accounts list
-    static let accountRows = PrivacyAccountsScreen.Destination.allCases
 }
 
 // MARK: - Turning history preservation off

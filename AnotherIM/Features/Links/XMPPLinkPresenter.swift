@@ -209,7 +209,7 @@ struct XMPPLinkPresenter: ViewModifier {
         case .invitation(let uri, let jid):
             await follow(route, to: jid, on: pending) { _ in sheet = .invitation(uri) }
 
-        case .join(let room, let password, _):
+        case .join(let room, let password):
             await follow(route, to: room, on: pending) { found in
                 sheet = .join(room: room, password: password, owner: found.account, unknown: !found.knows && !pending.asked)
             }

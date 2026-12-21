@@ -365,13 +365,6 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         return String(jid[jid.index(after: slash)...])
     }
 
-    /// what a private message's room is called: its name, else its address's local part (js `pmRoomName`)
-    var privateRoomName: String {
-        let name = raw["room_name"].stringValue
-        guard name.isEmpty else { return name }
-        return privateRoom.map { $0.localpart ?? $0.rawValue } ?? ""
-    }
-
     /// a private message with `nick` in `room` before it has a row (js `pmEntry`)
     static func privateMessage(room: BareJID, nick: String, roomName: String) -> ChatEntry {
         ChatEntry(.object([

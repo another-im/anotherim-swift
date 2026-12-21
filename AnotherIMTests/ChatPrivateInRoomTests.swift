@@ -79,9 +79,7 @@ final class ChatPrivateInRoomTests: XCTestCase {
         XCTAssertFalse(entry.isRoom)
         XCTAssertEqual(entry.privateRoom, room)
         XCTAssertEqual(entry.privateNick, "Kettle")
-        XCTAssertEqual(entry.privateRoomName, "Etc patrol")
         XCTAssertEqual(row("patrol@muc.example.org/Kettle").privateNick, "Kettle", "the nick from the address")
-        XCTAssertEqual(row("patrol@muc.example.org/Kettle").privateRoomName, "patrol", "the room's local part with no name")
     }
 
     func testTheHeaderNamesTheRoomItCameThrough() {

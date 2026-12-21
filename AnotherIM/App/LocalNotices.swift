@@ -48,7 +48,7 @@ final class LocalNotices {
     private var chats: [String: [String: Chat]] = [:]
     /// per thread, the messages a sealed notice counted since the chat was last read
     private var sealed: [String: Int] = [:]
-    /// message id → the occupant id it came with, which its notice does not name (js `#seen`)
+    /// the occupant ids messages came with, which their notices do not name (js `#seen`), by `messageKey`
     private var occupantIDs: [String: String] = [:]
     private var eventsTask: Task<Void, Never>?
     private let logger = AppLogger()
@@ -89,10 +89,10 @@ final class LocalNotices {
         case .notify(let notify):
             await post(notify)
 
-        case .messageNew(_, let message):
+        case .messageNew(let jid, let message):
             // a notice comes right after its message: only the latest are kept
             if occupantIDs.count >= 500 { occupantIDs = [:] }
-            occupantIDs[message.rowID] = message.occupantID
+            occupantIDs[Self.messageKey(event.account?.rawValue ?? "", jid, message.timestamp)] = message.occupantID
 
         case .notifySealed(let sealed):
             await post(sealed)
@@ -157,6 +157,12 @@ final class LocalNotices {
         AppPushThread.isPrivate(jid) { chat(account: account, jid: $0)?.isRoom ?? mutes().isRoom($0) }
     }
 
+    /// by the room, not the chat: a nick change moves a private message to another address before its notice, which
+    /// comes without `message_id` then
+    private static func messageKey(_ account: String, _ jid: String, _ timestamp: Int64) -> String {
+        "\(key(account))|\(key(RoomAddress.room(jid)))|\(timestamp)"
+    }
+
     private static func key(_ jid: String) -> String {
         jid.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
@@ -177,7 +183,7 @@ final class LocalNotices {
         let row = chat(account: account, jid: jid) ?? chat(account: account, jid: bare)
         let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
         let inRoom = raw.hasSuffix("?join") || (chat(account: account, jid: bare)?.isRoom ?? mirror.isRoom(bare))
-        let occupantID = event.messageId.flatMap { occupantIDs[$0] } ?? ""
+        let occupantID = event.timestamp.flatMap { occupantIDs[Self.messageKey(account, jid, Int64($0))] } ?? ""
         // someone hidden in the room: no notice, a mention neither (js `fromHidden`)
         if inRoom, !jid.contains("/"), !nick.isEmpty, await hides(account, bare, nick, occupantID) { return }
         if inRoom, jid.contains("/"), await blocks(account, jid, occupantID) { return }

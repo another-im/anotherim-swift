@@ -139,7 +139,7 @@ final class LocalNoticesTests: XCTestCase {
             "timestamp": 1_780_000_000_000_000
         ]])
         notify(transport, jid: "den@rooms.example.org", ["nick": "bob", "mention": true])
-        notify(transport, jid: "den@rooms.example.org", ["nick": "ann", "id": "m2", "server_id": "a2", "message_id": "r2"])
+        notify(transport, jid: "den@rooms.example.org", ["nick": "ann", "id": "m2", "server_id": "a2", "timestamp": 1_780_000_000_000_001])
         await waitUntil { await MainActor.run { center.posted.count == 1 } }
         XCTAssertEqual(center.posted.map(\.title), ["ann · Den"])
         XCTAssertEqual(asked, ["me@example.org den@rooms.example.org bob o1", "me@example.org den@rooms.example.org ann "])
@@ -333,5 +333,26 @@ final class LocalNoticesTests: XCTestCase {
         looking.closed(account: owner, chat: "ann@example.org")
         await waitUntil { transport.calls("chats", "hide").count == 2 }
         XCTAssertEqual(transport.calls("chats", "show").count, 2)
+    }
+}
+
+extension LocalNoticesTests {
+    func testAPrivateMessageRightAfterANickChangeIsAskedAboutByItsOccupantID() async throws {
+        let (center, transport) = try await start()
+        var asked: [String] = []
+        notices?.blocks = { _, chat, occupantID in
+            asked.append("\(chat) \(occupantID)")
+            return occupantID == "o1"
+        }
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "den@rooms.example.org/rob", "message": [
+            "id": "r1", "jid": "den@rooms.example.org/rob", "from_jid": "den@rooms.example.org/robert", "is_outgoing": false,
+            "occupant_id": "o1", "timestamp": 1_780_000_000_000_000
+        ]])
+        notify(transport, jid: "den@rooms.example.org/robert", ["nick": "robert", "message_id": ""])
+        notify(transport, ["id": "m2", "server_id": "a2"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.map(\.title), ["Ann (ann@example.org)"])
+        XCTAssertEqual(asked, ["den@rooms.example.org/robert o1"])
     }
 }

@@ -1209,6 +1209,7 @@ extension AppEnvironment {
             pinGatePassed = false
             accounts = []
             avatars.removeAll()
+            forgetChatPlaces()
             forgetMirrors()
             menuBar.setUnread(false)
             Self.eraseLocalCopies()
@@ -1463,6 +1464,7 @@ extension AppEnvironment {
         await runtime.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
         avatars.removeAccount(account.bareJID)
+        forgetChatPlaces(of: account.bareJID)
         muteMirror.clear(account: account.bareJID.rawValue)
         try? muteMirror.save()
         await publishAccountsChange()
@@ -1948,6 +1950,7 @@ extension AppEnvironment {
             }
             avatars.removeAll()
             blockedJIDs.removeAll()
+            forgetChatPlaces()
             // Asked again by the pull after the next unlock.
             dropOMEMOPrompts()
             await refreshAppState()
@@ -2058,6 +2061,15 @@ extension AppEnvironment {
         mirror.setRooms(account: account.rawValue, entries.filter(\.isRoom).map(\.bareJID))
         saveMuteMirror(mirror)
         localNotices.note(account: account, entries: entries)
+    }
+
+    /// where an account's chats were left goes with it; with no account, every chat's
+    func forgetChatPlaces(of account: BareJID? = nil) {
+        guard let account else {
+            chatPlaces.removeAll()
+            return
+        }
+        chatPlaces = chatPlaces.filter { !ChatPlace.isOf(account, key: $0.key) }
     }
 
     /// The store is gone: the copies kept for it while shut go with it.

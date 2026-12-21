@@ -18,6 +18,15 @@ struct ChatScrollRequest: Equatable {
 struct ChatPlace: Equatable {
     let timestamp: Int64
     let offset: CGFloat
+
+    /// the place's key in `AppEnvironment.chatPlaces`
+    static func key(owner: BareJID, chat: String) -> String {
+        "\(owner.rawValue)\n\(chat)"
+    }
+
+    static func isOf(_ owner: BareJID, key: String) -> Bool {
+        key.hasPrefix(owner.rawValue + "\n")
+    }
 }
 
 /// The open chat over Tacky: the window of history paged 50 rows at a time
@@ -1673,7 +1682,7 @@ final class ChatViewModel: ObservableObject {
     // MARK: - The place the chat was left at
 
     private var placeKey: String {
-        "\(owner.rawValue)\n\(chatJID)"
+        ChatPlace.key(owner: owner, chat: chatJID)
     }
 
     /// the row under the top edge as the chat is left; none at the newest row

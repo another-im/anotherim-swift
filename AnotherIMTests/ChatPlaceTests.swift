@@ -138,6 +138,20 @@ final class ChatPlaceTests: XCTestCase {
         XCTAssertEqual(env.chatPlaces[roomKey], ChatPlace(timestamp: stamp(20), offset: -8))
     }
 
+    func testThePlacesGoWithTheirAccountAndAllOfThemWithTheLock() async throws {
+        let (env, transport) = try await PrivacyFixture.twoAccounts("me@example.org", "other@example.org") { _ in [] }
+        let other = try BareJID("other@example.org")
+        env.chatPlaces[key] = ChatPlace(timestamp: stamp(20), offset: -8)
+        env.chatPlaces[ChatPlace.key(owner: other, chat: "ann@example.org")] = ChatPlace(timestamp: stamp(30), offset: 0)
+        env.forgetChatPlaces(of: other)
+        XCTAssertEqual(Array(env.chatPlaces.keys), [key])
+
+        env.chatPlaces[ChatPlace.key(owner: other, chat: "ann@example.org")] = ChatPlace(timestamp: stamp(30), offset: 0)
+        transport.emit("storage", "Locked", ["reason": "manual"])
+        await waitUntil { await MainActor.run { env.chatPlaces.isEmpty } }
+        XCTAssertTrue(env.chatPlaces.isEmpty)
+    }
+
     func testAChatLeftAtItsNewestRowOpensThereAsBefore() async throws {
         let (env, transport) = try await makeEnv(store: Locked((1 ... 60).map(row)), unread: Locked(0))
         let (first, hold) = await visit(env, transport)

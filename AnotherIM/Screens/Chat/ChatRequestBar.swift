@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A contact request answered in the asker's chat (anotherim-js views/request-bar.ts): a slim bar under
 /// the header while they wait for an answer, with Accept and Decline. Accept lets them see us and asks
-/// to see them; Decline refuses, and asks first whether to report them, where they can be reported.
+/// to see them; Decline refuses; a stranger's asks first where the server takes reports (`BlockQuestion`).
 /// The asker's own name for themselves always stands with their address and is never saved.
 @MainActor
 final class ChatContactRequest: ObservableObject {

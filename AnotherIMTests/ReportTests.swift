@@ -122,7 +122,6 @@ final class ReportTests: XCTestCase {
         XCTAssertNil(ReportTarget.person(domain, name: "example.net", account: ann, messages: [row(1, serverID: "s1")]))
         XCTAssertNil(ReportRequest.message(row(1, serverID: "s1"), chat: domain, chatName: "example.net", account: ann, isRoom: false, author: .gone))
         XCTAssertFalse(ReportRequest.offers(row(1), chat: domain, account: ann, isRoom: false))
-        XCTAssertFalse(ReportRequest.offersAtGate(.ask, chat: domain, account: ann, messages: [row(1)]))
     }
 
     func testARoomMessageReportsTheOccupantsRealJIDOrSaysItIsHidden() throws {
@@ -188,11 +187,6 @@ final class ReportTests: XCTestCase {
         XCTAssertFalse(ReportRequest.offers(ours, chat: reed, account: ann, isRoom: false))
         XCTAssertFalse(ReportRequest.offers(theirs, chat: ann, account: ann, isRoom: false), "the self chat")
         XCTAssertFalse(ReportRequest.offers(theirs, chat: reed, account: ann, isRoom: true), "a room row with no nick names no one")
-
-        XCTAssertTrue(ReportRequest.offersAtGate(.ask, chat: reed, account: ann, messages: [ours, theirs]))
-        XCTAssertFalse(ReportRequest.offersAtGate(.ask, chat: reed, account: ann, messages: [ours]), "a stranger who has not written")
-        XCTAssertFalse(ReportRequest.offersAtGate(.waiting, chat: reed, account: ann, messages: [theirs]))
-        XCTAssertFalse(ReportRequest.offersAtGate(.open, chat: reed, account: ann, messages: [theirs]))
     }
 
     func testTheSheetSaysANameOnOneLineInsideABidiIsolate() {
@@ -204,10 +198,35 @@ final class ReportTests: XCTestCase {
 
     // MARK: - The sheet's model
 
+    private func makeModel(ids: [String] = [], blocks: Bool = true, reads: Bool = true, report: @escaping @Sendable (FakeTransport, JSONValue) -> Void) async throws -> (ReportModel, FakeTransport) {
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "blocking supported": return .bool(blocks)
+            case "caps server_features": return reads ? ["urn:xmpp:blocking", "urn:xmpp:reporting:1"] : ["urn:xmpp:blocking"]
+            default: return .null
+            }
+        }
+        let answer = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            if frame.module == "blocking", frame.method == "report", let transport, let token = frame.token {
+                report(transport, token)
+            } else {
+                answer?(frame)
+            }
+        }
+        let runtime = try AppEnvironment.makeForTesting(transport: transport).xmppRuntime()
+        try await runtime.start()
+        let model = ReportModel(target: ReportTarget(account: try ann, jid: try reed, name: "Reed", messageIDs: ids), runtime: runtime)
+        let watching = Task { await model.watch() }
+        addTeardownBlock { watching.cancel() }
+        transport.emit("conn", "State", ["acc": "ann@example.org", "state": "connected"])
+        await waitUntil { await MainActor.run { model.isOnline && model.serverBlocks == blocks && model.serverReadsReports == (blocks && reads) } }
+        return (model, transport)
+    }
+
     func testTheModelSendsTheChosenReasonTheTrimmedCommentAndTheIds() async throws {
-        let (api, transport) = try await makeAPI()
-        transport.answerRequests { _ in "reported" }
-        let model = ReportModel(target: ReportTarget(account: try ann, jid: try reed, name: "Reed", messageIDs: ["s1"]), api: api)
+        let (model, transport) = try await makeModel(ids: ["s1"]) { $0.answer($1, "reported") }
         XCTAssertEqual(model.reason, .spam, "spam first, as the web's box")
 
         model.reason = .abuse
@@ -225,16 +244,40 @@ final class ReportTests: XCTestCase {
     }
 
     func testTheModelSaysARefusal() async throws {
-        let (api, transport) = try await makeAPI()
-        transport.onSend = { [weak transport] frame in
-            guard let token = frame.token else { return }
-            transport?.fail(token, "service-unavailable")
-        }
-        let model = ReportModel(target: ReportTarget(account: try ann, jid: try reed, name: "Reed", messageIDs: []), api: api)
+        let (model, _) = try await makeModel { $0.fail($1, "service-unavailable") }
         let outcome = await model.send()
         XCTAssertNil(outcome)
         XCTAssertEqual(model.error, "service-unavailable")
+        XCTAssertFalse(ReportModel(target: model.target, runtime: nil).canSend, "no backend, no report")
+    }
 
-        XCTAssertFalse(ReportModel(target: model.target, api: nil).canSend, "no backend, no report")
+    func testTheSheetPromisesTheReportOnlyWhereTheServerReadsIt() async throws {
+        let (blocksAlone, _) = try await makeModel(reads: false) { $0.answer($1, "blocked") }
+        XCTAssertFalse(blocksAlone.serverReadsReports)
+        XCTAssertTrue(blocksAlone.canSend, "offered all the same: they are blocked")
+        let outcome = await blocksAlone.send()
+        XCTAssertEqual(outcome, .blockedOnly)
+
+        let (neither, _) = try await makeModel(blocks: false) { $0.answer($1, "blocked") }
+        XCTAssertFalse(neither.canSend, "a report stands on the block")
+    }
+
+    func testTheTickIsOfferedOnlyWhereTheServerReadsReportsOfAPerson() async throws {
+        for reads in [true, false] {
+            let transport = FakeTransport()
+            transport.answerRequests { frame in
+                switch "\(frame.module) \(frame.method)" {
+                case "blocking supported": return true
+                case "caps server_features": return reads ? ["urn:xmpp:reporting:1"] : []
+                default: return .null
+                }
+            }
+            let env = AppEnvironment.makeForTesting(transport: transport)
+            try await env.xmppRuntime().start()
+            let target = await env.reportTarget(try reed, name: "Reed", account: try ann, messages: [row(1, serverID: "s1")])
+            XCTAssertEqual(target?.messageIDs, reads ? ["s1"] : nil)
+            let domain = await env.reportTarget(try BareJID("example.net"), name: "example.net", account: try ann)
+            XCTAssertNil(domain)
+        }
     }
 }

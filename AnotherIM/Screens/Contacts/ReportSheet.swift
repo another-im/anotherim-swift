@@ -9,8 +9,9 @@ import SwiftUI
 /// `blocking Changed`, so the chat, the contact page and every
 /// `BlockingStore` read it blocked from there.
 ///
-/// Offered from the contact page, the chat's menu, a message's menu, the
-/// stranger's gate and a group member's card; never for ourselves, a room
+/// Offered from a message's menu and a group member's card, whether the server
+/// reads reports or not (App Store 1.2); elsewhere it is Block…'s tick
+/// (`BlockQuestion`). Never for ourselves, a room
 /// or an occupant whose address the room hides, since only a real JID can
 /// be blocked and reported.
 struct ReportTarget: Identifiable, Equatable {
@@ -116,14 +117,6 @@ enum ReportRequest: Identifiable, Equatable {
         return .present(try? BareJID(String(full.split(separator: "/", maxSplits: 1).first ?? Substring(full))))
     }
 
-    /// Whether the stranger's gate offers Report…: they are not a contact
-    /// and have written to us, the case Telegram's "Report spam" bar is
-    /// for; never a domain's notices (`ReportTarget.isReportable`).
-    static func offersAtGate(_ gate: ChatPresenceGateState, chat: BareJID, account: BareJID, messages: [TackyMessage]) -> Bool {
-        guard gate == .ask || gate == .bounced, ReportTarget.isReportable(chat, account: account) else { return false }
-        return messages.contains { !$0.isOutgoing && !$0.isNotice }
-    }
-
     /// One message's author. In a 1:1 chat it is the person the chat is
     /// with, and the message's server id goes with the report (not a call
     /// row's or a retracted one's, as `recentIDs` leaves them out). In a
@@ -173,12 +166,43 @@ final class ReportModel: ObservableObject {
     @Published var comment = ""
     @Published private(set) var busy = false
     @Published var error: String?
+    /// Connected; a report offline reaches nobody.
+    @Published private(set) var isOnline = false
+    /// The server blocks (XEP-0191), which a report stands on; nil until read.
+    @Published private(set) var serverBlocks: Bool?
+    /// The server reads reports (XEP-0377): only then the sheet says who receives it.
+    @Published private(set) var serverReadsReports = false
 
-    private let api: TackyAPI?
+    private let runtime: XMPPRuntime?
 
-    init(target: ReportTarget, api: TackyAPI?) {
+    init(target: ReportTarget, runtime: XMPPRuntime?) {
         self.target = target
-        self.api = api
+        self.runtime = runtime
+    }
+
+    /// Reads what the server can now and again as the connection, its features or its block list change.
+    func watch() async {
+        guard let runtime else { return }
+        let account = target.account
+        let events = await runtime.events { event in
+            guard event.account == account else { return false }
+            switch event.kind {
+            case .connectionState, .disconnected, .capsServerFeatures, .blockingChanged: return true
+            default: return false
+            }
+        }
+        await read(runtime)
+        for await _ in events {
+            guard !Task.isCancelled else { return }
+            await read(runtime)
+        }
+    }
+
+    private func read(_ runtime: XMPPRuntime) async {
+        let acc = target.account.rawValue
+        isOnline = await runtime.state(for: target.account).permitsOnlineActions
+        serverBlocks = try? await runtime.api.blockingSupported(acc)
+        serverReadsReports = await runtime.api.canReport(acc)
     }
 
     /// The comment as sent: trimmed, and none when nothing is left.
@@ -188,17 +212,17 @@ final class ReportModel: ObservableObject {
     }
 
     var canSend: Bool {
-        !busy && api != nil
+        !busy && isOnline && serverBlocks == true
     }
 
     /// Report and block; the answer, or nil with `error` said.
     func send() async -> ReportOutcome? {
-        guard canSend, let api else { return nil }
+        guard canSend, let runtime else { return nil }
         busy = true
         error = nil
         defer { busy = false }
         do {
-            return try await api.report(
+            return try await runtime.api.report(
                 target.account.rawValue,
                 jid: target.jid.rawValue,
                 reason: reason,
@@ -245,8 +269,8 @@ struct ReportSheet: View {
     @StateObject private var model: ReportModel
     let onReported: (ReportOutcome) -> Void
 
-    init(target: ReportTarget, api: TackyAPI?, onReported: @escaping (ReportOutcome) -> Void) {
-        _model = StateObject(wrappedValue: ReportModel(target: target, api: api))
+    init(target: ReportTarget, runtime: XMPPRuntime?, onReported: @escaping (ReportOutcome) -> Void) {
+        _model = StateObject(wrappedValue: ReportModel(target: target, runtime: runtime))
         self.onReported = onReported
     }
 
@@ -286,7 +310,11 @@ struct ReportSheet: View {
                     // The address the report and the block name, so a nick
                     // says nothing the sheet does not show.
                     VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                        Text(footer)
+                        if model.isOnline, model.serverBlocks == false {
+                            Text(String(localized: .settingsAccountBlockingUnsupported))
+                        } else {
+                            Text(footer)
+                        }
                         Text(verbatim: model.target.jid.rawValue)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -321,6 +349,7 @@ struct ReportSheet: View {
                 Text(model.error ?? "")
             }
         }
+        .task { await model.watch() }
         .presentationDetents([.large])
         .interactiveDismissDisabled(model.busy)
     }
@@ -330,21 +359,23 @@ struct ReportSheet: View {
         ReportTarget.shownName(model.target.name)
     }
 
-    /// That they are blocked too, and which messages go with it.
+    /// That they are blocked too, and, where the server reads reports, who gets it and which messages go with it.
     private var footer: String {
         let blocked = String(
             localized: "Report.footer.blocked",
-            defaultValue: "\(name) will also be blocked: they can't message or call you. Your server's administrators receive the report"
+            defaultValue: "\(name) will also be blocked: they can't message or call you"
         )
+        guard model.serverReadsReports else { return blocked }
+        let told = blocked + ". " + String(localized: "Report.footer.admins", defaultValue: "Your server's administrators receive the report")
         switch model.target.messageIDs.count {
         case 0:
-            return blocked
+            return told
 
         case 1:
-            return blocked + ". " + String(localized: "Report.footer.message", defaultValue: "The message goes with it")
+            return told + ". " + String(localized: "Report.footer.message", defaultValue: "The message goes with it")
 
         default:
-            return blocked + ". " + String(localized: "Report.footer.messages", defaultValue: "Their latest messages go with it")
+            return told + ". " + String(localized: "Report.footer.messages", defaultValue: "Their latest messages go with it")
         }
     }
 
@@ -372,7 +403,7 @@ private struct ReportPresenter: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sharedSheet(item: target, onDismiss: reported) { target in
-                ReportSheet(target: target, api: try? env.api()) { outcome = $0 }
+                ReportSheet(target: target, runtime: try? env.xmppRuntime()) { outcome = $0 }
             }
             .alert(
                 String(localized: "Report.hidden.title", defaultValue: "Can't report \(refusedName)"),

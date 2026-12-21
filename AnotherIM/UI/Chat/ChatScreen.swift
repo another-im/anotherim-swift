@@ -45,11 +45,9 @@ struct ChatScreen: View {
     /// a file's Share… from the message menu
     @State private var shareFile: AttachmentFileItem?
     @State private var rejoinPrompt: RoomJoinError?
-    /// Report…'s sheet, from the menu, a message or the gate (ReportSheet.swift).
+    /// Report…'s sheet, from a message (ReportSheet.swift).
     @State private var reportRequest: ReportRequest?
     @State private var blockQuestion: BlockQuestion?
-    /// Decline's question: decline alone, or decline and report them.
-    @State private var confirmingDecline = false
     /// A room's channel: what of it reaches us (Muc2ChannelNotify.swift).
     @State private var showsChannelNotify = false
     /// Settings › Interface's "Format text" (`MessageStyling`), read here so
@@ -207,20 +205,6 @@ struct ChatScreen: View {
                     api: try? env.api(), owner: viewModel.owner, room: room, channel: RoomAddress.room(viewModel.chatJID),
                     roomHasDefaults: env.muc2.room(viewModel.owner, room)?.features?.contains(Muc2Abilities.defaultsFeature) == true
                 )
-            }
-        }
-        .confirmationDialog(
-            String(localized: "Chat.request.declineTitle", defaultValue: "Decline the contact request?"),
-            isPresented: $confirmingDecline, titleVisibility: .visible
-        ) {
-            Button(String(localized: "Chat.request.decline", defaultValue: "Decline"), role: .destructive) {
-                Task { await viewModel.contactRequest.decline() }
-            }
-            if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
-                Button(String(localized: "Chat.request.declineReport", defaultValue: "Decline and Report…"), role: .destructive) {
-                    Task { await viewModel.contactRequest.decline() }
-                    reportChat()
-                }
             }
         }
         .onChange(of: chatPane?.latestRequests) {
@@ -506,8 +490,7 @@ private extension ChatScreen {
                     name: viewModel.title,
                     onAsk: {
                         Task { try? await env.api().rosterAdd(viewModel.owner.rawValue, jid: viewModel.peer.rawValue) }
-                    },
-                    onReport: gateReport
+                    }
                 )
             } else if let room = viewModel.room, let gate = room.gate {
                 RoomComposerGate(
@@ -834,11 +817,6 @@ private extension ChatScreen {
         }
         entries += clearHistoryItem
         guard !viewModel.isSelfChat else { return entries }
-        // not a domain's chat (a server's notices, a gateway): its block would take everyone on it
-        if !viewModel.isPrivateInRoom, ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
-            entries.append(.separator("report"))
-            entries.append(.item(KitMenuItem(id: "report", title: String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)))
-        }
         guard env.supportsBlocking(viewModel.owner) else { return entries }
         if viewModel.isBlocked {
             entries.append(.item(KitMenuItem(id: "unblock", title: BlockQuestion.unblock, systemImage: "hand.raised.slash") {
@@ -964,12 +942,7 @@ private extension ChatScreen {
         if showsTopSurface {
             VStack(spacing: 0) {
                 ChatRequestBar(request: viewModel.contactRequest, chatName: viewModel.title, headerAddress: headerAddress) {
-                    // a gateway the account's server lists is not reported
-                    if viewModel.contactRequest.gateway != nil {
-                        Task { await viewModel.contactRequest.decline() }
-                    } else {
-                        confirmingDecline = true
-                    }
+                    Task { await decline() }
                 }
                 if showsSecurityStatus, let state = viewModel.securityState {
                     ChatScreenSecurityStatusView(
@@ -1731,19 +1704,6 @@ private extension ChatScreen {
         }
     }
 
-    /// The stranger's gate's Report…, for one who wrote to us.
-    var gateReport: (() -> Void)? {
-        guard ReportRequest.offersAtGate(presenceGate, chat: viewModel.peer, account: viewModel.owner, messages: viewModel.messages) else { return nil }
-        return { reportChat() }
-    }
-
-    /// Report… the person the chat is with, with what they last sent.
-    func reportChat() {
-        reportRequest = ReportTarget.person(
-            viewModel.peer, name: viewModel.title, account: viewModel.owner, messages: viewModel.messages
-        ).map(ReportRequest.report)
-    }
-
     /// Report… a message's author (`ReportRequest.message`): in a group the
     /// occupant under the message's occupant id, not whoever holds its nick now.
     func report(_ message: TackyMessage) {
@@ -1772,9 +1732,29 @@ private extension ChatScreen {
     }
 
     func confirmBlock() {
-        blockQuestion = BlockQuestion(kind: viewModel.isPrivateInRoom ? .privateChat : .contact, name: viewModel.title) { [viewModel] in
-            await viewModel.block()
+        Task {
+            blockQuestion = BlockQuestion(
+                kind: viewModel.isPrivateInRoom ? .privateChat : .contact, name: viewModel.title,
+                report: viewModel.isPrivateInRoom ? nil : await reportTarget()
+            ) { [viewModel] in
+                await viewModel.block()
+            }
         }
+    }
+
+    /// Declined at once, unless it is a stranger's and the server takes reports: then asked with the tick.
+    func decline() async {
+        guard viewModel.contactRequest.gateway == nil, await viewModel.isStranger(), let target = await reportTarget() else {
+            await viewModel.contactRequest.decline()
+            return
+        }
+        blockQuestion = BlockQuestion(kind: .decline, name: viewModel.title, report: target) { [viewModel] in
+            await viewModel.contactRequest.decline()
+        }
+    }
+
+    private func reportTarget() async -> ReportTarget? {
+        await env.reportTarget(viewModel.peer, name: viewModel.title, account: viewModel.owner, messages: viewModel.messages)
     }
 }
 

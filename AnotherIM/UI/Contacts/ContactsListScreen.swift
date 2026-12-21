@@ -283,8 +283,12 @@ struct ContactsListScreen: View {
                 Task { await viewModel.removeContact(owner: owner, jid: jid) }
             },
             onBlock: {
-                blockQuestion = BlockQuestion(kind: .contact, name: viewModel.displayName(for: jid, owner: owner)) { [viewModel] in
-                    await viewModel.block(owner: owner, jid: jid)
+                let name = viewModel.displayName(for: jid, owner: owner)
+                Task {
+                    let target = await env.reportTarget(jid, name: name, account: owner)
+                    blockQuestion = BlockQuestion(kind: .contact, name: name, report: target) { [viewModel] in
+                        await viewModel.block(owner: owner, jid: jid)
+                    }
                 }
             },
             onUnblock: { Task { await viewModel.unblock(owner: owner, jid: jid) } },

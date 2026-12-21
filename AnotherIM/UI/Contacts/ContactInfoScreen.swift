@@ -4,8 +4,8 @@ import UIKit
 
 /// A contact's card (web's contact-info.ts `#personPage`) on the kit: the picture, the name with the presence dot and
 /// the chat header's line; the actions Open chat, Call, Encryption and More; the facts (the address with copy and QR,
-/// the card, their local time, their devices, the account); what each side sees of the other's status; Remove, Block,
-/// Report…; the chat's media at the foot.
+/// the card, their local time, their devices, the account); what each side sees of the other's status; Remove, Block;
+/// the chat's media at the foot.
 /// The bar takes their name once the head has scrolled away.
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
@@ -24,13 +24,15 @@ struct ContactInfoScreen: View {
     @State private var showsRename = false
     @State private var showsOfflineCall = false
     @State private var showsQRCode = false
-    @State private var reportRequest: ReportRequest?
     @State private var nameDraft = ""
     @State private var sharing: AttachmentFileItem?
     @State private var media = ContactMediaShown()
+    /// what the open chat holds, for a report's ids
+    private let messages: () -> [TackyMessage]
 
     /// made once, with the page: a parent drawn again passes the expression, not a new model
-    init(viewModel: @escaping @autoclosure () -> ContactInfoViewModel) {
+    init(viewModel: @escaping @autoclosure () -> ContactInfoViewModel, messages: @escaping () -> [TackyMessage] = { [] }) {
+        self.messages = messages
         _viewModel = StateObject(wrappedValue: viewModel())
     }
 
@@ -71,7 +73,6 @@ struct ContactInfoScreen: View {
         .sharedSheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: viewModel.displayName, jid: viewModel.peerJID.rawValue)
         }
-        .reportSheet($reportRequest)
         .blockQuestion($blockQuestion)
         .sheet(item: $sharing) { item in
             KitActivitySheet(items: [item.url])
@@ -282,7 +283,7 @@ private extension ContactInfoScreen {
         .disabled(!viewModel.canWrite)
     }
 
-    /// Remove contact, Block or Unblock and Report…, red (web's `#lastCard`)
+    /// Remove contact, Block or Unblock, red (web's `#lastCard`)
     @ViewBuilder
     var lastSection: some View {
         let blocks = viewModel.blockingSupported && !viewModel.isSelf
@@ -302,17 +303,10 @@ private extension ContactInfoScreen {
                         .disabled(!viewModel.canWrite)
                     } else {
                         KitActionRow(title: BlockQuestion.action, systemImage: "hand.raised", role: .destructive) {
-                            blockQuestion = BlockQuestion(kind: .contact, name: viewModel.displayName) { [viewModel] in
-                                await viewModel.block()
-                            }
+                            Task { await askBlock() }
                         }
                         .disabled(!viewModel.canWrite)
                     }
-                    KitActionRow(title: String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", role: .destructive) {
-                        reportRequest = ReportTarget.person(viewModel.peerJID, name: viewModel.displayName, account: viewModel.owner)
-                            .map(ReportRequest.report)
-                    }
-                    .disabled(!viewModel.canWrite)
                 }
             }
         }
@@ -393,6 +387,13 @@ private extension ContactInfoScreen {
         case .ready: ""
         case .offline: CallReach.offlineHint(viewModel.displayName)
         case .unreachable: CallReach.cannotCall
+        }
+    }
+
+    func askBlock() async {
+        let target = await env.reportTarget(viewModel.peerJID, name: viewModel.displayName, account: viewModel.owner, messages: messages())
+        blockQuestion = BlockQuestion(kind: .contact, name: viewModel.displayName, report: target) { [viewModel] in
+            await viewModel.block()
         }
     }
 

@@ -102,8 +102,15 @@ extension ChatsListScreen {
     }
 
     private func confirmBlock(_ item: ChatListItem) {
-        blockQuestion = BlockQuestion(kind: item.entry.isPrivateInRoom ? .privateChat : .contact, name: item.displayName) { [viewModel] in
-            await viewModel.block(item)
+        Task {
+            var target: ReportTarget?
+            if !item.entry.isPrivateInRoom, let jid = try? BareJID(item.entry.bareJID) {
+                let open = chatPane?.chat.flatMap { $0.owner == item.owner && $0.peer == jid ? $0.messages : nil }
+                target = await env.reportTarget(jid, name: item.displayName, account: item.owner, messages: open ?? [])
+            }
+            blockQuestion = BlockQuestion(kind: item.entry.isPrivateInRoom ? .privateChat : .contact, name: item.displayName, report: target) { [viewModel] in
+                await viewModel.block(item)
+            }
         }
     }
 

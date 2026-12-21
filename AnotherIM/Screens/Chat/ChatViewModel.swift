@@ -2740,6 +2740,14 @@ final class ChatViewModel: ObservableObject {
         return subscriptionStanding?.subscription == "both"
     }
 
+    /// not in the roster (quiet-actions.ts `isStranger`)
+    func isStranger() async -> Bool {
+        guard !isGroupChat, !isPrivateInRoom else { return false }
+        if let entry { return entry.source != "roster" }
+        guard let roster = try? await appEnv.api().rosterGet(owner.rawValue) else { return false }
+        return !roster.contains { $0.jid.lowercased() == chatJID }
+    }
+
     func block() async {
         guard !isSelfChat, let api = try? appEnv.api() else { return }
         do {

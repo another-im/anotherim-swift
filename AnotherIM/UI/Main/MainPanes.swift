@@ -120,7 +120,7 @@ struct ChatInfoPage: View {
         } else if chat.isSelfChat, let account = env.accounts.first(where: { $0.bareJID == chat.owner }) {
             AccountSettingsScreen(viewModel: AccountSettingsViewModel(appEnv: env, account: account))
         } else {
-            ContactInfoScreen(viewModel: .init(appEnv: env, owner: chat.owner, peerJID: chat.peer))
+            ContactInfoScreen(viewModel: .init(appEnv: env, owner: chat.owner, peerJID: chat.peer), messages: { chat.messages })
         }
     }
 }

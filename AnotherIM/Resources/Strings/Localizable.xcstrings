@@ -6760,28 +6760,6 @@
         }
       }
     },
-    "Chat.request.declineReport" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decline and Report…"
-          }
-        }
-      }
-    },
-    "Chat.request.declineTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decline the contact request?"
-          }
-        }
-      }
-    },
     "Chat.request.gateway" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16508,7 +16486,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will also be blocked: they can't message or call you. Your server's administrators receive the report"
+            "value" : "%@ will also be blocked: they can't message or call you"
           }
         }
       }
@@ -21515,6 +21493,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not sent: you blocked this contact"
+          }
+        }
+      }
+    },
+    "Block.report" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report this XMPP address for spamming"
+          }
+        }
+      }
+    },
+    "Block.decline.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline %@?"
+          }
+        }
+      }
+    },
+    "Block.decline.report" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They are blocked too."
+          }
+        }
+      }
+    },
+    "Report.footer.admins" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server's administrators receive the report"
+          }
+        }
+      }
+    },
+    "Report.failed.reason" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not send the report: %@"
           }
         }
       }

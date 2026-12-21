@@ -581,6 +581,16 @@ extension TackyAPI {
     }
 }
 
+extension TackyAPI {
+    /// Whether the server blocks and reads spam reports: XEP-0377 stands on XEP-0191, whose request carries them.
+    func canReport(_ acc: String) async -> Bool {
+        guard (try? await blockingSupported(acc)) == true else { return false }
+        return (try? await capsServerFeatures(acc))?.contains(Self.reportingFeature) == true
+    }
+
+    static let reportingFeature = "urn:xmpp:reporting:1"
+}
+
 /// What `blocking report` answered: the report went with the block, or the
 /// server does not read reports and the JID was blocked alone.
 enum ReportOutcome: Equatable, Sendable {
@@ -588,7 +598,7 @@ enum ReportOutcome: Equatable, Sendable {
     case blockedOnly
 
     init(answer: String) {
-        self = answer == "blocked" ? .blockedOnly : .reported
+        self = answer == "reported" ? .reported : .blockedOnly
     }
 }
 

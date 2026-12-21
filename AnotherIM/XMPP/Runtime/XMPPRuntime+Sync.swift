@@ -131,7 +131,7 @@ extension XMPPRuntime {
             let occupant = try? await api.mucOccupants(acc, jid: room).first { $0.nick == new }
             let person = PrivateChatBlock.person(nick: old, occupant: occupant)
             let hidden = api.sync.entries(acc, prefix: ChatHiddenSenders.prefix(room))
-            for entry in PrivateChatBlock.named(hidden, chat: from, person: person, present: occupant != nil)
+            for entry in PrivateChatBlock.named(hidden, chat: from, person: person)
             where ChatHiddenSenders.nick(ofValue: entry.value.value) != new {
                 try? await api.syncSet(acc, key: entry.key, value: ChatHiddenSenders.value(entry.value.value, nick: new))
             }

@@ -129,16 +129,20 @@ final class LocalNoticesTests: XCTestCase {
     func testSomeoneHiddenInTheRoomIsNotToldOfAMentionNeither() async throws {
         let (center, transport) = try await start()
         var asked: [String] = []
-        notices?.hides = { acc, room, nick in
-            asked.append("\(acc) \(room) \(nick)")
+        notices?.hides = { acc, room, nick, occupantID in
+            asked.append("\(acc) \(room) \(nick) \(occupantID)")
             return nick == "bob"
         }
         transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "den@rooms.example.org?join", "message": [
+            "id": "r1", "jid": "den@rooms.example.org?join", "from_jid": "den@rooms.example.org/bob", "is_outgoing": false, "occupant_id": "o1",
+            "timestamp": 1_780_000_000_000_000
+        ]])
         notify(transport, jid: "den@rooms.example.org", ["nick": "bob", "mention": true])
-        notify(transport, jid: "den@rooms.example.org", ["nick": "ann", "id": "m2", "server_id": "a2"])
+        notify(transport, jid: "den@rooms.example.org", ["nick": "ann", "id": "m2", "server_id": "a2", "message_id": "r2"])
         await waitUntil { await MainActor.run { center.posted.count == 1 } }
         XCTAssertEqual(center.posted.map(\.title), ["ann · Den"])
-        XCTAssertEqual(asked, ["me@example.org den@rooms.example.org bob", "me@example.org den@rooms.example.org ann"])
+        XCTAssertEqual(asked, ["me@example.org den@rooms.example.org bob o1", "me@example.org den@rooms.example.org ann "])
     }
 
     func testAHiddenSenderIsWhoeverHoldsTheNickNowByTheirOccupantID() async throws {
@@ -154,21 +158,25 @@ final class LocalNoticesTests: XCTestCase {
             }
         }
         let room = "den@rooms.example.org"
-        let hides = { (nick: String) in await ChatHiddenSenders.hidesSender(api: api, acc: "me@example.org", room: room, nick: nick) }
-        let nothingHidden = await hides("bob")
+        let hides = { (nick: String, id: String) in
+            await ChatHiddenSenders.hidesSender(api: api, acc: "me@example.org", room: room, nick: nick, occupantID: id)
+        }
+        let nothingHidden = await hides("bob", "")
         XCTAssertFalse(nothingHidden)
         XCTAssertTrue(transport.calls("muc", "occupants").isEmpty, "a room with nobody hidden asks nothing")
         api.sync.take("me@example.org", "hide/den@rooms.example.org/occ:o1", TackySyncCache.Value(value: #"{"nick":"carl"}"#, ts: 1))
         api.sync.take("me@example.org", "hide/den@rooms.example.org/jid:ann@example.org", TackySyncCache.Value(value: #"{"nick":"ann"}"#, ts: 1))
         api.sync.take("me@example.org", "hide/den@rooms.example.org/nick:dan", TackySyncCache.Value(value: #"{"nick":"dan"}"#, ts: 1))
-        let bob = await hides("bob")
-        let ann = await hides("ann")
-        let dan = await hides("dan")
-        let eve = await hides("eve")
+        let bob = await hides("bob", "")
+        let ann = await hides("ann", "")
+        let dan = await hides("dan", "")
+        let eve = await hides("eve", "")
         XCTAssertTrue(bob, "by the occupant id, whatever nick it was hidden under")
         XCTAssertTrue(ann, "by the real JID the room shows")
         XCTAssertTrue(dan, "by the nick, for one the room names by nothing else")
         XCTAssertFalse(eve)
+        let renamed = await hides("eve", "o1")
+        XCTAssertTrue(renamed, "by the id the message came with, whoever holds the nick")
     }
 
     func testAQuietMessageHasNoSoundUnlessItMentionsUs() async throws {

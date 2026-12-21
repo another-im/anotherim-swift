@@ -2682,8 +2682,7 @@ final class ChatViewModel: ObservableObject {
         let occupant = privateRoom?.state.occupants[privateNick]
         return PrivateChatBlock.isBlocked(
             chat: chatJID,
-            person: PrivateChatBlock.person(nick: privateNick, occupant: occupant),
-            present: occupant != nil,
+            person: PrivateChatBlock.person(nick: privateNick, occupant: occupant, lastID: entry?.lastOccupantID ?? ""),
             blocked: blocked,
             hidden: api.sync.entries(owner.rawValue, prefix: ChatHiddenSenders.prefix(peer.rawValue))
         )
@@ -2733,7 +2732,7 @@ final class ChatViewModel: ObservableObject {
         guard !isSelfChat, let api = try? appEnv.api() else { return }
         do {
             if isPrivateInRoom {
-                try await PrivateChatBlock.block(api: api, acc: owner.rawValue, chat: chatJID)
+                try await PrivateChatBlock.block(api: api, acc: owner.rawValue, chat: chatJID, lastID: entry?.lastOccupantID ?? "")
             } else {
                 try await api.block(owner.rawValue, jids: [chatJID])
             }
@@ -2746,7 +2745,7 @@ final class ChatViewModel: ObservableObject {
         guard let api = try? appEnv.api() else { return }
         do {
             if isPrivateInRoom {
-                try await PrivateChatBlock.unblock(api: api, acc: owner.rawValue, chat: chatJID)
+                try await PrivateChatBlock.unblock(api: api, acc: owner.rawValue, chat: chatJID, lastID: entry?.lastOccupantID ?? "")
             } else {
                 try await api.unblock(owner.rawValue, jids: [chatJID])
             }

@@ -346,6 +346,11 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         return raw["pm"].boolValue || (!groupchat && jid.contains("/") && !jid.hasSuffix("?join"))
     }
 
+    /// the occupant id the last message came with; "" when it is ours or came without one
+    var lastOccupantID: String {
+        lastMessage.map { $0.isOutgoing ? "" : $0.occupantID } ?? ""
+    }
+
     /// a private message's room, bare; nil on any other row
     var privateRoom: BareJID? {
         guard isPrivateInRoom else { return nil }

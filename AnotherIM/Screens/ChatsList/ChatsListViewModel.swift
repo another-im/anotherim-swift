@@ -203,11 +203,10 @@ final class ChatsListViewModel: ObservableObject {
         guard let room = item.entry.privateRoom, let api = try? appEnv.api() else {
             return item.blockKey != item.owner.rawValue && blocked.contains(item.blockKey)
         }
-        // a room's private chat, with whoever holds the nick unknown here: by the nick their hiding last saw
+        // a room's private chat: who holds the nick now is not known here, who wrote last is
         return PrivateChatBlock.isBlocked(
             chat: item.entry.jid,
-            person: PrivateChatBlock.person(nick: item.entry.privateNick, occupant: nil),
-            present: false,
+            person: PrivateChatBlock.person(nick: item.entry.privateNick, occupant: nil, lastID: item.entry.lastOccupantID),
             blocked: blocked,
             hidden: api.sync.entries(item.owner.rawValue, prefix: ChatHiddenSenders.prefix(room.rawValue))
         )
@@ -264,7 +263,7 @@ final class ChatsListViewModel: ObservableObject {
         guard !item.isSelfChat, let api = try? appEnv.api() else { return }
         // No error surface on the list; `blocking Changed` redraws either way.
         if item.entry.isPrivateInRoom {
-            try? await PrivateChatBlock.block(api: api, acc: item.owner.rawValue, chat: item.entry.jid)
+            try? await PrivateChatBlock.block(api: api, acc: item.owner.rawValue, chat: item.entry.jid, lastID: item.entry.lastOccupantID)
         } else {
             try? await api.block(item.owner.rawValue, jids: [item.entry.bareJID])
         }
@@ -273,7 +272,7 @@ final class ChatsListViewModel: ObservableObject {
     func unblock(_ item: ChatListItem) async {
         guard let api = try? appEnv.api() else { return }
         if item.entry.isPrivateInRoom {
-            try? await PrivateChatBlock.unblock(api: api, acc: item.owner.rawValue, chat: item.entry.jid)
+            try? await PrivateChatBlock.unblock(api: api, acc: item.owner.rawValue, chat: item.entry.jid, lastID: item.entry.lastOccupantID)
         } else {
             try? await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
         }

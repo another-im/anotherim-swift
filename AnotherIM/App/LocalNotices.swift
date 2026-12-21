@@ -40,14 +40,16 @@ final class LocalNotices {
     var center: any LocalNoticeCenter = SystemNoticeCenter()
     /// The mute list as the app keeps it for the extension.
     var mutes: () -> AppMuteMirror = { AppMuteMirror.load() }
-    /// Whether whoever holds `nick` in `room` now is hidden there (`ChatHiddenSenders.hidesSender`).
-    var hides: @MainActor (_ account: String, _ room: String, _ nick: String) async -> Bool = { _, _, _ in false }
-    /// Whether a room's private chat `room@service/nick` reads blocked (`PrivateChatBlock.blocks`).
-    var blocks: @MainActor (_ account: String, _ chat: String) async -> Bool = { _, _ in false }
+    /// Whether a room message's sender is hidden there (`ChatHiddenSenders.hidesSender`).
+    var hides: @MainActor (_ account: String, _ room: String, _ nick: String, _ occupantID: String) async -> Bool = { _, _, _, _ in false }
+    /// Whether a message into a room's private chat `room@service/nick` is from someone blocked (`PrivateChatBlock.blocks`).
+    var blocks: @MainActor (_ account: String, _ chat: String, _ occupantID: String) async -> Bool = { _, _, _ in false }
 
     private var chats: [String: [String: Chat]] = [:]
     /// per thread, the messages a sealed notice counted since the chat was last read
     private var sealed: [String: Int] = [:]
+    /// message id → the occupant id it came with, which its notice does not name (js `#seen`)
+    private var occupantIDs: [String: String] = [:]
     private var eventsTask: Task<Void, Never>?
     private let logger = AppLogger()
 
@@ -74,6 +76,9 @@ final class LocalNotices {
         case .chatListItem, .chatListRemove, .accountRemoved, .storageDestroyed:
             return true
 
+        case .messageNew(_, let message):
+            return !message.isOutgoing && !message.occupantID.isEmpty
+
         default:
             return false
         }
@@ -83,6 +88,11 @@ final class LocalNotices {
         switch event.kind {
         case .notify(let notify):
             await post(notify)
+
+        case .messageNew(_, let message):
+            // a notice comes right after its message: only the latest are kept
+            if occupantIDs.count >= 500 { occupantIDs = [:] }
+            occupantIDs[message.rowID] = message.occupantID
 
         case .notifySealed(let sealed):
             await post(sealed)
@@ -113,6 +123,7 @@ final class LocalNotices {
         case .storageDestroyed:
             chats = [:]
             sealed = [:]
+            occupantIDs = [:]
 
         default:
             break
@@ -166,9 +177,10 @@ final class LocalNotices {
         let row = chat(account: account, jid: jid) ?? chat(account: account, jid: bare)
         let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
         let inRoom = raw.hasSuffix("?join") || (chat(account: account, jid: bare)?.isRoom ?? mirror.isRoom(bare))
+        let occupantID = event.messageId.flatMap { occupantIDs[$0] } ?? ""
         // someone hidden in the room: no notice, a mention neither (js `fromHidden`)
-        if inRoom, !jid.contains("/"), !nick.isEmpty, await hides(account, bare, nick) { return }
-        if inRoom, jid.contains("/"), await blocks(account, jid) { return }
+        if inRoom, !jid.contains("/"), !nick.isEmpty, await hides(account, bare, nick, occupantID) { return }
+        if inRoom, jid.contains("/"), await blocks(account, jid, occupantID) { return }
         let title: String
         if inRoom {
             let room = chat(account: account, jid: bare)?.name ?? Self.localPart(bare)

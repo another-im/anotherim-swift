@@ -35,7 +35,7 @@ final class PrivateChatBlockTests: XCTestCase {
 
     func testBlockHidesThemByTheirOccupantIDAndBlocksTheirRealJID() async throws {
         let (api, transport) = try await makeAPI(occupants: [["nick": "Bob", "occupant_id": "o1", "jid": "Bob@example.org/pc"]])
-        try await PrivateChatBlock.block(api: api, acc: acc, chat: chat)
+        try await PrivateChatBlock.block(api: api, acc: acc, chat: chat, lastID: "")
         XCTAssertEqual(transport.last("sync", "set")?.args["key"], "hide/den@rooms.example.org/occ:o1")
         XCTAssertEqual(ChatHiddenSenders.nick(ofValue: transport.last("sync", "set")?.args["value"].stringValue ?? ""), "Bob")
         XCTAssertEqual(transport.last("blocking", "block")?.args["jid"], ["bob@example.org"], "no nick on the list for whoever takes it next")
@@ -43,7 +43,7 @@ final class PrivateChatBlockTests: XCTestCase {
 
     func testBlockOfSomeoneTheRoomNamesByNothingElseBlocksTheChatsAddress() async throws {
         let (api, transport) = try await makeAPI(occupants: [["nick": "Bob"]])
-        try await PrivateChatBlock.block(api: api, acc: acc, chat: chat)
+        try await PrivateChatBlock.block(api: api, acc: acc, chat: chat, lastID: "")
         XCTAssertNil(transport.last("sync", "set"), "a nick alone is not hidden")
         XCTAssertEqual(transport.last("blocking", "block")?.args["jid"], ["den@rooms.example.org/Bob"])
     }
@@ -57,7 +57,7 @@ final class PrivateChatBlockTests: XCTestCase {
                 "hide/den@rooms.example.org/occ:o2": ChatHiddenSenders.value(nick: "carl")
             ]
         )
-        try await PrivateChatBlock.unblock(api: api, acc: acc, chat: chat)
+        try await PrivateChatBlock.unblock(api: api, acc: acc, chat: chat, lastID: "")
         XCTAssertEqual(transport.calls("sync", "delete").map { $0.args["key"].stringValue }, ["hide/den@rooms.example.org/occ:o1"])
         let unblocked = Set(transport.last("blocking", "unblock")?.args["jid"].arrayValue.map(\.stringValue) ?? [])
         XCTAssertEqual(unblocked, ["bob@example.org", "den@rooms.example.org/Bob", "den@rooms.example.org/bobby"])
@@ -67,7 +67,7 @@ final class PrivateChatBlockTests: XCTestCase {
         let (api, _) = try await makeAPI(occupants: [])
         let bob = PrivateChatBlock.person(nick: "Bob", occupant: TackyTypes.Occupant(fromWire: .object(["nick": "Bob", "occupant_id": "o1", "jid": "bob@example.org/pc"])))
         let blocked = { (list: Set<String>) in
-            PrivateChatBlock.isBlocked(chat: self.chat, person: bob, present: true, blocked: list, hidden: self.hidden(api))
+            PrivateChatBlock.isBlocked(chat: self.chat, person: bob, blocked: list, hidden: self.hidden(api))
         }
         XCTAssertFalse(blocked([]))
         XCTAssertTrue(blocked(["den@rooms.example.org/bob"]))
@@ -81,14 +81,37 @@ final class PrivateChatBlockTests: XCTestCase {
         api.sync.take(acc, "hide/den@rooms.example.org/occ:o1", TackySyncCache.Value(value: ChatHiddenSenders.value(nick: "Bob"), ts: 1))
         let moved = "den@rooms.example.org/Robert"
         let present = PrivateChatBlock.person(nick: "Robert", occupant: TackyTypes.Occupant(fromWire: .object(["nick": "Robert", "occupant_id": "o1"])))
-        XCTAssertTrue(PrivateChatBlock.isBlocked(chat: moved, person: present, present: true, blocked: [], hidden: hidden(api)), "in the room, by the id")
+        XCTAssertTrue(PrivateChatBlock.isBlocked(chat: moved, person: present, blocked: [], hidden: hidden(api)), "in the room, by the id")
         let stranger = PrivateChatBlock.person(nick: "Bob", occupant: TackyTypes.Occupant(fromWire: .object(["nick": "Bob", "occupant_id": "o9"])))
-        XCTAssertFalse(PrivateChatBlock.isBlocked(chat: chat, person: stranger, present: true, blocked: [], hidden: hidden(api)), "whoever takes the nick next")
+        XCTAssertFalse(PrivateChatBlock.isBlocked(chat: chat, person: stranger, blocked: [], hidden: hidden(api)), "whoever takes the nick next")
         let away = PrivateChatBlock.person(nick: "Robert", occupant: nil)
-        XCTAssertFalse(PrivateChatBlock.isBlocked(chat: moved, person: away, present: false, blocked: [], hidden: hidden(api)))
+        XCTAssertFalse(PrivateChatBlock.isBlocked(chat: moved, person: away, blocked: [], hidden: hidden(api)))
         api.sync.take(acc, "hide/den@rooms.example.org/occ:o1", TackySyncCache.Value(value: ChatHiddenSenders.value(#"{"nick":"Bob","at":7}"#, nick: "Robert"), ts: 2))
-        XCTAssertTrue(PrivateChatBlock.isBlocked(chat: moved, person: away, present: false, blocked: [], hidden: hidden(api)), "out of the room, by the nick kept")
+        XCTAssertTrue(PrivateChatBlock.isBlocked(chat: moved, person: away, blocked: [], hidden: hidden(api)), "out of the room, by the nick kept")
         XCTAssertEqual((try? JSONValue.parse(api.sync.value(acc, "hide/den@rooms.example.org/occ:o1")?.value ?? ""))?["at"].int64Value, 7)
+    }
+
+    func testAMessageAheadOfItsSendersNewNickIsKnownByItsOccupantID() async throws {
+        let hide = "hide/den@rooms.example.org/occ:o1"
+        let (api, _) = try await makeAPI(occupants: [["nick": "Robert", "occupant_id": "o1"]])
+        api.sync.take(acc, hide, TackySyncCache.Value(value: ChatHiddenSenders.value(nick: "Robert"), ts: 1))
+        let byID = await PrivateChatBlock.blocks(api: api, acc: acc, chat: chat, occupantID: "o1", blocked: [])
+        XCTAssertTrue(byID, "the notice names the old nick, which nobody holds any more")
+        let stranger = await PrivateChatBlock.blocks(api: api, acc: acc, chat: "den@rooms.example.org/Robert", occupantID: "o9", blocked: [])
+        XCTAssertFalse(stranger)
+    }
+
+    func testAMessageFromABlockedRealJIDIsBlockedWithNothingHidden() async throws {
+        let (api, _) = try await makeAPI(occupants: [["nick": "Robert", "occupant_id": "o1", "jid": "rob@example.org/phone"]])
+        let blocked = await PrivateChatBlock.blocks(api: api, acc: acc, chat: chat, occupantID: "o1", blocked: ["rob@example.org"])
+        XCTAssertTrue(blocked)
+    }
+
+    func testSomeoneGoneIsHiddenByTheirLastMessagesOccupantID() async throws {
+        let (api, transport) = try await makeAPI(occupants: [])
+        try await PrivateChatBlock.block(api: api, acc: acc, chat: chat, lastID: "o1")
+        XCTAssertEqual(transport.last("sync", "set")?.args["key"], "hide/den@rooms.example.org/occ:o1")
+        XCTAssertNil(transport.last("blocking", "block"))
     }
 
     func testTheRuntimeMovesTheNickTheirHidingKeepsWithTheChat() async throws {
@@ -116,7 +139,7 @@ final class PrivateChatBlockTests: XCTestCase {
         let center = RecordingCenter()
         notices.center = center
         notices.mutes = { AppMuteMirror() }
-        notices.blocks = { _, chat in chat == self.chat }
+        notices.blocks = { _, chat, _ in chat == self.chat }
         notices.start(runtime: runtime)
         await settle()
         transport.emit("chatlist", "Item", ["acc": .string(acc), "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])

@@ -107,6 +107,25 @@ final class ChatWindowTests: XCTestCase {
         return (model, transport)
     }
 
+    func testEachPageOfHistoryReadsTheSharedPinsOnce() async throws {
+        let all = (0 ..< 80).map { row(base + Int64($0) * hour) }
+        let (model, transport) = try await makeModel { _ in all }
+        await waitUntil { await MainActor.run { model.messages.count == 50 } }
+        await settle()
+        let opened = transport.calls("chats", "shared_pins").count
+        model.loadOlder()
+        await waitUntil { await MainActor.run { model.messages.count == 80 } }
+        await waitUntil { transport.calls("chats", "shared_pins").count == opened + 1 }
+        await settle()
+        XCTAssertEqual(transport.calls("chats", "shared_pins").count, opened + 1)
+        // nothing older: no page, no read
+        model.loadOlder()
+        await waitUntil { transport.calls("message", "history").count == 3 }
+        await settle()
+        XCTAssertEqual(transport.calls("chats", "shared_pins").count, opened + 1)
+        model.stop()
+    }
+
     func testClearedKeepsThePagesLoadedAboveTheNewest() async throws {
         let all = (0 ..< 80).map { row(base + Int64($0) * hour) }
         let cleared = Locked(false)

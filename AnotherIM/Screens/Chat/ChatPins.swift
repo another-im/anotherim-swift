@@ -63,6 +63,8 @@ final class ChatPinsModel: ObservableObject {
     private var stops = 0
     /// A read of the list is out; `true` once another is wanted after it.
     private var refreshing: Bool?
+    /// as `refreshing`, of the shared list alone (`historyLanded`)
+    private var refreshingShared: Bool?
     /// The row reads out, by key, each with its own number: an answer to a
     /// read since dropped (the row moved, the history cleared) is not kept.
     private var rowReads: [TackyMessageKey: Int] = [:]
@@ -329,6 +331,26 @@ final class ChatPinsModel: ObservableObject {
         }
     }
 
+    /// A page of the chat's history landed. A pin set or taken away in the clear counts only until its message is
+    /// known to have come under OMEMO 2 (libtacky docs/protocol/pin-0.md), which a page may tell, and no event says
+    /// so: the shared list is read again, one read at a time, the pages landing meanwhile sharing the next.
+    func historyLanded() {
+        guard api != nil else { return }
+        if refreshingShared != nil {
+            refreshingShared = true
+            return
+        }
+        refreshingShared = false
+        Task { [weak self] in
+            let list = await self?.readShared()
+            guard let self else { return }
+            if let list { setShared(list) }
+            let again = refreshingShared == true
+            refreshingShared = nil
+            if again { historyLanded() }
+        }
+    }
+
     /// A list from an answer or an event. The rows read for pins no longer
     /// there are dropped, and those read at a stamp their pin no longer
     /// carries (read again at the new one); the bar shows a pin just made,
@@ -413,7 +435,7 @@ extension ChatPinsModel {
         case .messageCleared:
             // The pins stay, naming rows that are gone.
             forget { _ in true }
-            if !pins.isEmpty { refresh() }
+            if !(pins + shared).isEmpty { refresh() }
 
         case .chatSharedPins(let event):
             if let list = event.pins { setShared(list.map(ChatPin.init(shared:))) } else { refresh() }
@@ -433,9 +455,9 @@ extension ChatPinsModel {
             }
 
         default:
-            if Self.isStale(pins, after: kind) {
+            if Self.isStale(pins + shared, after: kind) {
                 // Only the rows the event names are read again (pins.ts `#forget`).
-                let named = Self.named(pins, by: kind)
+                let named = Self.named(pins + shared, by: kind)
                 forget { named.contains($0) }
                 refresh()
             }

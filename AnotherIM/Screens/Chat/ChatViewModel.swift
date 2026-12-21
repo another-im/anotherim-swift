@@ -878,6 +878,7 @@ final class ChatViewModel: ObservableObject {
                 guard inflight[.goto] == gen else { return }
                 finish(.goto)
                 let anchor = result.anchor
+                if !result.messages.isEmpty { pins.historyLanded() }
                 if anchor > 0, ChatScreenLayout.index(of: anchor, in: messages) == nil {
                     // A goto slice may not reach the tail, so it is not claimed.
                     messages = []
@@ -932,6 +933,7 @@ final class ChatViewModel: ObservableObject {
                 guard inflight[.goto] == gen else { return }
                 finish(.goto)
                 let anchor = result.anchor
+                if !result.messages.isEmpty { pins.historyLanded() }
                 if anchor == 0, newestOnMiss, messages.isEmpty {
                     issue(.initial)
                     return
@@ -1004,6 +1006,7 @@ final class ChatViewModel: ObservableObject {
                 )
                 guard inflight[direction] == gen else { return } // cancelled, or another open
                 finish(direction)
+                if !page.isEmpty { pins.historyLanded() }
                 landed(direction, page: page, covered: covered)
             } catch {
                 guard inflight[direction] == gen else { return }

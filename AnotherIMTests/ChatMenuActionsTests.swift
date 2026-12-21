@@ -138,4 +138,14 @@ extension ChatMenuActionsTests {
         let unknown = ChatAttachmentActions.entries([photo, document], state: { _ in nil }, items: acts, saveAll: { _ in })
         XCTAssertEqual(unknown.count, 1)
     }
+
+    /// a picture with nothing to draw yet shows the plain ground under its round, its glyph only once nothing is over it
+    func testThePicturesGlyphIsNeverUnderARound() {
+        let loaded = AttachmentState.loaded(fileURL: URL(fileURLWithPath: "/tmp/a.jpg"), previewURL: nil)
+        for state: AttachmentState in [.notLoaded, .loading(fraction: 0), .loading(fraction: 0.4), .failed("gone")] {
+            XCTAssertFalse(ChatMediaBox.showsGlyph(state, isVideo: false), "\(state)")
+        }
+        XCTAssertTrue(ChatMediaBox.showsGlyph(loaded, isVideo: false))
+        XCTAssertFalse(ChatMediaBox.showsGlyph(loaded, isVideo: true), "under its play round")
+    }
 }

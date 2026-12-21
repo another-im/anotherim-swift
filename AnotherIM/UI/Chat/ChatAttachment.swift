@@ -381,7 +381,7 @@ struct ChatMediaFrame: Layout {
     }
 }
 
-/// A picture or a video: the preview, else the sender's thumbnail, else a plain ground with its glyph; over it the
+/// A picture or a video: the preview, else the sender's thumbnail, else a plain ground; over it the
 /// size until it is loaded, the round load, the progress or the retry in the middle, a video's play and length.
 struct ChatMediaBox: View {
     let attachment: TackyAttachment
@@ -403,7 +403,7 @@ struct ChatMediaBox: View {
                             Image(uiImage: image)
                                 .resizable()
                                 .scaledToFill()
-                        } else {
+                        } else if Self.showsGlyph(state, isVideo: attachment.isVideo) {
                             Image(systemName: attachment.isVideo ? "video" : "photo")
                                 .font(SharedStyle.Fonts.title)
                                 .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -418,6 +418,13 @@ struct ChatMediaBox: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityValue(ChatAttachmentWords.state(state))
+    }
+
+    /// the plain ground's glyph, only where no round stands over it: under the load's cross it reads as a picture
+    /// crossed out
+    static func showsGlyph(_ state: AttachmentState, isVideo: Bool) -> Bool {
+        guard case .loaded = state else { return false }
+        return !isVideo
     }
 
     @ViewBuilder private var middle: some View {

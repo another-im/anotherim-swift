@@ -449,6 +449,10 @@ final class ChatViewModel: ObservableObject {
         return entry.map { ChatPresenceGateState.Standing(subscription: $0.subscription, ask: $0.ask) } ?? rosterStanding
     }
 
+    /// where a room's private message went when its occupant changed nick (`chatlist <Moved>`, js
+    /// `fix/096-pm-nick-change`): the screen opens it in this one's place
+    @Published private(set) var movedTo: String?
+
     /// a private message's occupant, by nick; "" in any other chat
     var privateNick: String {
         guard isPrivateInRoom, let slash = chatJID.firstIndex(of: "/") else { return "" }
@@ -2884,7 +2888,7 @@ final class ChatViewModel: ObservableObject {
         case .messageStatus(let jid, _, _, _, _, _, _), .messageReactions(let jid, _, _), .messageConfirmed(let jid, _, _, _), .messageRetracted(let jid, _, _, _):
             return ours(jid)
 
-        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid), .draft(let jid, _, _):
+        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid), .draft(let jid, _, _), .chatListMoved(let jid, _):
             return ours(jid)
 
         case .omemoEnabled(let jid, _), .omemoTrustList(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
@@ -3052,6 +3056,11 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             entry = nil
             updateCanSend()
+
+        case .chatListMoved(let from, let to):
+            // the occupant changed nick: libtacky moved the chat, history and all, and the screen follows
+            guard isPrivateInRoom, isThisChat(from), movedTo == nil else { return }
+            movedTo = to
 
         case .draft(let jid, let text, let stamp):
             guard isThisChat(jid) else { return }

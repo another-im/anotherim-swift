@@ -83,4 +83,12 @@ final class ChatPrivateInRoomTests: XCTestCase {
         XCTAssertNil(ChatEntry.privateMessage(jid: "muc.example.org/notice"), "a domain's resource is no room's occupant")
         XCTAssertNil(ChatEntry.privateMessage(jid: "patrol@muc.example.org/"))
     }
+
+    func testTheChatHearsItsOccupantsNewNick() {
+        let moved = XMPPEvent(TackyEvent(module: "chatlist", name: "Moved", args: [
+            "acc": "me@example.org", "from": "patrol@muc.example.org/Kettle", "to": "patrol@muc.example.org/Samovar"
+        ]))
+        XCTAssertTrue(ChatViewModel.wants(moved, owner: owner, chatJID: "patrol@muc.example.org/Kettle"))
+        XCTAssertFalse(ChatViewModel.wants(moved, owner: owner, chatJID: "patrol@muc.example.org/Ladle"))
+    }
 }

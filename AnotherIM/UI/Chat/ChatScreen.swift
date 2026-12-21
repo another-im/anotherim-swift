@@ -228,6 +228,9 @@ struct ChatScreen: View {
         .onChange(of: viewModel.clearJoinAsk) {
             askClearJoin()
         }
+        .onChange(of: viewModel.movedTo) { _, jid in
+            if let jid { followMove(to: jid) }
+        }
         .onChange(of: viewModel.lastError) { _, error in
             guard let error else { return }
             router.showStatusToast(.warning(title: error))
@@ -1313,6 +1316,17 @@ private extension ChatScreen {
                     viewModel.forward(messages, to: targets.map(\.jid), comment: comment)
                 }
             }
+        }
+    }
+
+    /// a room's private message under the occupant's new nick, in this one's place
+    func followMove(to jid: String) {
+        guard let moved = env.heldChatRow?(viewModel.owner, jid) ?? ChatEntry.privateMessage(jid: jid), let room = moved.privateRoom else { return }
+        let chat = ChatViewModel(appEnv: env, owner: viewModel.owner, peer: room, entry: moved, displayName: moved.privateNick)
+        if chatPane == nil, let replaceChat {
+            replaceChat(chat)
+        } else {
+            router.showChat(in: chatPane, chat)
         }
     }
 

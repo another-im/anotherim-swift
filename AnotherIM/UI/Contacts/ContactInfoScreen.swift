@@ -17,7 +17,7 @@ struct ContactInfoScreen: View {
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: ContactInfoViewModel
     @State private var showsRemoveAlert = false
-    @State private var showsBlockAlert = false
+    @State private var blockQuestion: BlockQuestion?
     @State private var showsUnblockAlert = false
     @State private var showsClearAlert = false
     @State private var showsStopSharingAlert = false
@@ -73,13 +73,13 @@ struct ContactInfoScreen: View {
             ContactAddressQRSheet(name: viewModel.displayName, jid: viewModel.peerJID.rawValue)
         }
         .reportSheet($reportRequest)
+        .blockQuestion($blockQuestion)
         .sheet(item: $sharing) { item in
             KitActivitySheet(items: [item.url])
         }
         .modifier(ContactInfoAlerts(
             viewModel: viewModel,
             showsRemoveAlert: $showsRemoveAlert,
-            showsBlockAlert: $showsBlockAlert,
             showsUnblockAlert: $showsUnblockAlert,
             showsClearAlert: $showsClearAlert,
             showsStopSharingAlert: $showsStopSharingAlert,
@@ -298,13 +298,15 @@ private extension ContactInfoScreen {
                 }
                 if blocks {
                     if viewModel.isBlocked {
-                        KitActionRow(title: String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
+                        KitActionRow(title: BlockQuestion.unblock, systemImage: "hand.raised.slash") {
                             showsUnblockAlert = true
                         }
                         .disabled(!viewModel.canWrite)
                     } else {
-                        KitActionRow(title: String(localized: "ContactInfo.action.block", defaultValue: "Block…"), systemImage: "hand.raised", role: .destructive) {
-                            showsBlockAlert = true
+                        KitActionRow(title: BlockQuestion.action, systemImage: "hand.raised", role: .destructive) {
+                            blockQuestion = BlockQuestion(kind: .contact, name: viewModel.displayName) { [viewModel] in
+                                await viewModel.block()
+                            }
                         }
                         .disabled(!viewModel.canWrite)
                     }
@@ -402,11 +404,10 @@ private extension ContactInfoScreen {
     }
 }
 
-/// The card's questions: rename, remove, block, unblock, clear the history, stop sharing, stop seeing, and an error.
+/// The card's questions: rename, remove, unblock, clear the history, stop sharing, stop seeing, and an error.
 private struct ContactInfoAlerts: ViewModifier {
     @ObservedObject var viewModel: ContactInfoViewModel
     @Binding var showsRemoveAlert: Bool
-    @Binding var showsBlockAlert: Bool
     @Binding var showsUnblockAlert: Bool
     @Binding var showsClearAlert: Bool
     @Binding var showsStopSharingAlert: Bool
@@ -437,17 +438,9 @@ private struct ContactInfoAlerts: ViewModifier {
                     Task { await viewModel.removeContact() }
                 }
             }
-            .alert(String(localized: "Contacts.Action.block"), isPresented: $showsBlockAlert) {
+            .alert(BlockQuestion.unblock, isPresented: $showsUnblockAlert) {
                 Button(.globalCancel, role: .cancel) {}
-                Button(String(localized: "Contacts.Action.block"), role: .destructive) {
-                    Task { await viewModel.block() }
-                }
-            } message: {
-                Text(String(localized: "Contacts.Block.message", defaultValue: "\(viewModel.displayName) will not be able to message or call you"))
-            }
-            .alert(String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), isPresented: $showsUnblockAlert) {
-                Button(.globalCancel, role: .cancel) {}
-                Button(String(localized: .settingsAccountBlockingUnblock)) {
+                Button(BlockQuestion.unblock) {
                     Task { await viewModel.unblock() }
                 }
             }

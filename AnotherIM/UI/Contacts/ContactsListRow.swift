@@ -155,9 +155,9 @@ struct ContactsListRow: View {
         if blockingSupported {
             entries.append(.separator("block"))
             if isBlocked {
-                entries.append(.item(KitMenuItem(id: "unblock", title: String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash", action: onUnblock)))
+                entries.append(.item(KitMenuItem(id: "unblock", title: BlockQuestion.unblock, systemImage: "hand.raised.slash", action: onUnblock)))
             } else {
-                entries.append(.item(KitMenuItem(id: "block", title: String(localized: "Contacts.Action.block"), systemImage: "hand.raised", role: .destructive, action: showBlockAlert)))
+                entries.append(.item(KitMenuItem(id: "block", title: BlockQuestion.action, systemImage: "hand.raised", role: .destructive, action: onBlock)))
             }
         }
         if item != nil {
@@ -234,17 +234,6 @@ struct ContactsListRow: View {
         router.showAlert(.alert, title: String(localized: .contactsActionDeleteContact), subtitle: nil) {
             Button(String(localized: .globalCancel), role: .cancel) {}
             Button(String(localized: .globalOk), role: .destructive, action: onDelete)
-        }
-    }
-
-    private func showBlockAlert() {
-        router.showAlert(
-            .alert,
-            title: String(localized: "Contacts.Action.block"),
-            subtitle: String(localized: "Contacts.Block.message", defaultValue: "\(displayName) will not be able to message or call you")
-        ) {
-            Button(String(localized: .globalCancel), role: .cancel) {}
-            Button(String(localized: "Contacts.Action.block"), role: .destructive, action: onBlock)
         }
     }
 

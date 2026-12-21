@@ -683,6 +683,7 @@ private extension ChatsListViewModel {
             scheduleReload(for: owner, runtime: runtime)
 
         case .blockingChanged(let list):
+            appEnv.noteBlocked(account: owner, list: list)
             blockedJIDs[owner] = Set(list.map { $0.lowercased() })
             updateUnreadCount()
             applyFilter()

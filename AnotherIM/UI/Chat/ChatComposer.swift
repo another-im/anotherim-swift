@@ -497,16 +497,18 @@ struct ComposerStickers {
 
 /// A blocked contact's composer: a line and Unblock in its place.
 struct ChatBlockedGate: View {
+    /// a room's private chat, whose server lets their messages through
+    var isPrivateChat = false
     let onUnblock: () -> Void
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x8) {
             Image(systemName: "hand.raised.fill")
                 .accessibilityHidden(true)
-            Text(String(localized: "Chat.Error.blocked"))
+            Text(isPrivateChat ? String(localized: "Contacts.Status.blocked", defaultValue: "Blocked") : String(localized: "Chat.Error.blocked"))
                 .font(SharedStyle.Fonts.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"), action: onUnblock)
+            Button(BlockQuestion.unblock, action: onUnblock)
                 .buttonStyle(.kitChip)
         }
         .foregroundStyle(SharedStyle.Colors.Text.sub)

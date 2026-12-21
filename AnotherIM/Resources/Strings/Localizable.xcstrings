@@ -5776,7 +5776,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This contact is blocked"
+            "value" : "You blocked this contact. They cannot message you."
           }
         }
       }
@@ -7070,17 +7070,6 @@
         }
       }
     },
-    "ChatsList.actions.block" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Block contact"
-          }
-        }
-      }
-    },
     "ChatsList.actions.close" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7136,17 +7125,6 @@
         }
       }
     },
-    "ChatsList.actions.unblock" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unblock contact"
-          }
-        }
-      }
-    },
     "ChatsList.actions.unpin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7154,17 +7132,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unpin"
-          }
-        }
-      }
-    },
-    "ChatsList.block.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The server will refuse messages and calls from this contact"
           }
         }
       }
@@ -8269,17 +8236,6 @@
         }
       }
     },
-    "Contacts.Action.block" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Block contact"
-          }
-        }
-      }
-    },
     "Contacts.Action.deleteContact" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8320,17 +8276,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send message"
-          }
-        }
-      }
-    },
-    "Contacts.Action.unblock" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Unblock contact"
           }
         }
       }
@@ -8529,17 +8474,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Contact"
-          }
-        }
-      }
-    },
-    "Contacts.Block.message" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%@ will not be able to message or call you"
           }
         }
       }
@@ -15784,17 +15718,6 @@
         }
       }
     },
-    "ContactInfo.action.block" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Block…"
-          }
-        }
-      }
-    },
     "ContactInfo.device.seenMinutes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21526,6 +21449,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Private message in %@"
+          }
+        }
+      }
+    },
+    "Block.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block…"
+          }
+        }
+      }
+    },
+    "Block.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block"
+          }
+        }
+      }
+    },
+    "Block.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block %@?"
+          }
+        }
+      }
+    },
+    "Block.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They can't message or call you and are not told. You can unblock them any time."
+          }
+        }
+      }
+    },
+    "Block.message.privateChat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their messages are hidden from you and they are not told. You can unblock them any time."
           }
         }
       }

@@ -101,21 +101,9 @@ extension ChatsListScreen {
         }
     }
 
-    /// NOTIFY.md §4: Block is confirmed
     private func confirmBlock(_ item: ChatListItem) {
-        router.showAlert(
-            .alert,
-            title: String(localized: "ChatsList.actions.block"),
-            subtitle: String(localized: "ChatsList.block.message", defaultValue: "The server will refuse messages and calls from this contact")
-        ) {
-            Button(role: .cancel) {} label: {
-                Text(String(localized: .globalCancel))
-            }
-            Button(role: .destructive) {
-                Task { await viewModel.block(item) }
-            } label: {
-                Text(String(localized: "ChatsList.actions.block"))
-            }
+        blockQuestion = BlockQuestion(kind: item.entry.isPrivateInRoom ? .privateChat : .contact, name: item.displayName) { [viewModel] in
+            await viewModel.block(item)
         }
     }
 

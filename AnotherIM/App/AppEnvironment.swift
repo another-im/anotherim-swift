@@ -92,6 +92,8 @@ final class AppEnvironment: ObservableObject {
     /// said it (libtacky sends it on every connect) or a read noted it: a
     /// chat opened takes its standing from here, not `blocking list` whole.
     private(set) var blockedJIDs: [BareJID: Set<String>] = [:]
+    /// the accounts whose server blocks (XEP-0191): `blocking Changed` comes from no other
+    private var blockingAccounts: Set<BareJID> = []
     /// The chat list's row for an account's chat, as the list holds it
     /// (`MainScreen` hands it the list's): a chat opened from the contacts,
     /// a search or a link takes its row here, not from `chatlist get` whole.
@@ -1966,6 +1968,7 @@ extension AppEnvironment {
             }
             avatars.removeAll()
             blockedJIDs.removeAll()
+            blockingAccounts.removeAll()
             forgetChatPlaces()
             dropPrivacyNotice()
             // Asked again by the pull after the next unlock.
@@ -2108,8 +2111,14 @@ extension AppEnvironment {
     }
 
     /// An account's block list as read or heard (`blockedJIDs`).
-    func noteBlocked(account: BareJID, list: [String]) {
+    func noteBlocked(account: BareJID, list: [String], isHeard: Bool = true) {
         blockedJIDs[account] = Set(list.map { $0.lowercased() })
+        if isHeard { blockingAccounts.insert(account) }
+    }
+
+    /// Whether Block… is offered: the menus' check, asking nothing.
+    func supportsBlocking(_ account: BareJID) -> Bool {
+        blockingAccounts.contains(account)
     }
 
     /// Whether a chat is muted, as the app last saw it.

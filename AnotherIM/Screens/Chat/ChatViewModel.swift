@@ -2677,7 +2677,7 @@ final class ChatViewModel: ObservableObject {
         if let blocked = appEnv.blockedJIDs[owner] {
             applyBlocked(blocks(blocked))
         } else if let list = try? await api.blockingList(owner.rawValue) {
-            appEnv.noteBlocked(account: owner, list: list)
+            appEnv.noteBlocked(account: owner, list: list, isHeard: false)
             applyBlocked(blocks(appEnv.blockedJIDs[owner] ?? []))
         }
     }

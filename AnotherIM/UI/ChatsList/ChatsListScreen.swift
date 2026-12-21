@@ -19,6 +19,7 @@ struct ChatsListScreen: View {
     @State var showsJoinGroup = false
     @State var showsMuc2Join = false
     @State var showsInvite = false
+    @State var blockQuestion: BlockQuestion?
     /// the row whose swipe is open on its buttons, and on which side: one at a time
     @State var swipedRow: KitSwipe.Open?
     /// the open folder tapped again so far
@@ -103,6 +104,7 @@ struct ChatsListScreen: View {
         .sharedSheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
         }
+        .blockQuestion($blockQuestion)
         .onAppear(perform: handRowsToMuc2)
         .onChange(of: viewModel.chats) { _, _ in handRowsToMuc2() }
         .onReceive(Self.dayChanges) { _ in
@@ -301,6 +303,7 @@ struct ChatsListScreen: View {
                 item: item,
                 today: today,
                 isBlocked: viewModel.isBlocked(item),
+                canBlock: env.supportsBlocking(item.owner),
                 isOpen: openChat.map { $0.owner == item.owner && $0.peer == item.peer } ?? false
             ),
             swipeEdge: live && swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
@@ -335,7 +338,13 @@ struct ChatsListScreen: View {
         if let target = rowMenu {
             ChatListRowMenuOverlay(
                 target: target,
-                model: ChatListRowModel(item: target.item, today: today, isBlocked: viewModel.isBlocked(target.item), isLifted: true),
+                model: ChatListRowModel(
+                    item: target.item,
+                    today: today,
+                    isBlocked: viewModel.isBlocked(target.item),
+                    canBlock: env.supportsBlocking(target.item.owner),
+                    isLifted: true
+                ),
                 avatars: env.avatars,
                 onAction: { act($0, on: target.item) },
                 onDismiss: { rowMenu = nil }

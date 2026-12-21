@@ -47,6 +47,7 @@ struct ChatScreen: View {
     @State private var rejoinPrompt: RoomJoinError?
     /// Report…'s sheet, from the menu, a message or the gate (ReportSheet.swift).
     @State private var reportRequest: ReportRequest?
+    @State private var blockQuestion: BlockQuestion?
     /// Decline's question: decline alone, or decline and report them.
     @State private var confirmingDecline = false
     /// A room's channel: what of it reaches us (Muc2ChannelNotify.swift).
@@ -317,6 +318,7 @@ private extension ChatScreen {
                 }
             }
             .reportSheet($reportRequest)
+            .blockQuestion($blockQuestion)
             .alert(
                 rejoinPrompt == .passwordRequired
                     ? String(localized: "Rooms.join.password", defaultValue: "Password")
@@ -492,7 +494,7 @@ private extension ChatScreen {
             } else if viewModel.search.isOpen {
                 ChatSearchPanel(search: viewModel.search)
             } else if viewModel.isBlocked {
-                ChatBlockedGate {
+                ChatBlockedGate(isPrivateChat: viewModel.isPrivateInRoom) {
                     Task { await viewModel.unblock() }
                 }
             } else if presenceGate != .open {
@@ -834,14 +836,13 @@ private extension ChatScreen {
             entries.append(.separator("report"))
             entries.append(.item(KitMenuItem(id: "report", title: String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)))
         }
+        guard env.supportsBlocking(viewModel.owner) else { return entries }
         if viewModel.isBlocked {
-            entries.append(.item(KitMenuItem(id: "unblock", title: String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
+            entries.append(.item(KitMenuItem(id: "unblock", title: BlockQuestion.unblock, systemImage: "hand.raised.slash") {
                 Task { await viewModel.unblock() }
             }))
         } else {
-            entries.append(.item(KitMenuItem(
-                id: "block", title: String(localized: "ChatsList.actions.block"), systemImage: "hand.raised.fill", role: .destructive, action: confirmBlock
-            )))
+            entries.append(.item(KitMenuItem(id: "block", title: BlockQuestion.action, systemImage: "hand.raised.fill", role: .destructive, action: confirmBlock)))
         }
         return entries
     }
@@ -1754,7 +1755,6 @@ private extension ChatScreen {
         )
     }
 
-    /// NOTIFY.md §4: Block is confirmed.
     func confirmClearHistory() {
         router.showAlert(.alert, title: ClearHistory.question, subtitle: ClearHistory.message(keeps: viewModel.keepsClearedHistory)) {
             Button(role: .cancel) {} label: {
@@ -1769,19 +1769,8 @@ private extension ChatScreen {
     }
 
     func confirmBlock() {
-        router.showAlert(
-            .alert,
-            title: String(localized: "ChatsList.actions.block"),
-            subtitle: String(localized: "ChatsList.block.message", defaultValue: "The server will refuse messages and calls from this contact")
-        ) {
-            Button(role: .cancel) {} label: {
-                Text(String(localized: .globalCancel))
-            }
-            Button(role: .destructive) {
-                Task { await viewModel.block() }
-            } label: {
-                Text(String(localized: "ChatsList.actions.block"))
-            }
+        blockQuestion = BlockQuestion(kind: viewModel.isPrivateInRoom ? .privateChat : .contact, name: viewModel.title) { [viewModel] in
+            await viewModel.block()
         }
     }
 }

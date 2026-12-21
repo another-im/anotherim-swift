@@ -7,6 +7,8 @@ struct ChatListRowModel: Equatable {
     /// the start of today, for the time's label: a new day draws the row again
     let today: Date
     var isBlocked = false
+    /// the account's server blocks: the menu offers it
+    var canBlock = false
     /// the chat open in the wide window's pane: filled with the accent
     var isOpen = false
     /// drawn lifted over the dimmed list for its menu: no rule, no tint

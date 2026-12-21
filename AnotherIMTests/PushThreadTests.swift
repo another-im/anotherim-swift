@@ -5,9 +5,12 @@ import XCTest
 /// withdraws a chat's notices by (`AppPushThread`,
 /// `ChatNotificationWithdrawal`).
 final class PushThreadTests: XCTestCase {
-    func testThreadIsAccountAndBareChatLowercased() {
+    func testThreadIsAccountAndChatLowercased() {
         XCTAssertEqual(AppPushThread.identifier(account: "Ann@Example.org", chat: " Bob@Example.org "), "ann@example.org|bob@example.org")
-        XCTAssertEqual(AppPushThread.identifier(account: "ann@example.org", chat: "Room@conference.example.org/Nick"), "ann@example.org|room@conference.example.org")
+        XCTAssertEqual(
+            AppPushThread.identifier(account: "ann@example.org", chat: "Room@conference.example.org/Nick"), "ann@example.org|room@conference.example.org/nick",
+            "a room's private message has a thread of its own"
+        )
     }
 
     func testWithdrawalMatchesTheChatsThreadOnly() throws {

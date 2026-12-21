@@ -145,7 +145,7 @@ final class LocalNotices {
     private func post(_ event: TackyTypes.NotifyNotifyEvent) async {
         guard let raw = event.jid, !raw.isEmpty, !event.acc.isEmpty else { return }
         let account = event.acc
-        // a room's private message, `room@service/nick`, goes in the room's thread
+        // a room's private message, `room@service/nick`, has a thread of its own
         let jid = ChatEntry.stripJoin(raw)
         let bare = AppPushThread.bareJID(jid)
         let mention = event.mention ?? false
@@ -177,8 +177,8 @@ final class LocalNotices {
         let body = edited ? String(localized: "Notice.edited", defaultValue: "Edited: \(words)") : words
         let quiet = edited || (event.silent ?? false) || ((event.quiet ?? false) && !mention)
         await deliver(LocalNotice(
-            identifier: LocalNotice.identifier(account: account, chat: bare),
-            thread: AppPushThread.identifier(account: account, chat: bare),
+            identifier: LocalNotice.identifier(account: account, chat: jid),
+            thread: AppPushThread.identifier(account: account, chat: jid),
             title: title,
             body: body,
             sound: !quiet,
@@ -194,8 +194,9 @@ final class LocalNotices {
         let account = event.acc
         let bare = AppPushThread.bareJID(ChatEntry.stripJoin(event.chat))
         guard !account.isEmpty, !bare.isEmpty, event.kind != "secret" else { return }
-        let thread = AppPushThread.identifier(account: account, chat: bare)
         let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
+        // a private message's thread is its own, room/nick, as the call tier may name it bare (js `onSealed`)
+        let thread = AppPushThread.identifier(account: account, chat: event.kind == "pm" && !nick.isEmpty ? "\(bare)/\(nick)" : bare)
         let row = chat(account: account, jid: bare)
         let mirror = mutes()
         if event.kind == "groupchat", let row, !row.nick.isEmpty, nick == row.nick {
@@ -224,7 +225,7 @@ final class LocalNotices {
             title = nick.isEmpty ? room : "\(nick) · \(room)"
         }
         await deliver(LocalNotice(
-            identifier: LocalNotice.identifier(account: account, chat: bare),
+            identifier: "local|" + thread,
             thread: thread,
             title: title,
             body: AppPushTitle.body(count: count),

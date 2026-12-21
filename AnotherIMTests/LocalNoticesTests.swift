@@ -116,6 +116,16 @@ final class LocalNoticesTests: XCTestCase {
         XCTAssertEqual(center.posted.first?.thread, "me@example.org|den@rooms.example.org")
     }
 
+    func testARoomsPrivateMessageIsNickOverTheRoomInAThreadOfItsOwn() async throws {
+        let (center, transport) = try await start()
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        notify(transport, jid: "den@rooms.example.org/Bob", ["nick": "Bob"])
+        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "pm", "nick": "Bob", "encrypted": false, "silent": false, "timestamp": 2])
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.posted.map(\.title), ["Bob · Den", "Bob · Den"])
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|den@rooms.example.org/bob", "me@example.org|den@rooms.example.org/bob"])
+    }
+
     func testAQuietMessageHasNoSoundUnlessItMentionsUs() async throws {
         let (center, transport) = try await start()
         notify(transport, ["silent": true])

@@ -80,10 +80,11 @@ final class NotificationService: UNNotificationServiceExtension {
             : AppPushTitle.body(count: summary.count)
 
         // The chat is a contact's or a room's bare JID, or for a room's
-        // private message `room@service/nick`, whose room the mute mirror keys.
+        // private message `room@service/nick`, whose room the mute mirror
+        // keys and which has a thread of its own.
         let chat = AppPushThread.bareJID(summary.chat)
         let account = summary.account.lowercased()
-        content.threadIdentifier = AppPushThread.identifier(account: account, chat: chat)
+        content.threadIdentifier = AppPushThread.identifier(account: account, chat: summary.chat)
         // AppPushSound: a mention rings, in a room on Mentions only or a
         // chat on Quiet too; Off, Settings' Mute all and a message sent
         // quietly are silent. An encrypted room's mention is not one here:

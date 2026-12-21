@@ -8,7 +8,7 @@ struct GatewayMark: View {
 
     var body: some View {
         Image(systemName: network.symbol)
-            .font(.system(size: side * 0.45, weight: .semibold))
+            .font(SharedStyle.Fonts.shapeGlyph(side * 0.45, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: side, height: side)
             .background(network.color, in: Circle())

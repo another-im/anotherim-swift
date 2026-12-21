@@ -37,7 +37,7 @@ struct KitGlyphAvatar: View {
         let side = SharedStyle.Fonts.element(size.size)
         let style = SharedStyle.Avatar.style(for: seed)
         Image(systemName: systemImage)
-            .font(.system(size: side * 0.42, weight: .medium))
+            .font(SharedStyle.Fonts.shapeGlyph(side * 0.42, weight: .medium))
             .foregroundStyle(seed.isEmpty ? SharedStyle.Colors.Elements.active : style.ink)
             .frame(width: side, height: side)
             .background(seed.isEmpty ? SharedStyle.Colors.Elements.active.opacity(0.12) : style.fill, in: Circle())

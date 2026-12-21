@@ -139,7 +139,7 @@ struct PinCodeScreen: View {
                 digit("0", side: side)
                 Button(action: viewModel.deleteDigit) {
                     Image(systemName: "delete.left")
-                        .font(.system(size: side * 0.32, weight: .medium))
+                        .font(SharedStyle.Fonts.shapeGlyph(side * 0.32, weight: .medium))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .frame(width: side, height: side)
                         .contentShape(Rectangle())
@@ -157,7 +157,7 @@ struct PinCodeScreen: View {
             viewModel.appendDigit(number)
         } label: {
             Text(verbatim: number)
-                .font(.system(size: side * 0.4, weight: .regular))
+                .font(SharedStyle.Fonts.shapeGlyph(side * 0.4, weight: .regular))
                 .foregroundStyle(SharedStyle.Colors.Text.main)
                 .frame(width: side, height: side)
         }

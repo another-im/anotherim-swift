@@ -103,7 +103,7 @@ struct InviteContactSheet: View {
                 }
             } else {
                 Image(systemName: "qrcode")
-                    .font(.system(size: side * 0.2, weight: .light))
+                    .font(SharedStyle.Fonts.shapeGlyph(side * 0.2, weight: .light))
                     .foregroundStyle(Color(white: 0.75))
                     .accessibilityHidden(true)
             }

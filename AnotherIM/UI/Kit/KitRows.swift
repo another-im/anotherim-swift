@@ -9,7 +9,7 @@ struct KitIconTile: View {
     var body: some View {
         let side = SharedStyle.Fonts.element(SharedStyle.Size.tile)
         Image(systemName: systemImage)
-            .font(.system(size: side * 0.56, weight: .medium))
+            .font(SharedStyle.Fonts.shapeGlyph(side * 0.56, weight: .medium))
             .foregroundStyle(tint.opacity(0.75))
             .frame(width: side, height: side)
             .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))

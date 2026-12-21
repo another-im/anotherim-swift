@@ -314,7 +314,7 @@ private extension ChatAttachmentPicker {
 
                 if selection.contains(asset.localIdentifier) {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(SharedStyle.Fonts.shapeGlyph(12, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 24, height: 24)
                         .background(Circle().fill(.black.opacity(0.65)))

@@ -562,7 +562,7 @@ struct AttachmentProgressRing: View {
                 .rotationEffect(.degrees(-90))
                 .padding(lineWidth * 2)
             Image(systemName: "xmark")
-                .font(.system(size: size * 0.3, weight: .bold))
+                .font(SharedStyle.Fonts.shapeGlyph(size * 0.3, weight: .bold))
                 .foregroundStyle(.white)
         }
         .frame(width: size, height: size)

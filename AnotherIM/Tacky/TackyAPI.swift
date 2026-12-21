@@ -1657,13 +1657,6 @@ extension TackyAPI {
         try await backend.request(TackyWire.Log.getFile()).stringValue
     }
 
-    /// The end of the log file, newest last: the last `lines` lines (the
-    /// backend's default, 2000, when nil) of at most its last 2 MiB; `path`
-    /// is "" where there is no log file.
-    func logRead(lines: Int? = nil) async throws -> TackyTypes.LogTail {
-        try await backend.call(TackyWire.Log.read(lines: lines))
-    }
-
     func logWrite(level: String, text: String) async {
         await backend.tell(TackyWire.Log.write(text: text, level: level, obj: "ios"))
     }

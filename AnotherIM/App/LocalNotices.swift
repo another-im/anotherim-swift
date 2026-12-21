@@ -371,7 +371,7 @@ final class SystemNoticeCenter: LocalNoticeCenter {
         do {
             try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: notice.identifier, content: content, trigger: nil))
         } catch {
-            logger.log("[notify]", .warn, "local notice not posted", ["error": error.localizedDescription])
+            logger.log("[notify]", .warn, "local notice not posted", error: error)
         }
     }
 

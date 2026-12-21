@@ -396,7 +396,7 @@ private extension AvatarService {
                     Self.writeCache(hash: hash, data: fetched)
                     data = fetched
                 } catch {
-                    logger.log("[avatar]", .warn, "avatar data failed", ["hash": hash, "error": error.localizedDescription])
+                    logger.log("[avatar]", .warn, "avatar data failed", ["hash": hash], error: error)
                     return nil
                 }
             }

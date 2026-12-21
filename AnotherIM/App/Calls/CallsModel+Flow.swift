@@ -249,12 +249,12 @@ extension CallsModel {
 
         case "Ended":
             // `Ended` names no reason: the record's (stale, busy, proxy, retracted, rang out) is the backend's log's alone.
-            log("backend Ended", account: account, sid: sid, message: args.serialized())
+            log("backend Ended", account: account, sid: sid, message: args["outcome"].stringValue)
             let outcome = CallOutcome(wire: args["outcome"].stringValue)
             await finish(sid: sid, outcome: outcome, reason: args["reason"].stringValue, failed: false, local: false)
 
         case "Failed":
-            log("backend Failed", account: account, sid: sid, message: args.serialized())
+            log("backend Failed", account: account, sid: sid, message: AppLogger.word(args["reason"].stringValue))
             await finish(sid: sid, outcome: .failed, reason: args["reason"].stringValue, failed: true, local: false)
 
         default:
@@ -474,16 +474,12 @@ extension CallsModel {
         ringEnded(sid)
         let pending = pendingVoIPPushes.removeValue(forKey: sid)
         let rang = call?.id == sid
-        log("call finished", sid: sid, message: "outcome=\(outcome) reason=\(reason) failed=\(failed) local=\(local) rang=\(rang) pushed=\(pending != nil)")
+        log("call finished", sid: sid, message: "outcome=\(outcome) reason=\(AppLogger.word(reason)) failed=\(failed) local=\(local) rang=\(rang) pushed=\(pending != nil)")
         if let pending {
             // a ring only the push started, ended before `Incoming`: answered or declined on another device, or
             // retracted, as the archive says at connect, told to CallKit as such
             pending.timeout?.cancel()
             dropPendingVoIPPush(pending, reason: failed ? .failed : Self.callKitReason(outcome, direction: .incoming))
-            if !rang {
-                // the backend ended it before any `Incoming`: which way, only its own log says
-                readBackendLog(about: sid)
-            }
         }
         guard var call, call.id == sid, call.isLive else { return }
         let neverShown = call.isRingingIn

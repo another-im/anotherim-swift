@@ -445,7 +445,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             waiting[key] = downloads[key]?.wanted
             outcome = .notLoaded
         } catch {
-            logger.log("[attachment]", .warn, "download failed", ["account": key.account.rawValue], ("error", error))
+            logger.log("[attachment]", .warn, "download failed", ["account": key.account.rawValue], error: error)
             outcome = .failed(Self.message(of: error))
         }
         guard downloads[key]?.id == id else { return }
@@ -764,7 +764,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             id: pending.id, chat: pending.chat, name: pending.name, fraction: pending.fraction, error: Self.message(of: error), finished: false
         )
         publishUpload(key)
-        logger.log("[attachment]", .warn, "upload failed", ["account": key.account.rawValue], ("error", error))
+        logger.log("[attachment]", .warn, "upload failed", ["account": key.account.rawValue], error: error)
     }
 
     private func performUpload(_ key: UploadKey, sealedOnly: Bool) async throws -> Uploaded {
@@ -874,7 +874,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             let previewURL = await installPreview(fileURL: fileURL, mediaType: picked.mime, key: key)
             publish(key, url: shareURL, state: .loaded(fileURL: fileURL, previewURL: previewURL))
         } catch {
-            logger.log("[attachment]", .warn, "could not keep the sent copy", nil, ("error", error))
+            logger.log("[attachment]", .warn, "could not keep the sent copy", error: error)
         }
     }
 

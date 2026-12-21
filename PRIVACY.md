@@ -1,6 +1,6 @@
 # another.im for iOS: Privacy Policy
 
-Last updated: 20 December 2026
+Last updated: 21 December 2026
 
 another.im is an XMPP messenger published by Narayana OÜ ("we"). This policy explains what the iOS app does with your data. In short: we run no accounts, no analytics and no ads, and we cannot read your messages.
 
@@ -53,7 +53,7 @@ The app asks for the camera, the microphone, photos and local network only when 
 
 ## Analytics, tracking and ads
 
-There are none. The app contains no analytics, crash-reporting or advertising SDKs and does not track you across apps or websites. Diagnostic logs exist only in development builds and leave your device only if you share them yourself.
+There are none. The app contains no analytics, crash-reporting or advertising SDKs and does not track you across apps or websites. The app keeps a diagnostic log only while you turn on Settings → Debug → Collect logs, which is off by default. The log holds your address and those of the people and groups you talk to, and the times of what the app did, never the text of messages, passwords or keys. It stays on your device, out of its backups, unless you share it yourself, and turning the switch off deletes it.
 
 ## Children
 

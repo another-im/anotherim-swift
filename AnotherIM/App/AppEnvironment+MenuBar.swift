@@ -44,7 +44,7 @@ extension AppEnvironment {
             do {
                 try await api.presenceSet(acc, show: status.rawValue, ownStatus: kept)
             } catch {
-                logger.log("[presence]", .error, "menu bar status failed", ["error": error.localizedDescription])
+                logger.log("[presence]", .error, "menu bar status failed", error: error)
             }
         }
     }

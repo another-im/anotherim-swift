@@ -74,19 +74,4 @@ extension CallsModel {
         callers = CallerMirror()
         saveCallers()
     }
-
-    /// The backend's own lines about a call (`log read`), into the device log: a pushed call it ended before ringing
-    /// says why only there. Nothing where no log file is kept.
-    func readBackendLog(about sid: String) {
-        Task { [weak self] in
-            guard let self, let tail = try? await api.logRead(lines: 400) else { return }
-            let lines = tail.text.split(separator: "\n").filter { $0.contains(sid) }.suffix(12)
-            if lines.isEmpty {
-                log("backend log says nothing of the call", sid: sid, message: tail.path.isEmpty ? "no log file" : "\(tail.path): \(tail.text.count) chars read")
-            }
-            for line in lines {
-                log("backend log", sid: sid, message: String(line.prefix(400)))
-            }
-        }
-    }
 }

@@ -400,14 +400,15 @@ private struct BackupShareItem: Identifiable {
     let url: URL
 }
 
-/// The debugging tools: each account's server, and in a debug build the logs (share, delete) and the push
-/// diagnostics.
+/// The debugging tools: each account's server, the logs (collect, and while on share and delete), and in a debug
+/// build the push diagnostics.
 struct DebugSettingsScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
 
     let accounts: [AccountRecord]
 
+    @State private var collectsLogs = false
     @State private var showsDeleteLogsAlert = false
     @State private var sharePayload: BackupShareItem?
     @State private var isExportingLogs = false
@@ -427,12 +428,13 @@ struct DebugSettingsScreen: View {
                     }
                 }
             }
+            logsSection
             #if DEBUG
-                logsSection
                 pushDiagnosticsSection
             #endif
         }
         .settingsPage(SettingsPage.debug.title)
+        .onAppear { collectsLogs = env.logStore.isOn }
         #if DEBUG
             .task { await refreshPushDiagnostics() }
         #endif
@@ -451,15 +453,33 @@ struct DebugSettingsScreen: View {
 
     private var logsSection: some View {
         KitSection(title: String(localized: .settingsDiagnosticsHeader)) {
-            SettingsActionRow(icon: .logs, title: String(localized: .settingsDiagnosticsShareLogs)) {
-                Task { await shareLogs() }
+            SettingsToggleRow(
+                icon: .collectLogs,
+                title: String(localized: "Settings.Diagnostics.collect", defaultValue: "Collect logs"),
+                subtitle: String(localized: "Settings.Diagnostics.collect.note", defaultValue: "The log holds the addresses of the people you talk to"),
+                isOn: Binding(get: { collectsLogs }, set: { on in Task { await collectLogs(on) } })
+            )
+            if collectsLogs {
+                SettingsActionRow(icon: .logs, title: String(localized: .settingsDiagnosticsShareLogs)) {
+                    Task { await shareLogs() }
+                }
+                .disabled(isDeletingLogs || isExportingLogs)
+                SettingsActionRow(icon: .deleteLogs, title: String(localized: .settingsDiagnosticsDeleteLogs), isDestructive: true) {
+                    showsDeleteLogsAlert = true
+                }
+                .disabled(isDeletingLogs)
             }
-            .disabled(isDeletingLogs || isExportingLogs)
-            SettingsActionRow(icon: .deleteLogs, title: String(localized: .settingsDiagnosticsDeleteLogs), isDestructive: true) {
-                showsDeleteLogsAlert = true
-            }
-            .disabled(isDeletingLogs)
         }
+    }
+
+    private func collectLogs(_ on: Bool) async {
+        collectsLogs = on
+        do {
+            try await env.logStore.setOn(on)
+        } catch {
+            router.showStatusToast(.warning(title: XMPPError.from(error).message))
+        }
+        collectsLogs = env.logStore.isOn
     }
 
     #if DEBUG
@@ -519,7 +539,7 @@ struct DebugSettingsScreen: View {
         isExportingLogs = true
         defer { isExportingLogs = false }
         do {
-            guard let url = try await env.exportLogURL() else {
+            guard let url = try await env.logStore.export() else {
                 router.showStatusToast(.warning(title: String(localized: .settingsDiagnosticsNoLogs)))
                 return
             }
@@ -534,7 +554,7 @@ struct DebugSettingsScreen: View {
         isDeletingLogs = true
         defer { isDeletingLogs = false }
         do {
-            try await env.clearLogs()
+            try await env.logStore.clear()
             router.showStatusToast(.normal(iconName: "trash", title: String(localized: .settingsDiagnosticsDeleteSuccess)))
         } catch {
             router.showStatusToast(.warning(title: String(localized: .settingsDiagnosticsDeleteFailed)))

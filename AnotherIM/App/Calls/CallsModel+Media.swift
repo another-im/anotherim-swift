@@ -166,7 +166,7 @@ extension CallsModel {
     /// `calls Renegotiated {video_local, video_remote, rejected, reason}`: a renegotiation is over, ours or the peer's
     func renegotiated(_ sid: String, _ event: TackyTypes.CallsRenegotiatedEvent) {
         guard let call, call.id == sid, call.isLive else { return }
-        log("renegotiated", sid: sid, message: "local=\(event.videoLocal) remote=\(event.videoRemote) rejected=\(event.rejected ?? false) reason=\(event.reason ?? "")")
+        log("renegotiated", sid: sid, message: "local=\(event.videoLocal) remote=\(event.videoRemote) rejected=\(event.rejected ?? false) reason=\(AppLogger.word(event.reason ?? ""))")
         ledger.hasVideoLine = event.videoLocal
         if call.peerMedia.sendsVideo != event.videoRemote {
             update(sid) { $0.peerMedia.sendsVideo = event.videoRemote }

@@ -119,7 +119,7 @@ enum SettingsIcon {
     case linkPreviews, fileMetadata, hideIP, profilePictures, preserveHistory, serverHistory
     case autolock, lockNow, biometry(String), muteAll(Bool), systemSettings
     case theme, accent, textSize, autofocus, styling, menuBar, autodownload, files, wifi, cellular
-    case website, privacyPolicy, openSource, rate, logs, deleteLogs, server
+    case website, privacyPolicy, openSource, rate, collectLogs, logs, deleteLogs, server
 
     var symbol: String {
         switch self {
@@ -180,6 +180,7 @@ enum SettingsIcon {
         case .privacyPolicy: "hand.raised"
         case .openSource: "chevron.left.forwardslash.chevron.right"
         case .rate: "star"
+        case .collectLogs: "doc.text"
         case .logs: "square.and.arrow.up"
         case .deleteLogs: "trash"
         case .server: "server.rack"
@@ -212,7 +213,7 @@ enum SettingsIcon {
         case .rate:
             Color(.systemYellow)
 
-        case .storage, .debug, .backup, .capabilities, .preserveHistory, .serverHistory, .systemSettings, .autodownload, .files, .logs, .server:
+        case .storage, .debug, .backup, .capabilities, .preserveHistory, .serverHistory, .systemSettings, .autodownload, .files, .collectLogs, .logs, .server:
             Color(.systemGray)
         }
     }

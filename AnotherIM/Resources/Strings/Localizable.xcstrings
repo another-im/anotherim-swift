@@ -3415,6 +3415,28 @@
         }
       }
     },
+    "Settings.Diagnostics.collect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collect logs"
+          }
+        }
+      }
+    },
+    "Settings.Diagnostics.collect.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The log holds the addresses of the people you talk to"
+          }
+        }
+      }
+    },
     "SignIn.address.notAnAddress" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

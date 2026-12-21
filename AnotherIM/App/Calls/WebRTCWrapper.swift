@@ -263,8 +263,9 @@ final actor WebRTCWrapper {
     }
 
     /// The candidate pair the ICE transport has selected, as its two ends
-    /// (type, protocol, address:port, network), or `pair: none` (BUG_84: no
-    /// log said which path a call took, nor which one went away).
+    /// (type, protocol, network), or `pair: none` (BUG_84: no log said which
+    /// path a call took, nor which one went away); never an address: the
+    /// peer's says where they are.
     func selectedPair(_ connection: RTCPeerConnection) async -> [String: String] {
         await withCheckedContinuation { done in
             connection.statistics { report in
@@ -278,8 +279,7 @@ final actor WebRTCWrapper {
                 func end(_ key: String) -> String {
                     guard let id = pair.values[key] as? String, let candidate = stats[id] else { return "?" }
                     let value = { (name: String) in candidate.values[name].map { "\($0)" } ?? "?" }
-                    let address = candidate.values["address"] ?? candidate.values["ip"]
-                    return "\(value("candidateType")) \(value("protocol")) \(address.map { "\($0)" } ?? "?"):\(value("port")) \(value("networkType"))"
+                    return "\(value("candidateType")) \(value("protocol")) \(value("networkType"))"
                 }
                 done.resume(returning: [
                     "local": end("localCandidateId"),

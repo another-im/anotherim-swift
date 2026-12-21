@@ -151,7 +151,7 @@ extension WebRTCWrapper {
         }
         guard peers[handle] === peer else { return true }
         if let failure {
-            captureFailed(peer, Self.captureRefusal(failure), reason: "camera capture failed: \(failure.localizedDescription)")
+            captureFailed(peer, Self.captureRefusal(failure), reason: "camera capture failed: \(AppLogger.code(failure))")
             return false
         }
         // turned off while it started

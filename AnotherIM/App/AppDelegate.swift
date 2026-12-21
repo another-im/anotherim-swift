@@ -23,12 +23,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        logger.log(
-            "[push]",
-            .error,
-            "APNs registration failed",
-            ["error": error.localizedDescription]
-        )
+        logger.log("[push]", .error, "APNs registration failed", error: error)
     }
 
     /// A background push. Acted on are a read push (apushd sends it as a

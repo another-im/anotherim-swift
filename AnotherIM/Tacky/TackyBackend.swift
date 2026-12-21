@@ -301,7 +301,7 @@ actor TackyBackend {
         if event.module == "backend", event.name == "Dead" {
             let reason = event.args["error"].stringValue
             deadReason = reason.isEmpty ? "backend died" : reason
-            logger.log("[tacky]", .error, "backend dead", ["error": deadReason ?? ""])
+            logger.log("[tacky]", .error, "backend dead")
             failAllPending(with: .dead(deadReason ?? ""))
         } else if event.module == "storage", event.name == "FoundPlaintext" {
             // libtacky 1.3.5: accounts.db opened with no key beside its

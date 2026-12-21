@@ -285,6 +285,10 @@ final class AppEnvironment: ObservableObject {
                 AppPresenceKey.reset()
                 logger.log("[bootstrap]", .info, "storage generation changed: the old app's files were removed")
             }
+            if !logger.store.isOn {
+                // the files of a development build from before the switch
+                Task.detached(priority: .utility) { try? await logger.store.setOn(false) }
+            }
             let runtime = try XMPPRuntime.library(logger: logger, clientForm: TackyConfiguration.clientForm)
             return AppEnvironment(
                 rootState: .loading,
@@ -697,10 +701,8 @@ extension AppEnvironment {
         #if DEBUG
             // The backend logs warnings only by default; a debug build wants
             // its MAM pages and OMEMO decisions in the console, and kept in
-            // its log file (the cache directory's tacky.log), which a call
-            // the backend ended before ringing is read from
-            // (`CallsModel.readBackendLog`): the device log has no other
-            // word of why.
+            // its log file (the cache directory's tacky.log): why a call was
+            // ended before ringing is said only there, never in the app's log.
             await runtime.api.logSetLevel("debug")
             await runtime.api.logSetEnabled(true)
         #endif
@@ -843,7 +845,7 @@ extension AppEnvironment {
                 do {
                     presenceKey = try presence.loadOrCreate(context)
                 } catch {
-                    logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
+                    logger.log("[storage]", .error, "no presence key: the store stays one tier", error: error)
                 }
             }
             try await runtime.api.storageEncrypt(deviceKey: deviceKey)
@@ -861,7 +863,7 @@ extension AppEnvironment {
         } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
-            logger.log("[storage]", .error, "device lock setup failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "device lock setup failed", error: error)
             await refreshAppState()
             return XMPPError.from(error).message
         }
@@ -924,7 +926,7 @@ extension AppEnvironment {
         } catch let declined as PresenceDeclined {
             return .notPresent(declined.text)
         } catch {
-            logger.log("[storage]", .warn, "unlock failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "unlock failed", error: error)
             return .refused(XMPPError.from(error).message)
         }
     }
@@ -981,7 +983,7 @@ extension AppEnvironment {
         } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
-            logger.log("[storage]", .warn, "device unlock failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "device unlock failed", error: error)
             // libtacky's WRONG_KEY: a slot opened, but the store's files do
             // not decrypt with what it gave (a store another build of the app
             // changed, a restore from elsewhere). Nothing on this phone opens
@@ -1015,7 +1017,7 @@ extension AppEnvironment {
             AppPinPolicy.recordSuccess()
             logger.log("[storage]", .info, "the PIN slot was removed: the phone's lock opens the store")
         } catch {
-            logger.log("[storage]", .warn, "the PIN slot was kept", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "the PIN slot was kept", error: error)
         }
     }
 
@@ -1040,7 +1042,7 @@ extension AppEnvironment {
                     break
                 }
             }
-            logger.log("[storage]", .warn, "the person was not confirmed", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "the person was not confirmed", error: error)
             throw PresenceDeclined(text: String(
                 localized: "PinCode.presence.failed",
                 defaultValue: "Couldn’t confirm it’s you"
@@ -1060,7 +1062,7 @@ extension AppEnvironment {
             do {
                 key = try presence.load(context)
             } catch {
-                logger.log("[storage]", .error, "the presence key did not open", ["error": error.localizedDescription])
+                logger.log("[storage]", .error, "the presence key did not open", error: error)
                 key = nil
             }
             guard let key else {
@@ -1075,7 +1077,7 @@ extension AppEnvironment {
         do {
             return try presence.loadOrCreate(context)
         } catch {
-            logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "no presence key: the store stays one tier", error: error)
             return nil
         }
     }
@@ -1098,7 +1100,7 @@ extension AppEnvironment {
             try await split()
             logger.log("[storage]", .info, "store split into the call and main tiers")
         } catch {
-            logger.log("[storage]", .error, "store split failed; it stays one tier", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "store split failed; it stays one tier", error: error)
         }
     }
 
@@ -1131,7 +1133,7 @@ extension AppEnvironment {
         do {
             try await runtime.api.storageLock()
         } catch {
-            logger.log("[storage]", .error, "relock after a background wake failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "relock after a background wake failed", error: error)
         }
     }
 
@@ -1178,7 +1180,7 @@ extension AppEnvironment {
         do {
             try await runtime?.api.storageLock()
         } catch {
-            logger.log("[storage]", .error, "lock failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "lock failed", error: error)
         }
         avatars.removeAll()
         await refreshAppState()
@@ -1229,7 +1231,7 @@ extension AppEnvironment {
             await refreshAppState()
             return nil
         } catch {
-            logger.log("[storage]", .error, "store reset failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "store reset failed", error: error)
             return XMPPError.from(error).message
         }
     }
@@ -1260,7 +1262,7 @@ extension AppEnvironment {
         do {
             copy = try Self.copyForRestore(source)
         } catch {
-            logger.log("[storage]", .error, "the backup could not be read", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "the backup could not be read", error: error)
             return XMPPError.from(error).message
         }
         defer { try? FileManager.default.removeItem(at: copy) }
@@ -1280,7 +1282,7 @@ extension AppEnvironment {
                 do {
                     presenceKey = try presence.loadOrCreate(context)
                 } catch {
-                    logger.log("[storage]", .error, "no presence key: the restored store stays one tier", ["error": error.localizedDescription])
+                    logger.log("[storage]", .error, "no presence key: the restored store stays one tier", error: error)
                 }
             }
             if try await runtime.api.storageStatus() != .plaintext {
@@ -1300,7 +1302,7 @@ extension AppEnvironment {
                     try await runtime.api.storageSplit(mainKey: presenceKey, passphrase: passphrase)
                     mainKeyHold.hold(presenceKey)
                 } catch {
-                    logger.log("[storage]", .error, "the restored store was not split; it stays one tier", ["error": error.localizedDescription])
+                    logger.log("[storage]", .error, "the restored store was not split; it stays one tier", error: error)
                 }
             }
             try? await runtime.api.storageSetAutolock(seconds: 0)
@@ -1313,7 +1315,7 @@ extension AppEnvironment {
         } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
-            logger.log("[storage]", .error, "restore failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "restore failed", error: error)
             return XMPPError.from(error).message
         }
     }
@@ -1329,7 +1331,7 @@ extension AppEnvironment {
                 mainKeyHold.hold(presenceKey)
             }
         } catch {
-            logger.log("[storage]", .error, "the store was not encrypted again after a refused restore", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "the store was not encrypted again after a refused restore", error: error)
         }
     }
 
@@ -1504,7 +1506,7 @@ extension AppEnvironment {
             )
             logger.log("[push]", .trace, "notification authorization completed", ["granted": String(granted)])
         } catch {
-            logger.log("[push]", .error, "notification authorization failed", ["error": String(describing: error)])
+            logger.log("[push]", .error, "notification authorization failed", error: error)
         }
         UIApplication.shared.registerForRemoteNotifications()
         logger.log("[push]", .trace, "APNs registration requested")
@@ -1515,7 +1517,7 @@ extension AppEnvironment {
         do {
             try mirror.save()
         } catch {
-            logger.log("[notify]", .error, "unread mirror save failed", ["error": error.localizedDescription])
+            logger.log("[notify]", .error, "unread mirror save failed", error: error)
         }
         UNUserNotificationCenter.current().setBadgeCount(mirror.total)
     }
@@ -1611,7 +1613,7 @@ extension AppEnvironment {
             #if DEBUG
                 AppPushDiagnosticsStore.recordVoIPDecrypt("failed error=\(error)")
             #endif
-            logger.log("[push]", .error, "VoIP push payload decryption or parsing failed", ["error": String(describing: error)])
+            logger.log("[push]", .error, "VoIP push payload decryption or parsing failed", error: error)
             await reportFailedIncomingVoIPPush()
         }
 
@@ -1657,7 +1659,7 @@ extension AppEnvironment {
             try await callKit.reportIncoming(callID: callID, name: name, video: video)
             callKit.reportEnded(callID: callID, reason: reason)
         } catch {
-            logger.log("[push]", .error, "failed VoIP push CallKit report failed", ["call": callID.uuidString, "error": error.localizedDescription])
+            logger.log("[push]", .error, "failed VoIP push CallKit report failed", ["call": callID.uuidString], error: error)
         }
     }
 
@@ -1680,7 +1682,7 @@ extension AppEnvironment {
             do {
                 try await unlockInBackground()
             } catch {
-                logger.log("[push]", .error, "ring: the call tier did not open", ["error": error.localizedDescription])
+                logger.log("[push]", .error, "ring: the call tier did not open", error: error)
             }
             // The ring ended while the tier opened: nothing will lock it.
             await relockAfterBackgroundWake()
@@ -1707,7 +1709,7 @@ extension AppEnvironment {
         do {
             try await unlockInBackground()
         } catch {
-            logger.log("[push]", .error, "answer: unlock failed", ["error": error.localizedDescription])
+            logger.log("[push]", .error, "answer: unlock failed", error: error)
             return false
         }
         await runtime.resumeAccounts()
@@ -1774,7 +1776,7 @@ extension AppEnvironment {
         do {
             publicKey = try AppPushEncryption.publicKeyBase64()
         } catch {
-            logger.log("[push]", .error, "push registration key failed", ["jid": account.rawValue, "error": error.localizedDescription])
+            logger.log("[push]", .error, "push registration key failed", ["jid": account.rawValue], error: error)
             return
         }
 
@@ -2106,7 +2108,7 @@ extension AppEnvironment {
         do {
             try mirror.save()
         } catch {
-            logger.log("[notify]", .error, "mute mirror save failed", ["error": error.localizedDescription])
+            logger.log("[notify]", .error, "mute mirror save failed", error: error)
         }
     }
 
@@ -2452,7 +2454,7 @@ extension AppEnvironment {
             }
         } catch {
             closedWhileAway = false
-            logger.log("[storage]", .warn, "the messages did not close while away", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "the messages did not close while away", error: error)
         }
     }
 
@@ -2522,7 +2524,7 @@ extension AppEnvironment {
             // The screens kept read again what came while it was closed.
             NotificationCenter.default.post(name: .appMessagesReopened, object: self)
         } catch {
-            logger.log("[storage]", .warn, "the messages did not open again by themselves", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "the messages did not open again by themselves", error: error)
             mainKeyHold.drop()
             pinGatePassed = false
             closedWhileAway = false
@@ -2585,28 +2587,21 @@ private final class BackgroundTaskBox {
 // MARK: - Logs
 extension AppEnvironment {
     func logChatError(operation: String, owner: BareJID, dialog: BareJID, error: any Error) {
-        var metadata = [
+        let metadata = [
             "dialog": dialog.rawValue,
             "operation": operation,
             "owner": owner.rawValue
         ]
-        if let error = error as? XMPPError {
-            metadata["kind"] = String(describing: error.kind)
-        }
-        metadata["error"] = error.localizedDescription
-        logger.log("[chat]", .error, "operation failed", metadata, nil)
+        logger.log("[chat]", .error, "operation failed", metadata, error: error)
     }
 
     private static func makeLogger() -> AppLogger {
         AppLogger()
     }
 
-    func exportLogURL() async throws -> URL? {
-        try await logger.exportLogURL()
-    }
-
-    func clearLogs() async throws {
-        try await logger.clearLogs()
+    /// Collect logs, its files, and the share of them (Settings > Debug)
+    var logStore: AppLogStore {
+        logger.store
     }
     // swiftlint:disable:next file_length
 }

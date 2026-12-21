@@ -2,11 +2,11 @@ import Foundation
 
 extension CallsModel {
     func log(_ message: String, account: BareJID? = nil, sid: String? = nil, error: (any Error)? = nil) {
-        let details = (error as? XMPPError)?.description ?? error?.localizedDescription
-        log(message, account: account, sid: sid, message: details)
+        log(message, account: account, sid: sid, message: error.map(AppLogger.code))
     }
 
     func log(_ event: String, account: BareJID? = nil, sid: String? = nil, message: String?) {
+        guard logger.isEnabled(.error) else { return }
         var metadata: [String: String] = [:]
         if let account {
             metadata["account"] = account.rawValue
@@ -17,6 +17,6 @@ extension CallsModel {
         if let message {
             metadata["error"] = message
         }
-        logger.log("[calls]", .error, event, metadata, nil)
+        logger.log("[calls]", .error, event, metadata)
     }
 }

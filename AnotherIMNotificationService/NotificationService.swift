@@ -20,7 +20,8 @@ final class NotificationService: UNNotificationServiceExtension {
     private let logger = AppLogger()
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
-        defer { logger.flush() }
+        logger.store.readSwitch()
+        defer { logger.store.flush() }
         #if DEBUG
             AppPushDiagnosticsStore.recordRegularPushReceived()
         #endif
@@ -60,7 +61,7 @@ final class NotificationService: UNNotificationServiceExtension {
             #if DEBUG
                 AppPushDiagnosticsStore.recordRegularDecrypt("failed error=\(error)")
             #endif
-            logger.log("[nse]", .error, "push payload decryption or parsing failed", ["error": String(describing: error)])
+            logger.log("[nse]", .error, "push payload decryption or parsing failed", error: error)
             contentHandler(request.content)
             return
         }
@@ -145,12 +146,12 @@ final class NotificationService: UNNotificationServiceExtension {
                 UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: decision.remove)
             }
             contentHandler(content)
-            logger.flush()
+            logger.store.flush()
         }
     }
 
     override func serviceExtensionTimeWillExpire() {
         logger.log("[nse]", .warn, "service extension time will expire")
-        logger.flush()
+        logger.store.flush()
     }
 }

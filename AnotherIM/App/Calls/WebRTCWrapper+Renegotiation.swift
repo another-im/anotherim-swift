@@ -36,7 +36,7 @@ extension WebRTCWrapper {
             try await applyLocalDescription(peer.connection, type: offer.type, sdp: offer.sdp)
         } catch {
             stopOwnVideo(peer)
-            continuation.yield(.diagnostic(pc: pc, message: "video offer not made", fields: ["error": String(describing: error)]))
+            continuation.yield(.diagnostic(pc: pc, message: "video offer not made", fields: ["error": AppLogger.code(error)]))
             return .notNow
         }
         // the peer's offer came meanwhile and rolled ours back
@@ -52,7 +52,7 @@ extension WebRTCWrapper {
         do {
             try await applyLocalDescription(peer.connection, type: .rollback, sdp: "")
         } catch {
-            continuation.yield(.diagnostic(pc: peer.handle, message: "rollback failed", fields: ["error": String(describing: error)]))
+            continuation.yield(.diagnostic(pc: peer.handle, message: "rollback failed", fields: ["error": AppLogger.code(error)]))
         }
     }
 
@@ -62,7 +62,7 @@ extension WebRTCWrapper {
         do {
             try await applyRemoteDescription(peer.connection, type: .rollback, sdp: "")
         } catch {
-            continuation.yield(.diagnostic(pc: peer.handle, message: "rollback failed", fields: ["error": String(describing: error)]))
+            continuation.yield(.diagnostic(pc: peer.handle, message: "rollback failed", fields: ["error": AppLogger.code(error)]))
         }
     }
 

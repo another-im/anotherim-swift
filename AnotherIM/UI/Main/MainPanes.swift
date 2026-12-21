@@ -236,8 +236,7 @@ extension EnvironmentValues {
     @Entry var isInfoPanelRoot = false
     /// The Mac's title bar over the wide window's panes: their bars are
     /// drawn up by it, level with the traffic lights. Not for a modal's page
-    /// (`sharedModal`) or a page presented over the window
-    /// (`sharedTopBarOverWindow`).
+    /// (`sharedModal`).
     @Entry var titlebarLift: CGFloat = 0
 }
 

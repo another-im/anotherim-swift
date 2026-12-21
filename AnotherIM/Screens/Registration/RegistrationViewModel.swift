@@ -500,22 +500,3 @@ struct RegistrationServer: Identifiable, Equatable, Hashable {
         hasher.combine(id)
     }
 }
-
-/// One `list-single` option, for the drop-down.
-struct RegistrationOption: Identifiable, Equatable, Hashable {
-    let id: String
-    let text: String?
-
-    init(_ option: DataFormOption) {
-        id = option.value
-        text = option.label.isEmpty ? option.value : option.label
-    }
-
-    static func == (lhs: RegistrationOption, rhs: RegistrationOption) -> Bool {
-        lhs.id == rhs.id
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-    }
-}

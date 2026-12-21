@@ -99,53 +99,6 @@ enum ChatNotifyChoice: Equatable, Sendable {
     case off(MuteChoice)
 }
 
-/// The Notifications entry of a chat's menus (anotherim-js views/quiet-actions.ts
-/// `levelItems`): All messages; for a room Mentions only; Quiet; Off with its
-/// durations, silencing everything. The level in force is ticked, the entry says
-/// which, with until when where it ends.
-struct NotifyLevelMenu: View {
-    let level: ChatNotifyLevel
-    let isRoom: Bool
-    /// When a level with an end ends.
-    var until: Date?
-    let onPick: (ChatNotifyChoice) -> Void
-
-    var body: some View {
-        Menu {
-            tick(.all, choice: .all)
-            if isRoom {
-                tick(.mentions, choice: .mentions)
-            }
-            tick(.quiet, choice: .quiet)
-            Menu {
-                ForEach(MuteChoice.all) { choice in
-                    Button(choice.title) { onPick(.off(choice)) }
-                }
-            } label: {
-                Label(ChatNotifyLevel.off.title, systemImage: level == .off ? "checkmark" : "bell.slash")
-            }
-        } label: {
-            Text(String(localized: "Chat.notify.title", defaultValue: "Notifications"))
-            Text(subtitle)
-            Image(systemName: level.systemImage)
-        }
-    }
-
-    private func tick(_ shown: ChatNotifyLevel, choice: ChatNotifyChoice) -> some View {
-        Button {
-            onPick(choice)
-        } label: {
-            Label(shown.title, systemImage: level == shown ? "checkmark" : shown.systemImage)
-        }
-    }
-
-    private var subtitle: String {
-        guard let until, level == .off || level == .mentions else { return level.title }
-        let time = ChatNotifyLevel.endWords(until)
-        return String(localized: "Chat.notify.until", defaultValue: "\(level.title) until \(time)")
-    }
-}
-
 extension ChatNotifyLevel {
     /// A level's end in words: the time today, else the day and the time.
     static func endWords(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {

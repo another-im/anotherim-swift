@@ -7,7 +7,7 @@ struct AppPrivacySettings: Equatable {
     /// unwritten. What each holds until the backend answers is that default.
     var backend: [PrivacySwitch: Bool] = PrivacySwitch.defaults
     /// `link_previews` as libtacky reads it, unset `sender`
-    var linkPreviews = LinkPreviewChoice.sender
+    var linkPreviews = TackyLinkPreviewSetting.sender
     /// each account's choices as `setting privacy_status` last said them
     var accounts: [BareJID: TackyTypes.PrivacyStatus] = [:]
     /// this device's OMEMO id on each account, to tell it from the account's other devices
@@ -17,11 +17,6 @@ struct AppPrivacySettings: Equatable {
 
     func isOn(_ setting: PrivacySwitch) -> Bool {
         backend[setting] ?? setting.defaultOn
-    }
-
-    /// a link we send gets a preview, which this device fetches
-    var linkPreviewsSent: Bool {
-        linkPreviews == .always
     }
 
     /// an account not read yet takes the private value, as the web does
@@ -53,21 +48,12 @@ struct AppPrivacySettings: Equatable {
     /// The switches from a `setting get_many` answer.
     mutating func read(_ values: [String: String]) {
         backend = PrivacySwitch.read(values)
-        linkPreviews = LinkPreviewChoice(stored: values[PrivacySwitch.linkPreviews.key] ?? "")
+        linkPreviews = TackyLinkPreviewSetting(setting: values[TackyLinkPreviewSetting.settingKey] ?? "")
     }
 
     /// A switch as just written (`PrivacySwitch.stored(on:)`).
     mutating func set(_ setting: PrivacySwitch, on: Bool) {
         backend[setting] = on
-        if setting == .linkPreviews {
-            linkPreviews = on ? .always : .never
-        }
-    }
-
-    /// `link_previews` as just written
-    mutating func set(_ choice: LinkPreviewChoice) {
-        linkPreviews = choice
-        backend[.linkPreviews] = choice != .never
     }
 
     /// shown at once; one never read stays private until its read back
@@ -147,9 +133,6 @@ enum PrivacyChoice: String, CaseIterable, Sendable {
 /// either client means the same. Each reads `""` (never written) as its
 /// default, as the web's `settings.get(key, dflt)` does.
 enum PrivacySwitch: String, CaseIterable, Sendable {
-    /// XEP-0511 (state/preferences.ts `linkPreviewsOn`): on unless `never`;
-    /// libtacky's own default `sender` reads as on.
-    case linkPreviews = "link_previews"
     /// XEP-0385 metadata beside OMEMO 0.3 ciphertext: off unless `1`, as libtacky reads it.
     case legacyFileMetadata = "legacy_file_metadata"
     /// The master switch of kept history: on unless `0`; off purges.
@@ -172,7 +155,7 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
         case .relayOnly, .legacyFileMetadata:
             false
 
-        case .linkPreviews, .preserveHistory, .profileStyles:
+        case .preserveHistory, .profileStyles:
             true
         }
     }
@@ -184,9 +167,6 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     /// The stored word as the switch reads it.
     func isOn(stored value: String) -> Bool {
         switch self {
-        case .linkPreviews:
-            value != "never"
-
         case .preserveHistory, .profileStyles:
             value != "0"
 
@@ -195,17 +175,9 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
         }
     }
 
-    /// The word written for the switch turned on or off. Link previews is
-    /// one switch over libtacky's three words, as the web made it (the
-    /// user, 2026-11-03): on is `always`, a link we send gets one too.
+    /// The word written for the switch turned on or off.
     func stored(on: Bool) -> String {
-        switch self {
-        case .linkPreviews:
-            on ? "always" : "never"
-
-        default:
-            on ? "1" : "0"
-        }
+        on ? "1" : "0"
     }
 
     /// Every switch read from a `setting get_many` answer; a key missing
@@ -215,17 +187,8 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     }
 }
 
-/// XEP-0511 link previews (libtacky's `link_previews`): none, those others attach shown, or ours made too, which
-/// this device fetches; any other word, and unset, is `sender`, as libtacky reads it
-enum LinkPreviewChoice: String, CaseIterable, Identifiable, Sendable {
-    case never
-    case sender
-    case always
-
-    init(stored value: String) {
-        self = Self(rawValue: value) ?? .sender
-    }
-
+/// the link previews picker's choices
+extension TackyLinkPreviewSetting: Identifiable {
     var id: Self {
         self
     }

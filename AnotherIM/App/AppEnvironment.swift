@@ -352,13 +352,13 @@ extension AppEnvironment {
     }
 
     /// `link_previews`, one of libtacky's three words; with no backend to take it nothing is written
-    func setLinkPreviews(_ choice: LinkPreviewChoice) async {
+    func setLinkPreviews(_ choice: TackyLinkPreviewSetting) async {
         guard let runtime, await runtime.isBackendRunning else {
             objectWillChange.send()
             return
         }
-        await runtime.api.settingSet(PrivacySwitch.linkPreviews.key, value: choice.rawValue)
-        privacySettings.set(choice)
+        await runtime.api.settingSet(TackyLinkPreviewSetting.settingKey, value: choice.rawValue)
+        privacySettings.linkPreviews = choice
     }
 
     /// One account's privacy choice (`setting set -acc`), which libtacky
@@ -405,7 +405,7 @@ extension AppEnvironment {
     /// unanswered read keeps what was there.
     func reloadPrivacySwitches() async {
         guard isStoreOpen, let runtime,
-              let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key))
+              let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key) + [TackyLinkPreviewSetting.settingKey])
         else { return }
         privacySettings.read(values)
     }

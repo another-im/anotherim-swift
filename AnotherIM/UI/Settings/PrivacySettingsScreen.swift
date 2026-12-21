@@ -137,7 +137,7 @@ private extension PrivacySettingsScreen {
                 ),
                 leading: { SettingsIcon.linkPreviews.tile },
                 options: {
-                    ForEach(LinkPreviewChoice.allCases) { choice in
+                    ForEach(TackyLinkPreviewSetting.allCases) { choice in
                         Text(choice.title).tag(choice)
                     }
                 }

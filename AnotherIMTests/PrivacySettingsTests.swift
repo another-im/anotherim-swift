@@ -31,8 +31,6 @@ final class PrivacySettingsTests: XCTestCase {
 
         // Each switch, turned which way, and the key and word written.
         let cases: [Written] = [
-            Written(.linkPreviews, true, ["key": "link_previews", "value": "always"]),
-            Written(.linkPreviews, false, ["key": "link_previews", "value": "never"]),
             Written(.profileStyles, false, ["key": "profile_styles", "value": "0"]),
             Written(.profileStyles, true, ["key": "profile_styles", "value": "1"]),
             Written(.legacyFileMetadata, false, ["key": "legacy_file_metadata", "value": "0"]),
@@ -53,7 +51,6 @@ final class PrivacySettingsTests: XCTestCase {
 
     func testAWordNeverWrittenKeepsTheDefault() {
         let read = PrivacySwitch.read([:])
-        XCTAssertEqual(read[.linkPreviews], true)
         XCTAssertEqual(read[.legacyFileMetadata], false, "libtacky sends none unless it is 1")
         XCTAssertEqual(read[.preserveHistory], true)
         XCTAssertEqual(read[.relayOnly], false)
@@ -63,29 +60,25 @@ final class PrivacySettingsTests: XCTestCase {
 
     func testStoredWordsReadAsTheWebReadsThem() {
         let read = PrivacySwitch.read([
-            // libtacky's own default, the old "Show received": on.
-            "link_previews": "sender",
             "legacy_file_metadata": "0",
             "preserve_history": "1",
             "ice_relay_only": "1"
         ])
-        XCTAssertEqual(read[.linkPreviews], true)
         XCTAssertEqual(read[.legacyFileMetadata], false)
         XCTAssertTrue(PrivacySwitch.legacyFileMetadata.isOn(stored: "1"))
         XCTAssertEqual(read[.preserveHistory], true)
         XCTAssertEqual(read[.relayOnly], true)
-        XCTAssertFalse(PrivacySwitch.linkPreviews.isOn(stored: "never"))
     }
 
     func testTheSwitchesAreReadInOneRequest() async throws {
         let (backend, transport) = try await makeBackend()
         let api = TackyAPI(backend: backend)
         transport.answerRequests { _ in ["profile_styles": "0", "link_previews": ""] }
-        let values = try await api.settingGetMany(PrivacySwitch.allCases.map(\.key))
+        let values = try await api.settingGetMany(PrivacySwitch.allCases.map(\.key) + [TackyLinkPreviewSetting.settingKey])
         XCTAssertEqual(values, ["profile_styles": "0", "link_previews": ""])
         XCTAssertEqual(
             transport.last("setting", "get_many")?.args,
-            ["keys": ["link_previews", "legacy_file_metadata", "preserve_history", "ice_relay_only", "profile_styles"]]
+            ["keys": ["legacy_file_metadata", "preserve_history", "ice_relay_only", "profile_styles", "link_previews"]]
         )
     }
 
@@ -219,31 +212,12 @@ final class PrivacySettingsTests: XCTestCase {
 
     // MARK: - Link previews in libtacky's default
 
-    func testLinkPreviewsSayWhetherOursAreFetched() {
-        var settings = AppPrivacySettings()
-        settings.read(["link_previews": "sender"])
-        XCTAssertTrue(settings.isOn(.linkPreviews))
-        XCTAssertFalse(settings.linkPreviewsSent, "the default shows received ones and fetches nothing")
-        settings.read([:])
-        XCTAssertTrue(settings.isOn(.linkPreviews))
-        XCTAssertFalse(settings.linkPreviewsSent)
-        settings.read(["link_previews": "always"])
-        XCTAssertTrue(settings.linkPreviewsSent)
-        settings.set(.linkPreviews, on: false)
-        XCTAssertFalse(settings.isOn(.linkPreviews))
-        XCTAssertFalse(settings.linkPreviewsSent)
-        settings.set(.linkPreviews, on: true)
-        XCTAssertTrue(settings.linkPreviewsSent)
-    }
-
     func testEachStoredWordShowsItsValueAndAnyOtherFromOthers() {
         var settings = AppPrivacySettings()
         XCTAssertEqual(settings.linkPreviews, .sender, "before the backend answers")
-        for (stored, shown) in [("never", LinkPreviewChoice.never), ("sender", .sender), ("always", .always), ("", .sender), ("everyone", .sender)] {
+        for (stored, shown) in [("never", TackyLinkPreviewSetting.never), ("sender", .sender), ("always", .always), ("", .sender), ("everyone", .sender)] {
             settings.read(["link_previews": stored])
             XCTAssertEqual(settings.linkPreviews, shown, stored)
-            XCTAssertEqual(settings.isOn(.linkPreviews), shown != .never, "previews shown: \(stored)")
-            XCTAssertEqual(settings.linkPreviewsSent, shown == .always, "ours fetched: \(stored)")
         }
     }
 
@@ -251,11 +225,10 @@ final class PrivacySettingsTests: XCTestCase {
         let transport = FakeTransport()
         let env = AppEnvironment.makeForTesting(transport: transport)
         try await env.xmppRuntime().start()
-        for choice in [LinkPreviewChoice.always, .never, .sender] {
+        for choice in [TackyLinkPreviewSetting.always, .never, .sender] {
             await env.setLinkPreviews(choice)
             XCTAssertEqual(transport.last("setting", "set")?.args, ["key": "link_previews", "value": .string(choice.rawValue)])
             XCTAssertEqual(env.privacySettings.linkPreviews, choice)
-            XCTAssertEqual(env.privacySettings.isOn(.linkPreviews), choice != .never)
         }
     }
 

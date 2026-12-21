@@ -8,7 +8,7 @@ import Foundation
 /// and sends none, `sender` (unset, or any other word) shows the previews
 /// others attached and makes none of ours, `always` also attaches one to
 /// what we send, fetched by this device.
-enum TackyLinkPreviewSetting: String, Sendable {
+enum TackyLinkPreviewSetting: String, CaseIterable, Sendable {
     case never
     case sender
     case always

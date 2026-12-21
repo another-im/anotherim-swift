@@ -120,8 +120,7 @@ final class PresenceLineTests: XCTestCase {
         model.chatState("active")
         XCTAssertEqual(model.subtitle, "Online")
         model.chatState("gone")
-        XCTAssertNotEqual(model.subtitle, String(localized: .chatStatusInactive))
-        XCTAssertNotEqual(model.subtitle, String(localized: .chatStatusActive))
+        XCTAssertEqual(model.subtitle, "Last seen recently")
 
         // A composing that lapsed.
         model.chatState("composing")

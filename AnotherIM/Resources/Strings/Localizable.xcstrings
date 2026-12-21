@@ -1644,17 +1644,6 @@
         }
       }
     },
-    "Invite.close" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close"
-          }
-        }
-      }
-    },
     "Invite.copied" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3455,17 +3444,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Username"
-          }
-        }
-      }
-    },
-    "SignIn.back" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Back"
           }
         }
       }
@@ -6144,17 +6122,6 @@
         }
       }
     },
-    "Chat.message.reply.attachment" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attachment"
-          }
-        }
-      }
-    },
     "Chat.message.reply.album" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6892,17 +6859,6 @@
         }
       }
     },
-    "Chat.status.active" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "active"
-          }
-        }
-      }
-    },
     "Chat.status.blocked" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6921,17 +6877,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "typing"
-          }
-        }
-      }
-    },
-    "Chat.status.inactive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "inactive"
           }
         }
       }
@@ -7829,17 +7774,6 @@
         }
       }
     },
-    "ContactAttachments.loadOlder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Load Older"
-          }
-        }
-      }
-    },
     "ContactAttachments.media" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7847,17 +7781,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Media"
-          }
-        }
-      }
-    },
-    "ContactAttachments.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shared Attachments"
           }
         }
       }
@@ -7913,17 +7836,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share contact"
-          }
-        }
-      }
-    },
-    "ContactInfo.attachments.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shared Media & Files"
           }
         }
       }
@@ -8709,16 +8621,6 @@
         }
       }
     },
-    "Current status" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Current status"
-          }
-        }
-      }
-    },
     "Damaged fingerprint" : {
       "localizations" : {
         "en" : {
@@ -9375,17 +9277,6 @@
         }
       }
     },
-    "Omemo.security.identities.trust" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trust"
-          }
-        }
-      }
-    },
     "Omemo.security.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9667,17 +9558,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause"
-          }
-        }
-      }
-    },
-    "PinCode.biometrics.button" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Unlock with Face ID or Touch ID"
           }
         }
       }
@@ -12160,28 +12040,6 @@
         }
       }
     },
-    "Rooms.message.moderate" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Delete for everyone"
-          }
-        }
-      }
-    },
-    "Rooms.message.moderate.message" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The message will be removed for everyone in the group"
-          }
-        }
-      }
-    },
     "Rooms.message.moderated" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12189,17 +12047,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Deleted by moderator %@"
-          }
-        }
-      }
-    },
-    "Rooms.message.private" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Message privately"
           }
         }
       }
@@ -13880,17 +13727,6 @@
         }
       }
     },
-    "Settings.Account.security" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Security"
-          }
-        }
-      }
-    },
     "Settings.Account.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14030,17 +13866,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connecting"
-          }
-        }
-      }
-    },
-    "Settings.Accounts.status.disabled" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disabled"
           }
         }
       }
@@ -15674,17 +15499,6 @@
         }
       }
     },
-    "ContactInfo.sharing.stranger" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not in your contacts"
-          }
-        }
-      }
-    },
     "ContactInfo.sharing.requestSent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16399,17 +16213,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stickers"
-          }
-        }
-      }
-    },
-    "Input.info" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "More information"
           }
         }
       }
@@ -17602,50 +17405,6 @@
         }
       }
     },
-    "Privacy.seen.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What the people you talk to see"
-          }
-        }
-      }
-    },
-    "Privacy.sites.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What sites and servers see"
-          }
-        }
-      }
-    },
-    "Privacy.strangers.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown users"
-          }
-        }
-      }
-    },
-    "Settings.Account.contactsNetworks" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contacts and networks"
-          }
-        }
-      }
-    },
     "Settings.Account.devices" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17983,17 +17742,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unpin for everyone?"
-          }
-        }
-      }
-    },
-    "Chat.pins.unpinForMe" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpin for me"
           }
         }
       }
@@ -18379,17 +18127,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save"
-          }
-        }
-      }
-    },
-    "Muc2.access.short" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Access"
           }
         }
       }

@@ -84,6 +84,7 @@ struct MainScreen: View {
                         onReselect: reselect
                     )
                     .xmppLinks(.main)
+                    .noticeTaps()
                     .privacySyncedToast()
                 }
                 // The tabs drawn as on a phone, their bar at the bottom of

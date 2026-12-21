@@ -133,6 +133,20 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             completionHandler(env.chatLooking.isLooking(thread: thread) ? [] : options)
         }
     }
+
+    /// a notice tapped on the lock screen, in the list or as a banner opens its chat (NoticeTapPresenter)
+    nonisolated func userNotificationCenter(
+        _: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
+        let thread = response.notification.request.content.threadIdentifier
+        let tapped = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+        Task { @MainActor in
+            if tapped { env.noticeTaps.receive(thread: thread) }
+            completionHandler()
+        }
+    }
 }
 
 /// Takes a chat's delivered notices off the lock screen on a read push, by

@@ -60,6 +60,8 @@ final class AppEnvironment: ObservableObject {
     /// The `xmpp:` links handed to the app, waiting for a screen that can
     /// act on them (Features/Links).
     let links = XMPPLinkInbox()
+    /// the chat of a tapped notice, waiting for the tabs (Features/Notices)
+    let noticeTaps = NoticeTapInbox()
 
     let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?

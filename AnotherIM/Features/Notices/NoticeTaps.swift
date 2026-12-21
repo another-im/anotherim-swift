@@ -9,10 +9,12 @@ extension View {
 }
 
 /// the thread (`AppPushThread`) of the notice tapped last, a push's or a local one's, held until the
-/// tabs are up: a tap that launched the app or came while the store was locked waits for the unlock
+/// tabs are up: a tap that launched the app or came while the store was locked waits for the unlock, and one that
+/// brings the app back waits for the auto-lock's say, as the tabs of before are still up under it
 @MainActor
 final class NoticeTapInbox: ObservableObject {
     @Published private(set) var thread: String?
+    @Published private(set) var isHeld = false
 
     func receive(thread: String) {
         let thread = thread.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -20,7 +22,12 @@ final class NoticeTapInbox: ObservableObject {
         self.thread = thread
     }
 
+    func hold(_ held: Bool) {
+        if isHeld != held { isHeld = held }
+    }
+
     func take() -> String? {
+        guard !isHeld else { return nil }
         defer { thread = nil }
         return thread
     }
@@ -52,14 +59,14 @@ struct NoticeTapPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onReceive(env.noticeTaps.$thread) { thread in
-                guard thread != nil else { return }
+            .onReceive(env.noticeTaps.$thread.combineLatest(env.noticeTaps.$isHeld)) { thread, isHeld in
+                guard thread != nil, !isHeld else { return }
                 Task { @MainActor in await open() }
             }
     }
 
     private func open() async {
-        guard let thread = env.noticeTaps.take(),
+        guard env.rootState == .main, let thread = env.noticeTaps.take(),
               let accounts = try? await env.enabledAccounts(),
               let (owner, chat) = NoticeTapRoute.chat(thread: thread, accounts: accounts)
         else { return }

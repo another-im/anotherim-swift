@@ -303,11 +303,11 @@ extension TackyAPI {
         StorageStatus(wire: try await backend.request(TackyWire.Storage.status()).stringValue)
     }
 
-    func storageLockInfo() async throws -> StorageLockInfo {
+    func storageLockInfo(timeout: Duration = TackyBackend.defaultTimeout) async throws -> StorageLockInfo {
         // `info` on the wire (storage.tcl routes it to lock_info, a name snit
         // keeps for itself); only `storage/info` has a reply schema, and any
         // other spelling brings the dict back as one JSON string.
-        StorageLockInfo(try await backend.request(TackyWire.Storage.info()))
+        StorageLockInfo(try await backend.request(TackyWire.Storage.info(), timeout: timeout))
     }
 
     /// Open a locked store with the PIN slot; `deviceKey` (32 bytes, K1) when

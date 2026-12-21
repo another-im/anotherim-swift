@@ -125,7 +125,7 @@ final class PinGateTests: XCTestCase {
 /// The backend's store as the lock screen sees it, two tiers or one: what
 /// `storage status` and `storage info` answer, moved by the requests the
 /// app sends the way storage.tcl moves it.
-private final class TieredStore: @unchecked Sendable {
+final class TieredStore: @unchecked Sendable {
     private let lock = NSLock()
     private var state: String
     private var isSplit: Bool
@@ -216,7 +216,7 @@ private final class TieredStore: @unchecked Sendable {
 
 /// K2 in memory, and the prompts the person was shown.
 @MainActor
-private final class FakePresence {
+final class FakePresence {
     var key: Data?
     var available = true
     var refusal: Error?
@@ -264,7 +264,7 @@ final class TieredPinGateTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func environment(_ store: TieredStore, _ presence: FakePresence) -> (AppEnvironment, FakeTransport) {
+    func environment(_ store: TieredStore, _ presence: FakePresence) -> (AppEnvironment, FakeTransport) {
         let transport = FakeTransport()
         transport.onSend = { [weak transport] frame in
             guard let transport, let token = frame.token else { return }

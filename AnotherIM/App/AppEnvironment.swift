@@ -2253,6 +2253,7 @@ extension AppEnvironment {
         }
         await reopenAfterAway()
         await bootstrap()
+        noticeTaps.hold(backgroundedAt != nil)
         await relockAfterBackgroundWake()
         if let runtime, isStoreOpen {
             await runtime.resumeAccounts()
@@ -2319,7 +2320,9 @@ extension AppEnvironment {
     /// From the first of the ways away (the background; on the Mac a hidden
     /// window, the lock and the sleep) to the return (`autolockIfAway`).
     private func startAutolockCount() {
-        if pinGatePassed, backgroundedAt == nil { backgroundedAt = .now }
+        guard pinGatePassed else { return }
+        if backgroundedAt == nil { backgroundedAt = .now }
+        noticeTaps.hold(true)
     }
 
     /// Not on screen (XEP-0352) and, while away, our presence says since
@@ -2526,16 +2529,31 @@ extension AppEnvironment {
     /// back from the background after at least the stored delay, the app is
     /// locked as by *Lock now* -- unless a call is live, which locking would
     /// drop. A suspended app runs no timer, so the check is made on return; an
-    /// app killed in the background starts locked anyway.
+    /// app killed in the background starts locked anyway. no answer about the delay
+    /// locks the app too: it says nothing of being open
     private func autolockIfAway() async {
         guard let since = backgroundedAt else { return }
+        guard pinGatePassed, calls?.hasLiveCall != true, let runtime else {
+            backgroundedAt = nil
+            return
+        }
+        let seconds = try? await runtime.api.storageLockInfo(timeout: Self.autolockAnswerTimeout).autolockSeconds
+        if let seconds, seconds <= 0 || ContinuousClock.now - since < .seconds(seconds) {
+            // gone again while the backend was asked: the count goes on
+            if isForeground { backgroundedAt = nil }
+            return
+        }
         backgroundedAt = nil
-        guard pinGatePassed, calls?.hasLiveCall != true, let runtime,
-              let seconds = try? await runtime.api.storageLockInfo().autolockSeconds,
-              seconds > 0, ContinuousClock.now - since >= .seconds(seconds)
-        else { return }
+        guard pinGatePassed, calls?.hasLiveCall != true else { return }
+        if seconds == nil {
+            logger.log("[storage]", .warn, "no answer about the auto-lock: locked")
+            rootState = .locked
+        }
         await lock()
     }
+
+    /// the launch screen covers the chats while the backend is asked, so not the two minutes of any other request
+    private static let autolockAnswerTimeout: Duration = .seconds(10)
 
     private func handleNetworkPathChange(_ change: NetworkPathChange) async {
         guard isForeground || calls?.hasLiveCall == true, isStoreOpen, let runtime else { return }

@@ -361,7 +361,7 @@ extension SharedStyle {
         static let bottom: CGFloat = isMac ? Space.x6 : Space.x8
     }
 
-    /// The composer's bar (`ChatScreenInputBox`): about 46 high on the Mac,
+    /// The composer's bar (`ChatComposer`): about 46 high on the Mac,
     /// a thin line under the chat.
     enum Composer {
         /// Above and below the field and buttons.

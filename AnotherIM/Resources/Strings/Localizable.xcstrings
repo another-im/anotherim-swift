@@ -21342,6 +21342,17 @@
           }
         }
       }
+    },
+    "Rooms.call.noVideo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No video in group calls yet"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

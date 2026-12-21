@@ -1053,6 +1053,10 @@ final class ChatViewModel: ObservableObject {
         case .new where tailTimestamp > 0 && newestTimestamp == tailTimestamp:
             atTail = true
 
+        case .new where page.count < ChatViewModel.pageSize:
+            // nothing newer is stored
+            atTail = true
+
         default:
             break
         }
@@ -1872,6 +1876,11 @@ final class ChatViewModel: ObservableObject {
     func rowsShown(_ ids: [ChatScreenItem.ID]) {
         shownRows = Set(ids)
         sawShownEdited()
+        // a landing with the window's newest row in view (a search's, every row on screen) never moves the list to
+        // its end, so what follows is asked here
+        if !atTail, let newest = messages.last, shownRows.contains(ChatScreenItem.messageID(newest.timestamp)) {
+            loadNewer()
+        }
     }
 
     private func sawShownEdited() {

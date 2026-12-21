@@ -152,6 +152,23 @@ final class ChatPlaceTests: XCTestCase {
         XCTAssertTrue(env.chatPlaces.isEmpty)
     }
 
+    func testAChatOpenedOnASearchHitWithEveryRowInViewIsRead() async throws {
+        let (env, transport) = try await makeEnv(store: Locked((1 ... 10).map(row)), unread: Locked(1))
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: ChatEntry(.object(["jid": "ann@example.org", "kind": "chat", "source": "roster", "subscription": "both"])))
+        model.landingTimestamp = stamp(9)
+        let hold = ChatScreenHold(chat: model)
+        holds.append(hold)
+        hold.appeared()
+        await waitUntil { await MainActor.run { model.messages.count == 10 } }
+        XCTAssertFalse(model.atTail, "a goto slice is not taken for the tail")
+        await settle()
+        // the list lands on the hit, every row on screen and its end too: it never says it moved to its end
+        model.rowsShown((1 ... 10).map { ChatScreenItem.messageID(stamp($0)) })
+        await waitUntil { await MainActor.run { model.atTail } }
+        await waitUntil { !transport.calls("message", "mark_own_read").isEmpty }
+        XCTAssertEqual(transport.calls("message", "mark_own_read").last?.args["id"].stringValue, "r10")
+    }
+
     func testAChatLeftAtItsNewestRowOpensThereAsBefore() async throws {
         let (env, transport) = try await makeEnv(store: Locked((1 ... 60).map(row)), unread: Locked(0))
         let (first, hold) = await visit(env, transport)

@@ -18,7 +18,6 @@ struct ContactInfoScreen: View {
     @StateObject private var viewModel: ContactInfoViewModel
     @State private var showsRemoveAlert = false
     @State private var blockQuestion: BlockQuestion?
-    @State private var showsUnblockAlert = false
     @State private var showsClearAlert = false
     @State private var showsStopSharingAlert = false
     @State private var showsStopSeeingAlert = false
@@ -80,7 +79,6 @@ struct ContactInfoScreen: View {
         .modifier(ContactInfoAlerts(
             viewModel: viewModel,
             showsRemoveAlert: $showsRemoveAlert,
-            showsUnblockAlert: $showsUnblockAlert,
             showsClearAlert: $showsClearAlert,
             showsStopSharingAlert: $showsStopSharingAlert,
             showsStopSeeingAlert: $showsStopSeeingAlert,
@@ -299,7 +297,7 @@ private extension ContactInfoScreen {
                 if blocks {
                     if viewModel.isBlocked {
                         KitActionRow(title: BlockQuestion.unblock, systemImage: "hand.raised.slash") {
-                            showsUnblockAlert = true
+                            Task { await viewModel.unblock() }
                         }
                         .disabled(!viewModel.canWrite)
                     } else {
@@ -404,11 +402,10 @@ private extension ContactInfoScreen {
     }
 }
 
-/// The card's questions: rename, remove, unblock, clear the history, stop sharing, stop seeing, and an error.
+/// The card's questions: rename, remove, clear the history, stop sharing, stop seeing, and an error.
 private struct ContactInfoAlerts: ViewModifier {
     @ObservedObject var viewModel: ContactInfoViewModel
     @Binding var showsRemoveAlert: Bool
-    @Binding var showsUnblockAlert: Bool
     @Binding var showsClearAlert: Bool
     @Binding var showsStopSharingAlert: Bool
     @Binding var showsStopSeeingAlert: Bool
@@ -436,12 +433,6 @@ private struct ContactInfoAlerts: ViewModifier {
                 Button(.globalCancel, role: .cancel) {}
                 Button(String(localized: .contactInfoRemoveTitle), role: .destructive) {
                     Task { await viewModel.removeContact() }
-                }
-            }
-            .alert(BlockQuestion.unblock, isPresented: $showsUnblockAlert) {
-                Button(.globalCancel, role: .cancel) {}
-                Button(BlockQuestion.unblock) {
-                    Task { await viewModel.unblock() }
                 }
             }
             .alert(ClearHistory.question, isPresented: $showsClearAlert) {

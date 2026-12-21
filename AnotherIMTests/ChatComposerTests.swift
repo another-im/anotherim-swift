@@ -228,6 +228,16 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertEqual(ChatComposerField.words(typed: "", agreed: "", bound: ""), "")
     }
 
+    func testAKeyAnywhereButTheEndAfterASendKeepsOnlyWhatWasTyped() {
+        XCTAssertEqual(ChatComposerField.words(typed: "NoXrma soup", agreed: "Norma soup", bound: ""), "X", "typed in the middle")
+        XCTAssertEqual(ChatComposerField.words(typed: "XNorma soup", agreed: "Norma soup", bound: ""), "X", "typed at the start")
+        XCTAssertEqual(ChatComposerField.words(typed: "soup soup", agreed: "soup", bound: ""), " soup", "a repeat")
+        XCTAssertEqual(ChatComposerField.words(typed: "Norm soup", agreed: "Norma soup", bound: ""), "", "a deletion keeps nothing")
+        XCTAssertEqual(ChatComposerField.words(typed: "No soup", agreed: "Norma soup", bound: ""), "", "a selection deleted")
+        XCTAssertEqual(ChatComposerField.words(typed: "NoXYZ soup", agreed: "Norma soup", bound: ""), "XYZ", "a selection replaced")
+        XCTAssertEqual(ChatComposerField.words(typed: "NoXrma soup", agreed: "Norma soup", bound: "kasha"), "kasha", "a binding not emptied wins")
+    }
+
     /// a send empties the draft, and the next key comes before the screen's pass tells the view: the sent words
     /// stay out of the field, the key stays in
     @MainActor

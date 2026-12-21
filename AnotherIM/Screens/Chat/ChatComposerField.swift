@@ -251,11 +251,19 @@ struct ChatComposerField: UIViewRepresentable {
     }
 
     /// the view's words after a key; when the binding moved on since the two last agreed and the view was not told
-    /// yet (a send emptied it, the next key came before the screen's pass), the binding's and what was typed since
+    /// yet (a send emptied it, the next key came before the screen's pass), the binding's and what was typed since.
+    /// typed at the end it goes after the binding's; typed elsewhere it is kept only when the binding was emptied
     static func words(typed: String, agreed: String, bound: String) -> String {
         guard bound != agreed else { return typed }
-        guard typed.hasPrefix(agreed) else { return bound }
-        return bound + typed.dropFirst(agreed.count)
+        if typed.hasPrefix(agreed) {
+            return bound + typed.dropFirst(agreed.count)
+        }
+        guard bound.isEmpty else { return bound }
+        let typed = Array(typed)
+        let agreed = Array(agreed)
+        let head = zip(typed, agreed).prefix { $0 == $1 }.count
+        let tail = zip(typed.reversed(), agreed.reversed()).prefix { $0 == $1 }.count
+        return String(typed[head ..< typed.count - min(tail, min(typed.count, agreed.count) - head)])
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: ComposerTextView, context _: Context) -> CGSize? {

@@ -37,6 +37,8 @@ extension ChatsListScreen {
 
     /// a found message: its chat, landed on the message
     func open(_ hit: ChatListMessageHit, entry: ChatEntry?, name: String, isRoom: Bool) {
+        // a room's private message with no row in the list: its own, as one started from the room is
+        let entry = entry ?? ChatEntry.privateMessage(jid: hit.chatJID)
         guard let peer = entry?.privateRoom ?? (try? BareJID(ChatEntry.stripJoin(hit.chatJID))) else { return }
         let chat = ChatViewModel(appEnv: env, owner: hit.owner, peer: peer, entry: entry, displayName: name, isRoom: isRoom)
         chat.landingTimestamp = hit.message.timestamp

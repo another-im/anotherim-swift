@@ -75,4 +75,12 @@ final class ChatPrivateInRoomTests: XCTestCase {
         XCTAssertEqual(line.style, .plain)
         XCTAssertNil(line.dotTone)
     }
+
+    func testOnlyARoomsOccupantAddressMakesOne() {
+        XCTAssertEqual(ChatEntry.privateMessage(jid: "patrol@muc.example.org/Kettle")?.privateRoom, room)
+        XCTAssertNil(ChatEntry.privateMessage(jid: "patrol@muc.example.org?join"))
+        XCTAssertNil(ChatEntry.privateMessage(jid: "ann@example.org"))
+        XCTAssertNil(ChatEntry.privateMessage(jid: "muc.example.org/notice"), "a domain's resource is no room's occupant")
+        XCTAssertNil(ChatEntry.privateMessage(jid: "patrol@muc.example.org/"))
+    }
 }

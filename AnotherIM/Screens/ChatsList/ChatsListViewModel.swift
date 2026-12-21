@@ -1026,10 +1026,8 @@ private extension ChatsListViewModel {
                 owner.rawValue, chat: nil, query: query, limit: ChatListMessageHit.pageSize, tag: "chatlist/search"
             ) else { continue }
             guard !Task.isCancelled else { return }
-            // A room's private chat (`room@host/nick`, the one chat JID with a
-            // resource) has no screen a bare JID opens, so it is not offered.
             for (message, jid) in zip(page.messages, page.chatJIDs)
-            where !jid.isEmpty && !ChatEntry.stripJoin(jid).contains("/") && !isBlocked(ChatEntry.stripJoin(jid), owner: owner) {
+            where !jid.isEmpty && !isBlocked(ChatEntry.stripJoin(jid), owner: owner) {
                 hits.append(ChatListMessageHit(owner: owner, chatJID: jid, message: message))
             }
         }

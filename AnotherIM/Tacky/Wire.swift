@@ -382,6 +382,15 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         ]))
     }
 
+    /// the row of a private message known by its address alone, `room@service/nick`; nil for any other address
+    static func privateMessage(jid: String) -> ChatEntry? {
+        guard !jid.hasSuffix("?join"), let slash = jid.firstIndex(of: "/"),
+              let room = try? BareJID(String(jid[..<slash])), room.localpart != nil
+        else { return nil }
+        let nick = String(jid[jid.index(after: slash)...])
+        return nick.isEmpty ? nil : privateMessage(room: room, nick: nick, roomName: "")
+    }
+
     /// The bare JID without a room's `?join` suffix.
     var bareJID: String {
         ChatEntry.stripJoin(jid)

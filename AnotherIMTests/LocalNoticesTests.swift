@@ -126,6 +126,51 @@ final class LocalNoticesTests: XCTestCase {
         XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|den@rooms.example.org/bob", "me@example.org|den@rooms.example.org/bob"])
     }
 
+    func testSomeoneHiddenInTheRoomIsNotToldOfAMentionNeither() async throws {
+        let (center, transport) = try await start()
+        var asked: [String] = []
+        notices?.hides = { acc, room, nick in
+            asked.append("\(acc) \(room) \(nick)")
+            return nick == "bob"
+        }
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        notify(transport, jid: "den@rooms.example.org", ["nick": "bob", "mention": true])
+        notify(transport, jid: "den@rooms.example.org", ["nick": "ann", "id": "m2", "server_id": "a2"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.map(\.title), ["ann · Den"])
+        XCTAssertEqual(asked, ["me@example.org den@rooms.example.org bob", "me@example.org den@rooms.example.org ann"])
+    }
+
+    func testAHiddenSenderIsWhoeverHoldsTheNickNowByTheirOccupantID() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            switch (frame.module, frame.method) {
+            case ("muc", "occupants"):
+                transport.answer(token, [["nick": "bob", "occupant_id": "o1"], ["nick": "ann", "occupant_id": "o2", "jid": "Ann@example.org/pc"]])
+
+            default: transport.answer(token, "")
+            }
+        }
+        let room = "den@rooms.example.org"
+        let hides = { (nick: String) in await ChatHiddenSenders.hidesSender(api: api, acc: "me@example.org", room: room, nick: nick) }
+        let nothingHidden = await hides("bob")
+        XCTAssertFalse(nothingHidden)
+        XCTAssertTrue(transport.calls("muc", "occupants").isEmpty, "a room with nobody hidden asks nothing")
+        api.sync.take("me@example.org", "hide/den@rooms.example.org/occ:o1", TackySyncCache.Value(value: #"{"nick":"carl"}"#, ts: 1))
+        api.sync.take("me@example.org", "hide/den@rooms.example.org/jid:ann@example.org", TackySyncCache.Value(value: #"{"nick":"ann"}"#, ts: 1))
+        api.sync.take("me@example.org", "hide/den@rooms.example.org/nick:dan", TackySyncCache.Value(value: #"{"nick":"dan"}"#, ts: 1))
+        let bob = await hides("bob")
+        let ann = await hides("ann")
+        let dan = await hides("dan")
+        let eve = await hides("eve")
+        XCTAssertTrue(bob, "by the occupant id, whatever nick it was hidden under")
+        XCTAssertTrue(ann, "by the real JID the room shows")
+        XCTAssertTrue(dan, "by the nick, for one the room names by nothing else")
+        XCTAssertFalse(eve)
+    }
+
     func testAQuietMessageHasNoSoundUnlessItMentionsUs() async throws {
         let (center, transport) = try await start()
         notify(transport, ["silent": true])

@@ -165,6 +165,16 @@ final class ChatHiddenSenders: ObservableObject {
         return sender.occupantID.isEmpty && !sender.nick.isEmpty && keys.contains(base + "nick:" + sender.nick)
     }
 
+    /// Whether a message `nick` sent into `room` is from someone hidden there (anotherim-js `fromHidden`): whoever
+    /// holds the nick now, by their occupant id and the real JID the room shows
+    nonisolated static func hidesSender(api: TackyAPI, acc: String, room: String, nick: String) async -> Bool {
+        let keys = Set(api.sync.entries(acc, prefix: prefix(room)).map(\.key))
+        guard !keys.isEmpty, !nick.isEmpty else { return false }
+        let occupant = try? await api.mucOccupants(acc, jid: RoomAddress.room(room)).first { $0.nick == nick }
+        let jid = occupant?.jid.map { RoomAddress.room($0) } ?? ""
+        return hidden(keys, room: room, sender: Sender(occupantID: occupant?.occupantId ?? "", jid: jid, nick: nick))
+    }
+
     /// The sender of another's room message: its occupant id and nick, and the real JID the room shows behind the
     /// nick; none for ours, a notice, a withdrawn or unreadable row.
     nonisolated static func sender(of message: TackyMessage, realJID: (String) -> String?) -> Sender? {

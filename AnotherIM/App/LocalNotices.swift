@@ -40,6 +40,8 @@ final class LocalNotices {
     var center: any LocalNoticeCenter = SystemNoticeCenter()
     /// The mute list as the app keeps it for the extension.
     var mutes: () -> AppMuteMirror = { AppMuteMirror.load() }
+    /// Whether whoever holds `nick` in `room` now is hidden there (`ChatHiddenSenders.hidesSender`).
+    var hides: @MainActor (_ account: String, _ room: String, _ nick: String) async -> Bool = { _, _, _ in false }
 
     private var chats: [String: [String: Chat]] = [:]
     /// per thread, the messages a sealed notice counted since the chat was last read
@@ -162,6 +164,8 @@ final class LocalNotices {
         let row = chat(account: account, jid: jid) ?? chat(account: account, jid: bare)
         let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
         let inRoom = raw.hasSuffix("?join") || (chat(account: account, jid: bare)?.isRoom ?? mirror.isRoom(bare))
+        // someone hidden in the room: no notice, a mention neither (js `fromHidden`)
+        if inRoom, !jid.contains("/"), !nick.isEmpty, await hides(account, bare, nick) { return }
         let title: String
         if inRoom {
             let room = chat(account: account, jid: bare)?.name ?? Self.localPart(bare)

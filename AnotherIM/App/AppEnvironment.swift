@@ -1899,6 +1899,10 @@ extension AppEnvironment {
         guard runtimeEventTask == nil else { return }
         storageNotices.start(runtime: runtime)
         localNotices.mutes = { [weak self] in self?.muteMirror ?? AppMuteMirror() }
+        localNotices.hides = { [weak self] acc, room, nick in
+            guard let api = try? self?.api() else { return false }
+            return await ChatHiddenSenders.hidesSender(api: api, acc: acc, room: room, nick: nick)
+        }
         localNotices.start(runtime: runtime)
         chatLooking.start(runtime: runtime)
         runtimeEventTask = Task { @MainActor [weak self] in

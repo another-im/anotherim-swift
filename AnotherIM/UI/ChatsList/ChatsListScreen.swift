@@ -246,7 +246,6 @@ struct ChatsListScreen: View {
     }
 
     private var rows: some View {
-        let openChat = chatPane?.chat.map { (owner: $0.owner, peer: $0.peer) }
         let isSearching = !viewModel.searchString.isEmpty
         return LazyVStack(spacing: 0) {
             ForEach(viewModel.chats.keys.sorted(), id: \.self) { owner in
@@ -271,7 +270,7 @@ struct ChatsListScreen: View {
                     today: today,
                     onOpenRoom: openMuc2Room
                 ) { item in
-                    chatRow(item, openChat: openChat, live: true)
+                    chatRow(item, live: true)
                 }
             }
             if !viewModel.messageHits.isEmpty {
@@ -296,7 +295,7 @@ struct ChatsListScreen: View {
     }
 
     /// one chat's row; `live` false draws it for the tab beside the list while it is swiped, nothing to touch
-    private func chatRow(_ item: ChatListItem, openChat: (owner: BareJID, peer: BareJID)?, live: Bool) -> some View {
+    private func chatRow(_ item: ChatListItem, live: Bool) -> some View {
         ChatListRow(
             avatars: env.avatars,
             model: ChatListRowModel(
@@ -304,7 +303,7 @@ struct ChatsListScreen: View {
                 today: today,
                 isBlocked: viewModel.isBlocked(item),
                 canBlock: env.supportsBlocking(item.owner),
-                isOpen: openChat.map { $0.owner == item.owner && $0.peer == item.peer } ?? false
+                isOpen: live && chatPane?.isShowing(item) == true
             ),
             swipeEdge: live && swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
             onSwipeOpenChange: { edge in
@@ -460,7 +459,7 @@ extension ChatsListScreen {
                                 grouping: true,
                                 today: today,
                                 onOpenRoom: { _, _ in },
-                                row: { item in chatRow(item, openChat: nil, live: false) }
+                                row: { item in chatRow(item, live: false) }
                             )
                         }
                     }

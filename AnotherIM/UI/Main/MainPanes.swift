@@ -198,6 +198,12 @@ final class ChatPane {
         return chat.owner == other.owner && chat.chatJID == other.chatJID
     }
 
+    /// whether `item` is the row of the chat shown; a room's private message's has no `peer`
+    func isShowing(_ item: ChatListItem) -> Bool {
+        if item.entry.isPrivateInRoom { return chat?.owner == item.owner && chat?.chatJID == item.entry.jid }
+        return item.peer.map { isShowing(owner: item.owner, peer: $0) } ?? false
+    }
+
     /// The chat closed when its account is switched off or removed, as the
     /// list drops its rows then.
     func closeUnlessEnabled(in accounts: [AccountRecord]) {

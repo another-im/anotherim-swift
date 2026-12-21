@@ -55,6 +55,21 @@ final class ChatPrivateInRoomTests: XCTestCase {
         pane.close()
     }
 
+    func testTheListMarksTheRowOfTheChatShown() {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let pane = ChatPane()
+        let roomRow = ChatListItem(owner: owner, entry: row("patrol@muc.example.org?join", ["kind": "muc", "groupchat": true]))
+        let kettleRow = ChatListItem(owner: owner, entry: kettle)
+        let samovarRow = ChatListItem(owner: owner, entry: row("patrol@muc.example.org/Samovar", ["pm": true]))
+        let rows = [roomRow, kettleRow, samovarRow]
+        XCTAssertEqual(rows.map(pane.isShowing), [false, false, false])
+        pane.show(ChatViewModel(appEnv: env, owner: owner, peer: room, entry: kettle))
+        XCTAssertEqual(rows.map(pane.isShowing), [false, true, false])
+        pane.show(ChatViewModel(appEnv: env, owner: owner, peer: room, isRoom: true))
+        XCTAssertEqual(rows.map(pane.isShowing), [true, false, false])
+        pane.close()
+    }
+
     // MARK: Started from the room
 
     func testOneStartedFromTheRoomIsAPrivateChatBeforeItHasARow() {

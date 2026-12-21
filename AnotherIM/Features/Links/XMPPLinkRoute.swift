@@ -138,6 +138,7 @@ enum XMPPLinkRoute: Equatable, Sendable {
 
 /// What is asked before a link's address hears from us, as whoever made the link would learn who followed it
 /// (anotherim-js `#askChatLink` and `#askDeepLink`); none for an address already among the chats or the contacts.
+/// A room's is said by the join sheet itself (`JoinRoomSheet.isUnknownLink`).
 /// The message names the server whole: the system cuts a long title, and the server is at its end
 struct XMPPLinkQuestion: Equatable {
     let title: String
@@ -153,14 +154,6 @@ struct XMPPLinkQuestion: Equatable {
             message = String(localized: "Links.ask.chat.message", defaultValue: "\(server) will see your address")
             confirm = String(localized: "ContactInfo.tile.openChat")
 
-        case .join(let room, _, _):
-            title = String(localized: "Links.ask.join", defaultValue: "Join \(room)?")
-            message = room + "\n" + String(
-                localized: "Links.ask.join.message",
-                defaultValue: "Joining shows your address to the room and everyone in it. Join only if you know who runs it"
-            )
-            confirm = String(localized: "Contacts.Add.check.joinRoom", defaultValue: "Join room")
-
         case .contact(let jid, _), .invitation(_, let jid):
             title = String(localized: "Links.ask.contact", defaultValue: "Add \(jid) as a contact?")
             message = jid + "\n" + String(
@@ -169,7 +162,7 @@ struct XMPPLinkQuestion: Equatable {
             )
             confirm = String(localized: "Chat.card.contact.add", defaultValue: "Add contact")
 
-        case .login, .register, .unsupported:
+        case .join, .login, .register, .unsupported:
             return nil
         }
     }

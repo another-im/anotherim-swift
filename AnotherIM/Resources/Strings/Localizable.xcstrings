@@ -1842,17 +1842,6 @@
         }
       }
     },
-    "Links.ask.join" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Join %@?"
-          }
-        }
-      }
-    },
     "Links.ask.join.message" : {
       "extractionState" : "manual",
       "localizations" : {

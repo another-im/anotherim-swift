@@ -52,7 +52,8 @@ private struct XMPPLinkAlerts: ViewModifier {
 /// address the account does not have is asked about first (`XMPPLinkQuestion`):
 ///
 /// - an invitation opens Invite a contact on its accept half;
-/// - a room opens Join a group with the room (and its password) filled in;
+/// - a room opens Join a group with the room (and its password) filled in,
+///   which warns about one the account does not have in place of the question;
 /// - a chat opens -- a room's as a room when the chat list has it -- its
 ///   `body` put in the field when the field is empty;
 /// - a contact to add opens Add contact with the address, the name the link
@@ -84,14 +85,14 @@ struct XMPPLinkPresenter: ViewModifier {
 
     enum LinkSheet: Identifiable {
         case invitation(String)
-        case join(room: String, password: String?, owner: BareJID?)
+        case join(room: String, password: String?, owner: BareJID, unknown: Bool)
 
         var id: String {
             switch self {
             case .invitation(let uri):
                 "invitation \(uri)"
 
-            case .join(let room, _, _):
+            case .join(let room, _, _, _):
                 "join \(room)"
             }
         }
@@ -122,9 +123,11 @@ struct XMPPLinkPresenter: ViewModifier {
                     InviteContactSheet(env: env, acceptURI: uri)
                         .environmentObject(env)
 
-                case .join(let room, let password, let owner):
-                    JoinRoomSheet(initialAddress: room, initialPassword: password, initialOwner: owner, onJoined: openRoom)
-                        .environmentObject(env)
+                case .join(let room, let password, let owner, let unknown):
+                    JoinRoomSheet(
+                        initialAddress: room, initialPassword: password, initialOwner: owner, isUnknownLink: unknown, onJoined: openRoom
+                    )
+                    .environmentObject(env)
                 }
             }
     }
@@ -186,7 +189,7 @@ struct XMPPLinkPresenter: ViewModifier {
 
         case .join(let room, let password, _):
             await follow(route, to: room, on: pending) { found in
-                sheet = .join(room: room, password: password, owner: found.account)
+                sheet = .join(room: room, password: password, owner: found.account, unknown: !found.knows && !pending.asked)
             }
 
         case .chat(let jid, let body):

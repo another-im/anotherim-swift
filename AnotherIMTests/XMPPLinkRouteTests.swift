@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import XCTest
 @testable import AnotherIM
 
@@ -227,14 +227,8 @@ final class XMPPLinkRouteTests: XCTestCase {
         XCTAssertFalse(transport.sent.contains { "\($0.args)".contains("evil.example") })
     }
 
-    func testARoomAContactAndAnInvitationAreAskedAboutInTheirOwnWords() {
-        let room = XMPPLinkQuestion(.join(room: "club@conference.example.net", password: "pw", uri: "x"), known: false)
-        XCTAssertEqual(room?.title, "Join club@conference.example.net?")
-        XCTAssertEqual(
-            room?.message,
-            "club@conference.example.net\nJoining shows your address to the room and everyone in it. Join only if you know who runs it"
-        )
-        XCTAssertEqual(room?.confirm, "Join room")
+    func testAContactAndAnInvitationAreAskedAboutInTheirOwnWordsAndARoomByItsSheet() {
+        XCTAssertNil(XMPPLinkQuestion(.join(room: "club@conference.example.net", password: "pw", uri: "x"), known: false))
 
         let contact = XMPPLinkQuestion(.contact(jid: "juliet@example.net", name: "Juliet"), known: false)
         XCTAssertEqual(contact?.title, "Add juliet@example.net as a contact?")
@@ -286,5 +280,41 @@ final class XMPPLinkRouteTests: XCTestCase {
         XCTAssertEqual(inbox.pending?.quiet, true, "explained once, kept")
         inbox.take(second.id)
         XCTAssertNil(inbox.pending)
+    }
+}
+
+// MARK: - The join sheet
+
+extension XMPPLinkRouteTests {
+    /// what is asked about a room while its sheet is up, past the pause before the description's request
+    private func askedByJoinSheet(isUnknownLink: Bool) async throws -> [String] {
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch (frame.module, frame.method) {
+            case ("account", "list"): ["me@example.org"]
+            case ("account", "get"): ["jid": "me@example.org", "enabled": true]
+            default: nil
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        let runtime = try env.xmppRuntime()
+        try await runtime.start()
+        let sheet = JoinRoomSheet(
+            initialAddress: "club@evil.example", initialOwner: try BareJID(me), isUnknownLink: isUnknownLink, onJoined: { _, _ in }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        window.rootViewController = UIHostingController(rootView: sheet.environmentObject(env).environmentObject(env.avatars))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(2))
+        return transport.sent.filter { "\($0.args)".contains("evil.example") }.map { "\($0.module) \($0.method)" }
+    }
+
+    func testTheJoinSheetAsksNothingOfALinksUnknownRoom() async throws {
+        let unknown = try await askedByJoinSheet(isUnknownLink: true)
+        XCTAssertEqual(unknown, [])
+        let known = try await askedByJoinSheet(isUnknownLink: false)
+        XCTAssertEqual(known, ["muc room_info"])
     }
 }

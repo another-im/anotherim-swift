@@ -45,7 +45,7 @@ struct CallRoundButton: View {
         Button(action: action) {
             VStack(spacing: SharedStyle.Space.x6) {
                 Image(systemName: systemImage)
-                    .font(.system(size: side * 0.38, weight: .semibold))
+                    .font(SharedStyle.Fonts.shapeGlyph(side * 0.38, weight: .semibold))
                     .frame(width: side, height: side)
                     .background(fill, in: Circle())
                     .overlay(Circle().strokeBorder(ring, lineWidth: SharedStyle.Size.hairline))

@@ -178,7 +178,7 @@ private struct GroupCallControls: View {
                 systemImage: "phone.down.fill",
                 title: String(localized: "Rooms.call.leave", defaultValue: "Leave the call"),
                 fill: SharedStyle.Colors.Status.red,
-                ink: .white,
+                ink: SharedStyle.Colors.OverMedia.ink,
                 caption: SharedStyle.Colors.Text.main.opacity(0.7),
                 action: onLeave
             )
@@ -189,7 +189,7 @@ private struct GroupCallControls: View {
         CallRoundButton(
             systemImage: systemImage,
             title: title,
-            fill: Color.white.opacity(0.16),
+            fill: SharedStyle.Colors.Text.main.opacity(0.1),
             ink: SharedStyle.Colors.Text.main.opacity(selected ? 0.9 : 0.55),
             caption: SharedStyle.Colors.Text.main.opacity(0.7),
             isSelected: selected,

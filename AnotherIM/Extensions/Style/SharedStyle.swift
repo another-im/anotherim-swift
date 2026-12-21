@@ -213,6 +213,8 @@ enum SharedStyle {
         static var sectionNote: Font { footnote }
         /// A glyph in a bar or a row.
         static var glyph: Font { title3 }
+        /// A glyph filling a shape of a fixed side (a call's round button): it follows the shape, not the text size.
+        static func shapeGlyph(_ size: CGFloat, weight: Font.Weight) -> Font { .system(size: size, weight: weight) }
 
         /// The composer's for UIKit, at the reader's text size.
         static var composerUIFont: UIFont {

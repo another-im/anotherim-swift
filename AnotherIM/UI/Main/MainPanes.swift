@@ -114,6 +114,9 @@ struct ChatInfoPage: View {
     var body: some View {
         if let room = chat.room {
             RoomInfoScreen(room: room, onMention: onMention ?? { chat.mention($0) })
+        } else if let room = chat.privateRoom {
+            // a private message's info is the member card js shows for it ("Room member")
+            RoomMemberCard(room: room, nick: chat.privateNick, offersPrivateMessage: false)
         } else if chat.isSelfChat, let account = env.accounts.first(where: { $0.bareJID == chat.owner }) {
             AccountSettingsScreen(viewModel: AccountSettingsViewModel(appEnv: env, account: account))
         } else {
@@ -154,9 +157,9 @@ final class ChatPane {
         going?.releaseFromPane()
     }
 
-    /// the panel open over a chat that has info: a room's private message has none
+    /// the panel open over the chat
     var showsInfo: Bool {
-        isInfoOpen && chat.map { !$0.isPrivateInRoom } == true
+        isInfoOpen && chat != nil
     }
 
     func toggleInfo() {

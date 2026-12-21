@@ -21,17 +21,20 @@ struct RoomMemberCard: View {
     var memberJID: String?
     /// "@nick" into the chat's field; nil where the card was not opened from the chat
     var onMention: ((String) -> Void)?
+    /// off in the private message's own info, which is that chat
+    var offersPrivateMessage = true
 
     @State private var pending: PendingOccupantAction?
     @State private var copied = false
     @State private var reportRequest: ReportRequest?
 
-    init(room: RoomViewModel, nick: String, memberJID: String? = nil, onMention: ((String) -> Void)? = nil) {
+    init(room: RoomViewModel, nick: String, memberJID: String? = nil, onMention: ((String) -> Void)? = nil, offersPrivateMessage: Bool = true) {
         self.room = room
         _authors = ObservedObject(wrappedValue: room.authors)
         self.nick = nick
         self.memberJID = memberJID
         self.onMention = onMention
+        self.offersPrivateMessage = offersPrivateMessage
     }
 
     var body: some View {
@@ -71,7 +74,8 @@ struct RoomMemberCard: View {
     }
 
     private func headSection(_ row: RoomPresentation.MemberRow) -> some View {
-        let items = RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil).filter { $0.action == nil }
+        let items = RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil)
+            .filter { $0.action == nil && (offersPrivateMessage || !$0.isPrivateMessage) }
         return Section {
             KitProfileHead(
                 name: row.isSelf ? "\(row.displayName) \(String(localized: "Rooms.people.you", defaultValue: "(you)"))" : row.displayName,

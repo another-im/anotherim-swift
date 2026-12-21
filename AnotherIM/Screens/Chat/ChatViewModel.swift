@@ -137,6 +137,8 @@ final class ChatViewModel: ObservableObject {
     let isGroupChat: Bool
     /// a room's private message (`ChatEntry.isPrivateInRoom`): `peer` is the room, `chatJID` the occupant
     let isPrivateInRoom: Bool
+    /// a private message's room, whose member card is the chat's info; nil in any other chat
+    let privateRoom: RoomViewModel?
     /// The room's state and actions; `nil` in a 1:1 chat.
     let room: RoomViewModel?
     /// The account's own pinned messages of this chat (ChatPins.swift).
@@ -311,6 +313,7 @@ final class ChatViewModel: ObservableObject {
         isPrivateInRoom = privateChat != nil
         chatJID = isGroupChat ? RoomAddress.chat(peer.rawValue) : privateChat ?? peer.rawValue
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
+        privateRoom = privateChat != nil ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer) : nil
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
         hidden = isGroupChat ? ChatHiddenSenders(owner: owner, room: peer.rawValue) : nil
         readers = ChatReadersModel(owner: owner, chatJID: chatJID)
@@ -446,6 +449,19 @@ final class ChatViewModel: ObservableObject {
         return entry.map { ChatPresenceGateState.Standing(subscription: $0.subscription, ask: $0.ask) } ?? rosterStanding
     }
 
+    /// a private message's occupant, by nick; "" in any other chat
+    var privateNick: String {
+        guard isPrivateInRoom, let slash = chatJID.firstIndex(of: "/") else { return "" }
+        return String(chatJID[chatJID.index(after: slash)...])
+    }
+
+    /// a private message's room as the chat list names it, else as the room does; "" in any other chat
+    var privateRoomName: String {
+        guard let privateRoom else { return "" }
+        let listed = entry?.raw["room_name"].stringValue ?? ""
+        return listed.isEmpty ? privateRoom.title : listed
+    }
+
     var isSelfChat: Bool {
         !isGroupChat && (peer == owner || entry?.selfChat == true)
     }
@@ -550,7 +566,7 @@ final class ChatViewModel: ObservableObject {
             await pins.start(api: runtime.api, runtime: runtime)
             await hidden?.start(api: runtime.api, runtime: runtime)
             await readers.start(api: runtime.api, runtime: runtime)
-            if let room {
+            if let room = room ?? privateRoom {
                 // Not once the screen went, nor twice for one stay: a start
                 // landing after `stop` left the room listening for good.
                 // Its own task, so the room's reads do not hold the history.
@@ -668,7 +684,7 @@ final class ChatViewModel: ObservableObject {
         hide()
         if holdsRoom {
             holdsRoom = false
-            room?.stop()
+            (room ?? privateRoom)?.stop()
         }
         pins.stop()
         hidden?.stop()

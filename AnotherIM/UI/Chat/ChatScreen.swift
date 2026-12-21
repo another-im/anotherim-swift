@@ -668,7 +668,7 @@ private extension ChatScreen {
                 }
                 .accessibilityIdentifier("chat.header.call")
             }
-            if isWideWindow, !viewModel.isPrivateInRoom {
+            if isWideWindow {
                 KitBarButton(systemImage: "sidebar.right", label: String(localized: "Chat.info.toggle", defaultValue: "Info"), isOn: isInfoPanelOpen) {
                     showConversationInfo()
                 }
@@ -694,13 +694,19 @@ private extension ChatScreen {
                 line: headerLine,
                 infoLabel: viewModel.room != nil
                     ? String(localized: "Rooms.info.title", defaultValue: "Group info")
+                    : viewModel.isPrivateInRoom
+                    ? String(localized: "Rooms.member.title", defaultValue: "Member")
                     : String(localized: .contactInfoTitle),
                 action: showConversationInfo
             ) {
-                PeerAvatarView(
-                    avatars: env.avatars, jid: viewModel.peer, account: viewModel.owner, iconSize: .small,
-                    letterSource: viewModel.isSelfChat ? nil : viewModel.title, isRoom: viewModel.isGroupChat
-                )
+                if let room = viewModel.privateRoom {
+                    PrivateChatAvatar(room: room, nick: viewModel.privateNick, avatars: env.avatars)
+                } else {
+                    PeerAvatarView(
+                        avatars: env.avatars, jid: viewModel.peer, account: viewModel.owner, iconSize: .small,
+                        letterSource: viewModel.isSelfChat ? nil : viewModel.title, isRoom: viewModel.isGroupChat
+                    )
+                }
             }
         }
     }
@@ -712,7 +718,9 @@ private extension ChatScreen {
 
     var headerLine: ChatHeaderLine {
         var line: ChatHeaderLine
-        if let room = viewModel.room {
+        if viewModel.isPrivateInRoom {
+            line = .privateMessage(room: viewModel.privateRoomName)
+        } else if let room = viewModel.room {
             line = .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
         } else {
             let presence = viewModel.peerPresence
@@ -789,10 +797,14 @@ private extension ChatScreen {
     }
 
     var contactMenu: [KitMenuEntry] {
-        var entries: [KitMenuEntry] = viewModel.isPrivateInRoom ? [searchItem] : [
+        var entries: [KitMenuEntry] = [
             .item(KitMenuItem(
                 id: "info",
-                title: viewModel.isSelfChat ? String(localized: "Chat.header.account", defaultValue: "Account") : String(localized: .contactInfoTitle),
+                title: viewModel.isSelfChat
+                    ? String(localized: "Chat.header.account", defaultValue: "Account")
+                    : viewModel.isPrivateInRoom
+                    ? String(localized: "Rooms.member.title", defaultValue: "Member")
+                    : String(localized: .contactInfoTitle),
                 systemImage: "person.crop.circle",
                 action: showConversationInfo
             )),
@@ -1200,8 +1212,6 @@ private extension ChatScreen {
     /// The chat's info: the wide window's panel opened or shut, beside the
     /// chat or over its right side, else the modal over the window.
     func showConversationInfo() {
-        // a private message's info would be the room's address as a contact's
-        guard !viewModel.isPrivateInRoom else { return }
         isInputFocused = false
         if isChatPaneRoot, let chatPane {
             chatPane.toggleInfo()

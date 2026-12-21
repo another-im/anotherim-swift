@@ -21452,6 +21452,17 @@
           }
         }
       }
+    },
+    "Chat.privateMessage.line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private message in %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

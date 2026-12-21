@@ -32,6 +32,9 @@ final class ChatPrivateInRoomTests: XCTestCase {
         XCTAssertTrue(chat.isPrivateInRoom)
         XCTAssertFalse(chat.isGroupChat)
         XCTAssertNil(chat.room)
+        XCTAssertEqual(chat.privateRoom?.room, room, "its room, for the member card and the picture")
+        XCTAssertEqual(chat.privateNick, "Kettle")
+        XCTAssertEqual(chat.privateRoomName, "patrol")
         XCTAssertEqual(chat.chatJID, "patrol@muc.example.org/Kettle")
         XCTAssertEqual(chat.title, "Kettle")
         XCTAssertFalse(chat.supportsOMEMO)
@@ -64,5 +67,12 @@ final class ChatPrivateInRoomTests: XCTestCase {
         XCTAssertEqual(entry.privateRoomName, "Etc patrol")
         XCTAssertEqual(row("patrol@muc.example.org/Kettle").privateNick, "Kettle", "the nick from the address")
         XCTAssertEqual(row("patrol@muc.example.org/Kettle").privateRoomName, "patrol", "the room's local part with no name")
+    }
+
+    func testTheHeaderNamesTheRoomItCameThrough() {
+        let line = ChatHeaderLine.privateMessage(room: "Etc patrol")
+        XCTAssertEqual(line.text, "Private message in Etc patrol")
+        XCTAssertEqual(line.style, .plain)
+        XCTAssertNil(line.dotTone)
     }
 }

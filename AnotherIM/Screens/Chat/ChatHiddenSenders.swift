@@ -111,8 +111,7 @@ final class ChatHiddenSenders: ObservableObject {
         guard let api, let key = Self.keys(room: room, sender: sender).first, !key.hasSuffix("nick:") else { return }
         let acc = owner.rawValue
         guard api.sync.value(acc, key) == nil else { return }
-        let value: [String: Any] = ["nick": sender.nick, "at": Int64(Date().timeIntervalSince1970 * 1000)]
-        let text = (try? JSONSerialization.data(withJSONObject: value)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        let text = Self.value(nick: sender.nick)
         write { try await api.syncSet(acc, key: key, value: text) }
     }
 
@@ -142,6 +141,23 @@ final class ChatHiddenSenders: ObservableObject {
     /// Where a room's keys start: `hide/<room's bare JID, lowercase>/`.
     nonisolated static func prefix(_ room: String) -> String {
         TackyAPI.hidePrefix + room.lowercased() + "/"
+    }
+
+    /// A key's value: `nick` and when (ms), now unless given.
+    nonisolated static func value(nick: String, at: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> String {
+        let value: [String: Any] = ["nick": nick, "at": at]
+        return (try? JSONSerialization.data(withJSONObject: value)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    }
+
+    /// A key's value with another nick, its time kept.
+    nonisolated static func value(_ value: String, nick: String) -> String {
+        let at = (try? JSONValue.parse(value))?["at"].int64Value ?? 0
+        return Self.value(nick: nick, at: at > 0 ? at : Int64(Date().timeIntervalSince1970 * 1000))
+    }
+
+    /// The nick a key's value keeps; "" for none.
+    nonisolated static func nick(ofValue value: String) -> String {
+        (try? JSONValue.parse(value))?["nick"].stringValue ?? ""
     }
 
     /// The keys that could name `sender` in `room`, the occupant id's first.

@@ -1903,6 +1903,10 @@ extension AppEnvironment {
             guard let api = try? self?.api() else { return false }
             return await ChatHiddenSenders.hidesSender(api: api, acc: acc, room: room, nick: nick)
         }
+        localNotices.blocks = { [weak self] acc, chat in
+            guard let self, let api = try? api(), let account = try? BareJID(acc) else { return false }
+            return await PrivateChatBlock.blocks(api: api, acc: acc, chat: chat, blocked: blockedJIDs[account] ?? [])
+        }
         localNotices.start(runtime: runtime)
         chatLooking.start(runtime: runtime)
         runtimeEventTask = Task { @MainActor [weak self] in

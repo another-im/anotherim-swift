@@ -152,7 +152,7 @@ final class ChatViewModel: ObservableObject {
     let room: RoomViewModel?
     /// The account's own pinned messages of this chat (ChatPins.swift).
     let pins: ChatPinsModel
-    /// a room's hidden people (`ChatHiddenSenders`); nil in a 1:1 chat
+    /// a room's hidden people (`ChatHiddenSenders`), in a room's private chat its room's; nil in a 1:1 chat
     let hidden: ChatHiddenSenders?
     /// Who read the chat -- a room's occupants, a 1:1 chat's peer -- for each
     /// read row of ours and its menu's views (ChatReaders.swift).
@@ -324,7 +324,7 @@ final class ChatViewModel: ObservableObject {
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
         privateRoom = privateChat != nil ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer) : nil
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
-        hidden = isGroupChat ? ChatHiddenSenders(owner: owner, room: peer.rawValue) : nil
+        hidden = isGroupChat || privateChat != nil ? ChatHiddenSenders(owner: owner, room: peer.rawValue) : nil
         readers = ChatReadersModel(owner: owner, chatJID: chatJID)
         marks = ChatRowMarks()
         search = ChatSearchModel(owner: owner, chat: chatJID, api: { try? appEnv.api() })
@@ -398,6 +398,12 @@ final class ChatViewModel: ObservableObject {
         })
         pins.onError = { [weak self] text in self?.lastError = text }
         hidden?.onError = { [weak self] text in self?.lastError = text }
+        if let hidden, let privateRoom {
+            // a private chat reads blocked by its room's hidden people and who holds the nick there now (PrivateChatBlock)
+            marksChange.append(hidden.$keys.map { _ in () }.merge(with: privateRoom.objectWillChange.map { _ in () })
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in self?.reapplyBlocked() })
+        }
         if let hidden, let authors = room?.authors {
             // a hidden sender's rows fold, a Show unfolds one, and a JID the room shows finds a person hidden by it
             marksChange.append(hidden.$keys.combineLatest(hidden.$shown, authors.$realJIDs).sink { [weak self] keys, shown, jids in
@@ -2663,11 +2669,30 @@ final class ChatViewModel: ObservableObject {
             return
         }
         if let blocked = appEnv.blockedJIDs[owner] {
-            applyBlocked(blocked.contains(chatJID))
+            applyBlocked(blocks(blocked))
         } else if let list = try? await api.blockingList(owner.rawValue) {
             appEnv.noteBlocked(account: owner, list: list)
-            applyBlocked(appEnv.blockedJIDs[owner]?.contains(chatJID) ?? false)
+            applyBlocked(blocks(appEnv.blockedJIDs[owner] ?? []))
         }
+    }
+
+    /// Whether the block list blocks the chat; a room's private chat by its room's hidden people too (PrivateChatBlock)
+    private func blocks(_ blocked: Set<String>) -> Bool {
+        guard isPrivateInRoom, let api = try? appEnv.api() else { return blocked.contains(chatJID) }
+        let occupant = privateRoom?.state.occupants[privateNick]
+        return PrivateChatBlock.isBlocked(
+            chat: chatJID,
+            person: PrivateChatBlock.person(nick: privateNick, occupant: occupant),
+            present: occupant != nil,
+            blocked: blocked,
+            hidden: api.sync.entries(owner.rawValue, prefix: ChatHiddenSenders.prefix(peer.rawValue))
+        )
+    }
+
+    private func reapplyBlocked() {
+        guard let blocked = appEnv.blockedJIDs[owner] else { return }
+        let now = blocks(blocked)
+        if now != isBlocked { applyBlocked(now) }
     }
 
     private func applyBlocked(_ blocked: Bool) {
@@ -2707,7 +2732,11 @@ final class ChatViewModel: ObservableObject {
     func block() async {
         guard !isSelfChat, let api = try? appEnv.api() else { return }
         do {
-            try await api.block(owner.rawValue, jids: [chatJID])
+            if isPrivateInRoom {
+                try await PrivateChatBlock.block(api: api, acc: owner.rawValue, chat: chatJID)
+            } else {
+                try await api.block(owner.rawValue, jids: [chatJID])
+            }
         } catch {
             setError(error, operation: "blocking.block")
         }
@@ -2716,7 +2745,11 @@ final class ChatViewModel: ObservableObject {
     func unblock() async {
         guard let api = try? appEnv.api() else { return }
         do {
-            try await api.unblock(owner.rawValue, jids: [chatJID])
+            if isPrivateInRoom {
+                try await PrivateChatBlock.unblock(api: api, acc: owner.rawValue, chat: chatJID)
+            } else {
+                try await api.unblock(owner.rawValue, jids: [chatJID])
+            }
         } catch {
             setError(error, operation: "blocking.unblock")
         }
@@ -3090,7 +3123,7 @@ final class ChatViewModel: ObservableObject {
         case .blockingChanged(let list):
             appEnv.noteBlocked(account: owner, list: list)
             guard !isSelfChat, !isGroupChat else { return }
-            applyBlocked(list.contains { $0.lowercased() == chatJID })
+            applyBlocked(blocks(appEnv.blockedJIDs[owner] ?? []))
 
         case .omemoEnabled(let jid, let enabled):
             guard isThisChat(jid), supportsOMEMO else { return }

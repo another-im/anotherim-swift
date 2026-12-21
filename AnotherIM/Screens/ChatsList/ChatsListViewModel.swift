@@ -199,7 +199,18 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     func isBlocked(_ item: ChatListItem) -> Bool {
-        item.blockKey != item.owner.rawValue && blockedJIDs[item.owner, default: []].contains(item.blockKey)
+        let blocked = blockedJIDs[item.owner, default: []]
+        guard let room = item.entry.privateRoom, let api = try? appEnv.api() else {
+            return item.blockKey != item.owner.rawValue && blocked.contains(item.blockKey)
+        }
+        // a room's private chat, with whoever holds the nick unknown here: by the nick their hiding last saw
+        return PrivateChatBlock.isBlocked(
+            chat: item.entry.jid,
+            person: PrivateChatBlock.person(nick: item.entry.privateNick, occupant: nil),
+            present: false,
+            blocked: blocked,
+            hidden: api.sync.entries(item.owner.rawValue, prefix: ChatHiddenSenders.prefix(room.rawValue))
+        )
     }
 
     /// A screen that opens a chat with only a JID: the row, when the list has it.
@@ -252,12 +263,20 @@ final class ChatsListViewModel: ObservableObject {
     func block(_ item: ChatListItem) async {
         guard !item.isSelfChat, let api = try? appEnv.api() else { return }
         // No error surface on the list; `blocking Changed` redraws either way.
-        try? await api.block(item.owner.rawValue, jids: [item.entry.bareJID])
+        if item.entry.isPrivateInRoom {
+            try? await PrivateChatBlock.block(api: api, acc: item.owner.rawValue, chat: item.entry.jid)
+        } else {
+            try? await api.block(item.owner.rawValue, jids: [item.entry.bareJID])
+        }
     }
 
     func unblock(_ item: ChatListItem) async {
         guard let api = try? appEnv.api() else { return }
-        try? await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
+        if item.entry.isPrivateInRoom {
+            try? await PrivateChatBlock.unblock(api: api, acc: item.owner.rawValue, chat: item.entry.jid)
+        } else {
+            try? await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
+        }
     }
 
     func mute(_ item: ChatListItem, choice: MuteChoice) async {
@@ -582,7 +601,8 @@ extension ChatsListViewModel {
     /// presence, OMEMO and message traffic never wakes the list.
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .tagsChanged, .chatListItem, .draftStored, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
+        case .tagsChanged, .chatListItem, .draftStored, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState,
+            .messageOwnRead, .hiddenSenders:
             return true
 
         case .messageBlocked(_, let reason):
@@ -658,6 +678,12 @@ private extension ChatsListViewModel {
 
         case .blockingChanged(let list):
             blockedJIDs[owner] = Set(list.map { $0.lowercased() })
+            updateUnreadCount()
+            applyFilter()
+
+        case .hiddenSenders(let room):
+            // a room's private chats read blocked by its hidden people (PrivateChatBlock)
+            guard allChats[owner]?.values.contains(where: { $0.entry.privateRoom?.rawValue.lowercased() == room.lowercased() }) == true else { return }
             updateUnreadCount()
             applyFilter()
 

@@ -33,6 +33,7 @@ extension XMPPRuntime {
 
         case .chatListMoved(let from, let to):
             moveDraft(acc, from: from, to: to)
+            moveHiddenNick(acc, from: from, to: to)
 
         case .syncSynced:
             loadSync(account)
@@ -113,6 +114,27 @@ extension XMPPRuntime {
         Task {
             try? await api.syncSet(acc, key: TackyAPI.draftPrefix + to, value: draft.value)
             try? await api.syncDelete(acc, key: TackyAPI.draftPrefix + from)
+        }
+    }
+
+    /// A room's private chat that moved with its occupant's new nick: their hiding keeps the new nick, so where they
+    /// are not in the room the chat still reads blocked by it (PrivateChatBlock)
+    private func moveHiddenNick(_ acc: String, from: String, to: String) {
+        let room = RoomAddress.room(from)
+        guard let old = from.split(separator: "/", maxSplits: 1).dropFirst().first.map(String.init),
+              let new = to.split(separator: "/", maxSplits: 1).dropFirst().first.map(String.init),
+              old != new, RoomAddress.room(to) == room,
+              !api.sync.entries(acc, prefix: ChatHiddenSenders.prefix(room)).isEmpty
+        else { return }
+        let api = api
+        Task {
+            let occupant = try? await api.mucOccupants(acc, jid: room).first { $0.nick == new }
+            let person = PrivateChatBlock.person(nick: old, occupant: occupant)
+            let hidden = api.sync.entries(acc, prefix: ChatHiddenSenders.prefix(room))
+            for entry in PrivateChatBlock.named(hidden, chat: from, person: person, present: occupant != nil)
+            where ChatHiddenSenders.nick(ofValue: entry.value.value) != new {
+                try? await api.syncSet(acc, key: entry.key, value: ChatHiddenSenders.value(entry.value.value, nick: new))
+            }
         }
     }
 }

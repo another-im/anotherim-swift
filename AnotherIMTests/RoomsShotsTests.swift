@@ -417,3 +417,21 @@ private struct ShotTypeSize: ViewModifier {
         }
     }
 }
+
+// MARK: - A private message
+
+extension RoomsShotsTests {
+    /// a private message's header and its info, the occupant's card without Private message
+    func testPrivateMessage() async throws {
+        let (env, room) = try await makeRoom()
+        try await shootAll("private-card", env: env, large: false) {
+            NavigationStack { RoomMemberCard(room: room, nick: "tlasol", offersPrivateMessage: false) }
+        }
+        try await shootAll("private-header", env: env, height: 160) {
+            ChatHeaderIdentity(name: "tlasol", line: .privateMessage(room: "discuss"), infoLabel: "Member", action: {}, avatar: {
+                PrivateChatAvatar(room: room, nick: "tlasol", avatars: env.avatars)
+            })
+            .padding()
+        }
+    }
+}

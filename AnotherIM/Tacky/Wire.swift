@@ -355,20 +355,19 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     var privateRoom: BareJID? {
         guard isPrivateInRoom else { return nil }
         let room = raw["room"].stringValue
-        return try? BareJID(chat: room.isEmpty ? String(jid.prefix { $0 != "/" }) : room)
+        return try? BareJID(chat: room.isEmpty ? JIDText.bare(jid) : room)
     }
 
     /// the occupant's nick in a private message: the row's, else the address's resource (js `pmNick`)
     var privateNick: String {
         let nick = raw["nick"].stringValue
-        guard nick.isEmpty, let slash = jid.firstIndex(of: "/") else { return nick }
-        return String(jid[jid.index(after: slash)...])
+        return nick.isEmpty ? RoomAddress.nick(ofOccupant: jid) ?? "" : nick
     }
 
     /// a private message with `nick` in `room` before it has a row (js `pmEntry`)
     static func privateMessage(room: BareJID, nick: String, roomName: String) -> ChatEntry {
         ChatEntry(.object([
-            "jid": .string("\(room.rawValue)/\(nick)"),
+            "jid": .string(RoomAddress.occupant(room: room.rawValue, nick: nick)),
             "name": .string(nick),
             "kind": "chat",
             "pm": true,
@@ -382,11 +381,10 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
 
     /// the row of a private message known by its address alone, `room@service/nick`; nil for any other address
     static func privateMessage(jid: String) -> ChatEntry? {
-        guard !jid.hasSuffix("?join"), let slash = jid.firstIndex(of: "/"),
-              let room = try? BareJID(String(jid[..<slash])), room.localpart != nil
+        guard !jid.hasSuffix("?join"), let nick = RoomAddress.nick(ofOccupant: jid),
+              let room = try? BareJID(JIDText.bare(jid)), room.localpart != nil
         else { return nil }
-        let nick = String(jid[jid.index(after: slash)...])
-        return nick.isEmpty ? nil : privateMessage(room: room, nick: nick, roomName: "")
+        return privateMessage(room: room, nick: nick, roomName: "")
     }
 
     /// The bare JID without a room's `?join` suffix.

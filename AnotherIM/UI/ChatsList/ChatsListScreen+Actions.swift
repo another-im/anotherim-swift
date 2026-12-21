@@ -21,8 +21,8 @@ extension ChatsListScreen {
     }
 
     private func open(_ item: ChatListItem) {
-        if let room = item.entry.privateRoom {
-            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: item.owner, peer: room, entry: item.entry, displayName: item.displayName))
+        if let chat = ChatViewModel(appEnv: env, owner: item.owner, privateChat: item.entry) {
+            router.showChat(in: chatPane, chat)
             return
         }
         guard let peer = item.peer else { return }

@@ -305,6 +305,12 @@ final class ChatViewModel: ObservableObject {
         case oldest, newest
     }
 
+    /// a room's private message by its row, or by one made for it (`ChatEntry.privateMessage`); nil for any other chat
+    convenience init?(appEnv: AppEnvironment, owner: BareJID, privateChat entry: ChatEntry) {
+        guard let room = entry.privateRoom else { return nil }
+        self.init(appEnv: appEnv, owner: owner, peer: room, entry: entry, displayName: entry.name.isEmpty ? entry.privateNick : entry.name)
+    }
+
     /// `entry` is the chat list's row when the screen was opened from it;
     /// a screen that only has the JID leaves it out and the row is read.
     init(
@@ -475,8 +481,7 @@ final class ChatViewModel: ObservableObject {
 
     /// a private message's occupant, by nick; "" in any other chat
     var privateNick: String {
-        guard isPrivateInRoom, let slash = chatJID.firstIndex(of: "/") else { return "" }
-        return String(chatJID[chatJID.index(after: slash)...])
+        isPrivateInRoom ? RoomAddress.nick(ofOccupant: chatJID) ?? "" : ""
     }
 
     /// a private message's room as the chat list names it, else as the room does; "" in any other chat

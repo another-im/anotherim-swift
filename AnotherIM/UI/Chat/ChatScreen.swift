@@ -1304,8 +1304,9 @@ private extension ChatScreen {
 
     /// a room's private message under the occupant's new nick, in this one's place
     func followMove(to jid: String) {
-        guard let moved = env.heldChatRow?(viewModel.owner, jid) ?? ChatEntry.privateMessage(jid: jid), let room = moved.privateRoom else { return }
-        let chat = ChatViewModel(appEnv: env, owner: viewModel.owner, peer: room, entry: moved, displayName: moved.privateNick)
+        guard let moved = env.heldChatRow?(viewModel.owner, jid) ?? ChatEntry.privateMessage(jid: jid),
+              let chat = ChatViewModel(appEnv: env, owner: viewModel.owner, privateChat: moved)
+        else { return }
         if chatPane == nil, let replaceChat {
             replaceChat(chat)
         } else {

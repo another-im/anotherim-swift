@@ -73,8 +73,8 @@ struct NoticeTapPresenter: ViewModifier {
         if chatPane == nil, env.chatLooking.isOnScreen(thread: thread) { return }
         let rows = (try? await env.xmppRuntime().api.chatList(owner.rawValue)) ?? []
         let row = NoticeTapRoute.row(thread: thread, account: owner, rows: rows)
-        if let entry = row ?? ChatEntry.privateMessage(jid: chat), let room = entry.privateRoom {
-            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: owner, peer: room, entry: entry, displayName: entry.privateNick))
+        if let entry = row ?? ChatEntry.privateMessage(jid: chat), let chat = ChatViewModel(appEnv: env, owner: owner, privateChat: entry) {
+            router.showChat(in: chatPane, chat)
         } else if let peer = try? BareJID(row?.bareJID ?? chat) {
             router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: row, isRoom: row?.isRoom ?? AppMuteMirror.load().isRoom(peer.rawValue)))
         }

@@ -28,7 +28,8 @@ final class ChatPrivateInRoomTests: XCTestCase {
 
     func testItsChatIsTheOccupantNotTheRoom() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        let chat = ChatViewModel(appEnv: env, owner: owner, peer: room, entry: kettle, displayName: "Kettle")
+        XCTAssertNil(ChatViewModel(appEnv: env, owner: owner, privateChat: row("ann@example.org")))
+        let chat = try XCTUnwrap(ChatViewModel(appEnv: env, owner: owner, privateChat: kettle))
         XCTAssertTrue(chat.isPrivateInRoom)
         XCTAssertFalse(chat.isGroupChat)
         XCTAssertNil(chat.room)

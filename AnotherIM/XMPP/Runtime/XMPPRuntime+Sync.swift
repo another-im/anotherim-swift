@@ -121,8 +121,8 @@ extension XMPPRuntime {
     /// are not in the room the chat still reads blocked by it (PrivateChatBlock)
     private func moveHiddenNick(_ acc: String, from: String, to: String) {
         let room = RoomAddress.room(from)
-        guard let old = from.split(separator: "/", maxSplits: 1).dropFirst().first.map(String.init),
-              let new = to.split(separator: "/", maxSplits: 1).dropFirst().first.map(String.init),
+        guard let old = RoomAddress.nick(ofOccupant: from),
+              let new = RoomAddress.nick(ofOccupant: to),
               old != new, RoomAddress.room(to) == room,
               !api.sync.entries(acc, prefix: ChatHiddenSenders.prefix(room)).isEmpty
         else { return }

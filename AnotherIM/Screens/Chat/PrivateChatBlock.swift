@@ -87,7 +87,6 @@ enum PrivateChatBlock {
     }
 
     private static func nickOf(_ chat: String) -> String {
-        guard let slash = chat.firstIndex(of: "/") else { return "" }
-        return String(chat[chat.index(after: slash)...])
+        RoomAddress.nick(ofOccupant: chat) ?? ""
     }
 }

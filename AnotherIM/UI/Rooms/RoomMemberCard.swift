@@ -206,10 +206,11 @@ extension AnyRouter {
     /// the modal goes first
     @MainActor
     func showPrivateMessage(nick: String, room: RoomViewModel, env: AppEnvironment, in modal: SharedModal?, pane: ChatPane?) {
-        let entry = env.heldChatRow?(room.owner, "\(room.roomJID)/\(nick)")
+        let entry = env.heldChatRow?(room.owner, RoomAddress.occupant(room: room.roomJID, nick: nick))
             ?? ChatEntry.privateMessage(room: room.room, nick: nick, roomName: room.title)
         leaveModal(modal) { router in
-            router.showChat(in: pane, ChatViewModel(appEnv: env, owner: room.owner, peer: room.room, entry: entry, displayName: nick))
+            guard let chat = ChatViewModel(appEnv: env, owner: room.owner, privateChat: entry) else { return }
+            router.showChat(in: pane, chat)
         }
     }
 

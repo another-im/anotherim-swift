@@ -53,6 +53,16 @@ extension WebRTCWrapper {
         }
     }
 
+    /// the peer's offer we cannot answer, taken back so the connection stands as before it
+    func rollBackRemoteOffer(_ peer: Peer) async {
+        guard peer.connection.signalingState == .haveRemoteOffer else { return }
+        do {
+            try await applyRemoteDescription(peer.connection, type: .rollback, sdp: "")
+        } catch {
+            continuation.yield(.diagnostic(pc: peer.handle, message: "rollback failed", fields: ["error": String(describing: error)]))
+        }
+    }
+
     /// after the peer's offer: our line rolled back would come up again in the next offer as a content nobody asked for
     func dropOrphanedOwnVideo(_ peer: Peer) async {
         guard let sender = peer.ownVideo else { return }

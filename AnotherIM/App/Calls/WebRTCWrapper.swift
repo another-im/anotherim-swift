@@ -78,6 +78,8 @@ final actor WebRTCWrapper {
         /// mid → the handle this side reported the peer's track under.
         var remoteHandles: [String: String] = [:]
         var remoteDescriptionApplied = false
+        /// the offer applied last is the peer's renegotiation of a call that is up
+        var answersRenegotiation = false
         var pendingCandidates: [(candidate: String, mid: String)] = []
         var localAudioTrack: RTCAudioTrack?
         var localVideoTrack: RTCVideoTrack?
@@ -440,7 +442,14 @@ private extension WebRTCWrapper {
             let typeName = wantsAnswer ? "answer" : "offer"
             emitHost(command.pc, "localDescription", ["sdp": .string(sdp), "sdpType": .string(typeName)])
         } catch {
-            emitError(command.pc, op: "setLocalDescription", reason: String(describing: error), fatal: true)
+            guard wantsAnswer, peer.answersRenegotiation else {
+                emitError(command.pc, op: "setLocalDescription", reason: String(describing: error), fatal: true)
+                return
+            }
+            // an answer to the peer's video that cannot be made: their offer goes back and is refused as one that
+            // would not apply (media_host.tcl), so the call goes on without it; a fatal error here would end it
+            await rollBackRemoteOffer(peer)
+            emitError(command.pc, op: "setRemoteDescription", reason: String(describing: error), fatal: true, extra: ["sdpType": "offer"])
         }
     }
 
@@ -483,6 +492,7 @@ private extension WebRTCWrapper {
         }
         guard peers[command.pc] === peer else { return }
         peer.remoteDescriptionApplied = true
+        peer.answersRenegotiation = renegotiating && type == .offer
         if type == .offer {
             for transceiver in peer.connection.transceivers where !knownMids.contains(transceiver.mid) {
                 transceiver.setDirection(Self.answerDirection(transceiver.mediaType, renegotiating: renegotiating), error: nil)

@@ -344,8 +344,7 @@ final class ContactInfoTests: XCTestCase {
         let model = ContactInfoViewModel(appEnv: env, owner: owner, peerJID: try BareJID("lena@example.org"))
         let loading = Task { await model.activate() }
         await waitUntil { await MainActor.run { model.callReach == .ready } }
-        await waitUntil { !transport.calls("blocking", "list").isEmpty && !transport.calls("vcard", "fetch").isEmpty }
-        XCTAssertFalse(transport.calls("nick", "get").isEmpty)
+        await waitUntil { !transport.calls("blocking", "list").isEmpty && !transport.calls("vcard", "fetch").isEmpty && !transport.calls("nick", "get").isEmpty }
         loading.cancel()
         model.stop()
     }

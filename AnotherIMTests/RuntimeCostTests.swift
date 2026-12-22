@@ -191,4 +191,34 @@ final class RuntimeCostTests: XCTestCase {
         await asked.value
         XCTAssertNil(env.pendingOMEMOPrompt)
     }
+
+    // MARK: - Calls
+
+    /// a new call reads the newest page; the older ones stay as they were read
+    func testANewCallReadsTheNewestPageAlone() async throws {
+        let rows = (1 ... 120).map { index -> JSONValue in
+            [
+                "timestamp": .number(Double(1_780_000_000_000_000 + index)), "id": .string("c\(index)"), "jid": "ann@example.org",
+                "from_jid": "ann@example.org", "content": ["type": "call", "state": "missed", "direction": "in", "video": false, "duration_ms": 0]
+            ]
+        }
+        let (env, transport) = try await environment { frame in
+            guard frame.module == "calls", frame.method == "history" else { return .null }
+            let before = frame.args["before"].isNull ? Int64.max : frame.args["before"].int64Value
+            let page = rows.reversed().filter { $0["timestamp"].int64Value < before }
+            return .array(Array(page.prefix(frame.args["limit"].intValue)))
+        }
+        let model = CallsListViewModel(appEnv: env)
+        await model.activate()
+        await model.loadMore()
+        let held = model.items.count
+        let pages = transport.calls("calls", "history").count
+        XCTAssertEqual(pages, 2)
+        XCTAssertEqual(held, 100)
+        transport.emit("conn", "State", ["acc": .string(me), "state": "connected"])
+        await waitUntil { transport.calls("calls", "history").count > pages }
+        await settle()
+        XCTAssertEqual(transport.calls("calls", "history").count, pages + 1)
+        XCTAssertEqual(model.items.count, held)
+    }
 }

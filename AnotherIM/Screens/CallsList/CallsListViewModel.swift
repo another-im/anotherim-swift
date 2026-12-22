@@ -232,10 +232,10 @@ private extension CallsListViewModel {
 
         switch event.kind {
         case .messageNew(_, let message) where message.call != nil:
-            await reloadHistory(for: owner, runtime: runtime)
+            await reloadHistory(for: owner, runtime: runtime, newestOnly: true)
 
         case .connectionState(.ready):
-            await reloadHistory(for: owner, runtime: runtime)
+            await reloadHistory(for: owner, runtime: runtime, newestOnly: true)
 
         case .rosterChanged:
             await reloadRosterNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
@@ -245,18 +245,19 @@ private extension CallsListViewModel {
         }
     }
 
-    func reloadHistory(for owner: BareJID, runtime: XMPPRuntime) async {
+    /// `newestOnly`: what came is new, and the older pages stay as they were read.
+    func reloadHistory(for owner: BareJID, runtime: XMPPRuntime, newestOnly: Bool = false) async {
         if isRefreshing {
             refreshRequested = true
             return
         }
         let generation = accountScopeGeneration
-        let pageCount = max(histories[owner]?.loadedPageCount ?? 0, 1)
+        let pageCount = newestOnly ? 1 : max(histories[owner]?.loadedPageCount ?? 0, 1)
         reloadingOwners.insert(owner)
         defer { reloadingOwners.remove(owner) }
 
         do {
-            try await replaceHistory(for: owner, pageCount: pageCount, runtime: runtime, generation: generation)
+            try await replaceHistory(for: owner, pageCount: pageCount, keepingOlder: newestOnly, runtime: runtime, generation: generation)
             loadError = nil
             hasLoaded = true
         } catch is CancellationError {
@@ -283,6 +284,7 @@ private extension CallsListViewModel {
     func replaceHistory(
         for owner: BareJID,
         pageCount: Int,
+        keepingOlder: Bool = false,
         runtime: XMPPRuntime,
         generation: UInt64
     ) async throws {
@@ -302,6 +304,13 @@ private extension CallsListViewModel {
         }
 
         guard isCurrent(owner: owner, generation: generation) else { return }
+        // the pages below join on where the fresh one reaches them; past a gap they are paged in again
+        if keepingOlder, let held = histories[owner], let oldest = history.entries.last?.message.timestamp,
+           held.entries.contains(where: { $0.message.timestamp >= oldest }) {
+            history.entries += held.entries.filter { $0.message.timestamp < oldest }
+            history.hasMore = held.hasMore
+            history.loadedPageCount = max(held.loadedPageCount, 1)
+        }
         histories[owner] = history
         rebuildPublishedState()
     }

@@ -109,6 +109,8 @@ final class AppEnvironment: ObservableObject {
     private var sceneActive = false
     private var muteMirror = AppMuteMirror.load()
     private var lastPromptWork: Task<Void, Never>?
+    private var unreadDue: AppUnreadMirror?
+    private var unreadSave: Task<Void, Never>?
     /// each account's newest privacy read or write: an older read's answer is dropped
     private var privacyAsks: [BareJID: UInt64] = [:]
     /// failed privacy reads in a row, and the next try, by account
@@ -1533,13 +1535,21 @@ extension AppEnvironment {
     }
 
     func showUnread(_ byThread: [String: Int]) {
-        let mirror = AppUnreadMirror(chats: byThread)
-        do {
-            try mirror.save()
-        } catch {
-            logger.log("[notify]", .error, "unread mirror save failed", error: error)
+        unreadDue = AppUnreadMirror(chats: byThread)
+        guard unreadSave == nil else { return }
+        // one write at a time and the newest last, off the main thread: a catch-up counts several times a second
+        unreadSave = Task {
+            while let mirror = unreadDue {
+                unreadDue = nil
+                let failure = await Task.detached { () -> (any Error)? in
+                    do { try mirror.save() } catch { return error }
+                    return nil
+                }.value
+                if let failure { logger.log("[notify]", .error, "unread mirror save failed", error: failure) }
+                try? await UNUserNotificationCenter.current().setBadgeCount(mirror.total)
+            }
+            unreadSave = nil
         }
-        UNUserNotificationCenter.current().setBadgeCount(mirror.total)
     }
 
     func registerPushToken(_ token: Data) async {

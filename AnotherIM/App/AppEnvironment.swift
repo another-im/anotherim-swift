@@ -1283,7 +1283,7 @@ extension AppEnvironment {
         }
         let copy: URL
         do {
-            copy = try Self.copyForRestore(source)
+            copy = try await Self.copyForRestore(source)
         } catch {
             logger.log("[storage]", .error, "the backup could not be read", error: error)
             return XMPPError.from(error).message
@@ -1367,8 +1367,8 @@ extension AppEnvironment {
     }
 
     /// The file the picker gave, copied where the backend can open it (the
-    /// picker's URL is security scoped and may be a provider's).
-    private static func copyForRestore(_ source: URL) throws -> URL {
+    /// picker's URL is security scoped and may be a provider's), off the main thread: a backup may be gigabytes.
+    @concurrent private nonisolated static func copyForRestore(_ source: URL) async throws -> URL {
         let scoped = source.startAccessingSecurityScopedResource()
         defer {
             if scoped { source.stopAccessingSecurityScopedResource() }

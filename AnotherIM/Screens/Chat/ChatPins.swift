@@ -63,8 +63,10 @@ final class ChatPinsModel: ObservableObject {
     private var stops = 0
     /// A read of the list is out; `true` once another is wanted after it.
     private var refreshing: Bool?
-    /// as `refreshing`, of the shared list alone (`historyLanded`)
-    private var refreshingShared: Bool?
+    /// `refresh` is still to ask for the shared list
+    private var asksShared = false
+    /// the shared list alone read again once the pages stop landing (`historyLanded`)
+    private var sharedRead: Task<Void, Never>?
     /// The row reads out, by key, each with its own number: an answer to a
     /// read since dropped (the row moved, the history cleared) is not kept.
     private var rowReads: [TackyMessageKey: Int] = [:]
@@ -114,6 +116,8 @@ final class ChatPinsModel: ObservableObject {
         stops += 1
         eventsTask?.cancel()
         eventsTask = nil
+        sharedRead?.cancel()
+        sharedRead = nil
     }
 
     // MARK: - What the bar and the rows read
@@ -317,6 +321,7 @@ final class ChatPinsModel: ObservableObject {
             return
         }
         refreshing = false
+        asksShared = true
         let acc = owner.rawValue
         let jid = chatJID
         Task { [weak self] in
@@ -324,6 +329,7 @@ final class ChatPinsModel: ObservableObject {
             guard let self else { return }
             if let list { set(list) }
             // the shared ones after the own are in: their read never holds the own list back
+            asksShared = false
             if let shared = await readShared() { setShared(shared) }
             let again = refreshing == true
             refreshing = nil
@@ -333,23 +339,19 @@ final class ChatPinsModel: ObservableObject {
 
     /// A page of the chat's history landed. A pin set or taken away in the clear counts only until its message is
     /// known to have come under OMEMO 2 (libtacky docs/protocol/pin-0.md), which a page may tell, and no event says
-    /// so: the shared list is read again, one read at a time, the pages landing meanwhile sharing the next.
+    /// so: the shared list is read again after it. One read serves every page landed within `pagesGather`, and none is
+    /// added to a `refresh` that has not asked for the list yet.
     func historyLanded() {
-        guard api != nil else { return }
-        if refreshingShared != nil {
-            refreshingShared = true
-            return
-        }
-        refreshingShared = false
-        Task { [weak self] in
-            let list = await self?.readShared()
-            guard let self else { return }
-            if let list { setShared(list) }
-            let again = refreshingShared == true
-            refreshingShared = nil
-            if again { historyLanded() }
+        guard api != nil, !asksShared, sharedRead == nil else { return }
+        sharedRead = Task { [weak self] in
+            try? await Task.sleep(for: Self.pagesGather)
+            guard let self, !Task.isCancelled else { return }
+            sharedRead = nil
+            if let list = await readShared() { setShared(list) }
         }
     }
+
+    private static let pagesGather: Duration = .milliseconds(300)
 
     /// A list from an answer or an event. The rows read for pins no longer
     /// there are dropped, and those read at a stamp their pin no longer

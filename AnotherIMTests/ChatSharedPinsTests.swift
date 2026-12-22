@@ -57,14 +57,12 @@ final class ChatSharedPinsTests: XCTestCase {
 
         for _ in 0 ..< 3 { model.historyLanded() }
         await waitUntil { transport.calls("chats", "shared_pins").count == 1 }
-        await settle()
-        XCTAssertEqual(transport.sentMethods, ["chats shared_pins"], "one at a time, the own pins left alone")
         transport.answer(try XCTUnwrap(transport.last("chats", "shared_pins")?.token), [])
         await waitUntil { await MainActor.run { model.shared.isEmpty } }
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(transport.sentMethods, ["chats shared_pins"], "pages landing together share one read, the own pins left alone")
+        model.historyLanded()
         await waitUntil { transport.calls("chats", "shared_pins").count == 2 }
-        transport.answer(try XCTUnwrap(transport.last("chats", "shared_pins")?.token), [])
-        await settle()
-        XCTAssertEqual(transport.calls("chats", "shared_pins").count, 2, "the two that landed meanwhile share one read")
     }
 
     func testASharedPinsRowThatGoesReadsTheListAgain() async throws {

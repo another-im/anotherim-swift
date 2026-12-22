@@ -1,22 +1,10 @@
 import Foundation
 
-/// A verified device of the account asking to fetch this one's encrypted history (`history <Asked>`).
-struct HistoryAsk: Identifiable, Equatable, Sendable {
-    let account: BareJID
-    let device: Int
-    /// The name that device gave itself, '' for none.
-    let label: String
-    let fingerprint: String
-
-    var id: String { "\(account.rawValue) \(device)" }
-    var name: String { HistorySync.deviceName(label, device: device) }
-}
-
 /// The account page's one line about it.
 enum HistoryLine: Equatable {
     /// No other device is verified, so nothing is asked of anyone.
     case verify
-    /// A device was asked and its user has not said yes.
+    /// A device older than libtacky 1.4 was asked and its user has not said yes.
     case waiting(name: String)
     /// A device's whole history is pulled, `done` of `total` chats (0 of 0 before they are listed).
     case fetching(done: Int, total: Int)
@@ -25,15 +13,14 @@ enum HistoryLine: Equatable {
 
 /// The encrypted history the account's devices fetch from each other (anotherim-js
 /// state/history-sync.ts; libtacky `history`, https://ns.another.im/history/0). libtacky
-/// does the asking by itself; the app's part is the switch on the account page
-/// (`history_sync`), one line on where it stands, the verified devices each allowed or not,
-/// the question on the device that is asked (`<Asked>`, one at a time, Allow after the
-/// device's own unlock), and a chat showing what this device cannot read asked for first.
+/// does the asking and the answering by itself, between devices verified on both sides; the
+/// app's part is the switch on the account page (`history_sync`), one line on where it
+/// stands, and a chat showing what this device cannot read asked for first.
 @MainActor
 final class HistorySync: ObservableObject {
     /// The setting libtacky reads: "0" off; unset or "1" on.
     static let key = "history_sync"
-    /// The setting of the 1.3.0 release candidates, read while `history_sync` is unset; never written.
+    /// The older setting libtacky reads while `history_sync` is unset; never written.
     static let oldKey = "history_relay"
     /// A chat is asked for again at the earliest after this long.
     static let chatPause: TimeInterval = 60
@@ -42,46 +29,26 @@ final class HistorySync: ObservableObject {
     @Published private(set) var status: [BareJID: TackyTypes.HistoryStatus] = [:]
     @Published private(set) var devices: [BareJID: [TackyTypes.HistoryDevice]] = [:]
     @Published private(set) var progress: [BareJID: (done: Int, total: Int)] = [:]
-    /// The questions, the first on screen.
-    @Published private(set) var queue: [HistoryAsk] = []
-    /// Why Allow did nothing (the unlock could not ask), '' otherwise.
-    @Published var notice = ""
 
     private let api: @MainActor () -> TackyAPI?
-    /// The device's own unlock (Face ID, Touch ID, passcode); true when the person is confirmed.
-    private let confirm: @MainActor (String) async -> Bool
     private var looked: Set<BareJID> = []
     private var chatAsked: [String: Date] = [:]
     /// the accounts being read again, true when an event came meanwhile and they are read once more
     private var refreshing: [BareJID: Bool] = [:]
 
-    init(api: @escaping @MainActor () -> TackyAPI?, confirm: @escaping @MainActor (String) async -> Bool) {
+    init(api: @escaping @MainActor () -> TackyAPI?) {
         self.api = api
-        self.confirm = confirm
     }
 
     nonisolated static func deviceName(_ label: String, device: Int) -> String {
         label.isEmpty ? String(localized: "History.device", defaultValue: "Device \(device)") : label
     }
 
-    nonisolated static func shortFingerprint(_ fingerprint: String) -> String {
-        String(fingerprint.filter { !$0.isWhitespace }.prefix(8))
-    }
-
-    var pending: HistoryAsk? { queue.first }
-
     // MARK: Events
 
     func handle(_ event: XMPPEvent) {
         guard let account = event.account else { return }
         switch event.kind {
-        case .historyAsked(let asked):
-            guard let device = asked.device, device != 0,
-                  !queue.contains(where: { $0.account == account && $0.device == device })
-            else { return }
-            queue.append(HistoryAsk(account: account, device: device, label: asked.label ?? "", fingerprint: asked.fingerprint ?? ""))
-            again(account)
-
         case .historyChanged(let name, let done, let total):
             if name == "Progress" { progress[account] = (done, total) }
             if name == "Pulled" { progress[account] = nil }
@@ -100,7 +67,7 @@ final class HistorySync: ObservableObject {
 
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .historyAsked, .historyChanged, .omemoTrustChanged, .accountRemoved: true
+        case .historyChanged, .omemoTrustChanged, .accountRemoved: true
         default: false
         }
     }
@@ -111,7 +78,6 @@ final class HistorySync: ObservableObject {
         devices[account] = nil
         progress[account] = nil
         looked.remove(account)
-        queue.removeAll { $0.account == account }
     }
 
     // MARK: The switch and where it stands
@@ -163,17 +129,6 @@ final class HistorySync: ObservableObject {
         await refresh(account)
     }
 
-    /// The account page's one line for it: off, on, or on with how many of the verified devices may
-    /// fetch; nil until read.
-    func summary(_ account: BareJID) -> String? {
-        guard let isOn = on[account] else { return nil }
-        guard isOn else { return String(localized: "History.summary.off", defaultValue: "Off") }
-        let list = devices[account] ?? []
-        guard !list.isEmpty else { return String(localized: "History.summary.on", defaultValue: "On") }
-        let allowed = list.filter { $0.allowed == "yes" }.count
-        return String(localized: "History.summary.devices", defaultValue: "On · \(allowed) of \(list.count)")
-    }
-
     func line(_ account: BareJID) -> HistoryLine? {
         guard on[account] != false, let status = status[account], status.mode != "off" else { return nil }
         guard status.verified > 0 else { return status.online > 0 || status.unreadable > 0 ? .verify : nil }
@@ -184,67 +139,6 @@ final class HistorySync: ObservableObject {
         if let progress = progress[account] { return .fetching(done: progress.done, total: progress.total) }
         if status.pulling { return .fetching(done: 0, total: 0) }
         return .current
-    }
-
-    /// A device's row: yes after the person's unlock, as the question's Allow; no at once.
-    func setAllowed(_ account: BareJID, device: Int, _ yes: Bool) async {
-        guard let api = api() else { return }
-        if yes {
-            let label = devices[account]?.first { $0.device == device }?.label ?? ""
-            guard await confirm(Self.deviceName(label, device: device)) else {
-                await refresh(account)
-                return
-            }
-            try? await api.historyAllow(account.rawValue, device: device)
-        } else {
-            try? await api.historyDeny(account.rawValue, device: device)
-        }
-        queue.removeAll { $0.account == account && $0.device == device }
-        await refresh(account)
-    }
-
-    // MARK: The question
-
-    /// Allow: the device's own unlock, then `history allow`; backed out of or failed, the question stays.
-    func allow() async {
-        guard let ask = pending, let api = api() else { return }
-        notice = ""
-        guard await confirm(ask.name) else {
-            notice = String(localized: "History.ask.notConfirmed", defaultValue: "It was not confirmed that it is you")
-            return
-        }
-        do {
-            try await api.historyAllow(ask.account.rawValue, device: ask.device)
-        } catch {
-            notice = ErrorText.message(error)
-            return
-        }
-        next(ask)
-    }
-
-    /// Don't allow; a refusal that did not go through keeps the question with why.
-    func deny() async {
-        guard let ask = pending, let api = api() else { return }
-        notice = ""
-        do {
-            try await api.historyDeny(ask.account.rawValue, device: ask.device)
-        } catch {
-            notice = ErrorText.message(error)
-            return
-        }
-        next(ask)
-    }
-
-    /// Closed: nothing decided; the device's row on the account page still can.
-    func later() {
-        guard let ask = pending else { return }
-        next(ask)
-    }
-
-    private func next(_ ask: HistoryAsk) {
-        queue.removeAll { $0.id == ask.id }
-        notice = ""
-        again(ask.account)
     }
 
     // MARK: A chat

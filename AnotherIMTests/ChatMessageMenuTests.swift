@@ -225,12 +225,18 @@ final class ChatMessageMenuTests: XCTestCase {
         XCTAssertTrue(ChatHiddenSenders.hidden(["hide/room@conf.example.org/nick:ann"], room: room, sender: byNick))
 
         let theirs = message(Case(isRoom: true))
-        XCTAssertEqual(ChatHiddenSenders.sender(of: theirs) { $0 == "ann" ? "ann@example.org" : nil }, ChatHiddenSenders.Sender(jid: "ann@example.org", nick: "ann"))
-        XCTAssertNil(ChatHiddenSenders.sender(of: message(Case(isOwn: true, isRoom: true))) { _ in nil })
+        XCTAssertEqual(ChatHiddenSenders.sender(of: theirs, jids: RoomRealJIDs(byNick: ["ann": "ann@example.org"])), ChatHiddenSenders.Sender(jid: "ann@example.org", nick: "ann"))
+        XCTAssertNil(ChatHiddenSenders.sender(of: message(Case(isOwn: true, isRoom: true)), jids: RoomRealJIDs()))
 
-        let mark = ChatHidingMark(room: room, keys: ["hide/room@conf.example.org/nick:ann"], shown: [], realJIDs: [:])
+        let mark = ChatHidingMark(room: room, keys: ["hide/room@conf.example.org/nick:ann"], shown: [], realJIDs: RoomRealJIDs())
         XCTAssertTrue(mark.veils(theirs))
-        let shown = ChatHidingMark(room: room, keys: mark.keys, shown: Set([TackyMessageKey(theirs)].compactMap { $0 }), realJIDs: [:])
+        let shown = ChatHidingMark(room: room, keys: mark.keys, shown: Set([TackyMessageKey(theirs)].compactMap { $0 }), realJIDs: RoomRealJIDs())
         XCTAssertFalse(shown.veils(theirs))
+
+        // ann left and another took the nick: a message with her occupant id is not from the address behind it now
+        let taken = RoomRealJIDs(byNick: ["ann": "bob@example.org"], byOccupantID: ["B": "bob@example.org"])
+        XCTAssertEqual(taken.author(occupantID: "A", nick: "ann"), "")
+        XCTAssertEqual(taken.author(occupantID: "B", nick: "bobby"), "bob@example.org", "by the id under any nick")
+        XCTAssertEqual(taken.author(occupantID: "", nick: "ann"), "bob@example.org", "a room without ids")
     }
 }

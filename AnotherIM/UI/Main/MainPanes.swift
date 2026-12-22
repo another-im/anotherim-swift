@@ -37,12 +37,17 @@ struct ChatPaneView: View {
 /// A pushed chat that another can take the place of (the same chat on another account, ChatSendAs.swift):
 /// back then leaves both, where a second push left the first under it.
 private struct PushedChat: View {
+    @EnvironmentObject private var env: AppEnvironment
+    @Environment(\.router) private var router
     @State var chat: ChatViewModel
 
     var body: some View {
         ChatScreen(viewModel: chat)
             .id(ObjectIdentifier(chat))
             .environment(\.replaceChat) { chat = $0 }
+            .onChange(of: env.accountsRevision) {
+                if !ChatPane.isOpenable(chat, among: env.accounts) { router.dismissScreenStack() }
+            }
     }
 }
 
@@ -92,7 +97,7 @@ struct ChatInfoPaneView: View {
         case .members:
             guard let room = chat.room else { return }
             router.showScreen(.push) { [env] _ in
-                RoomMembersScreen(room: room, env: env, onMention: { chat.mention($0) })
+                RoomMembersScreen(room: room, onMention: { chat.mention($0) })
             }
         }
     }
@@ -109,10 +114,13 @@ struct ChatInfoPage: View {
     var body: some View {
         if let room = chat.room {
             RoomInfoScreen(room: room, onMention: onMention ?? { chat.mention($0) })
+        } else if let room = chat.privateRoom {
+            // a private message's info is the member card js shows for it ("Room member")
+            RoomMemberCard(room: room, nick: chat.privateNick, offersPrivateMessage: false)
         } else if chat.isSelfChat, let account = env.accounts.first(where: { $0.bareJID == chat.owner }) {
             AccountSettingsScreen(viewModel: AccountSettingsViewModel(appEnv: env, account: account))
         } else {
-            ContactInfoScreen(viewModel: .init(appEnv: env, owner: chat.owner, peerJID: chat.peer))
+            ContactInfoScreen(viewModel: .init(appEnv: env, owner: chat.owner, peerJID: chat.peer), messages: { chat.messages })
         }
     }
 }
@@ -133,7 +141,7 @@ final class ChatPane {
     /// message. The pane holds the chat it shows open (`holdInPane`), so a
     /// window made narrow and wide again finds it as it was.
     func show(_ chat: ChatViewModel) {
-        if isShowing(owner: chat.owner, peer: chat.peer), chat.landingTimestamp == 0 {
+        if isShowing(chat), chat.landingTimestamp == 0 {
             return
         }
         guard chat !== self.chat else { return }
@@ -147,6 +155,11 @@ final class ChatPane {
         let going = chat
         chat = nil
         going?.releaseFromPane()
+    }
+
+    /// the panel open over the chat
+    var showsInfo: Bool {
+        isInfoOpen && chat != nil
     }
 
     func toggleInfo() {
@@ -176,7 +189,29 @@ final class ChatPane {
     }
 
     func isShowing(owner: BareJID, peer: BareJID) -> Bool {
-        chat?.owner == owner && chat?.peer == peer
+        chat?.owner == owner && chat?.peer == peer && chat?.isPrivateInRoom == false
+    }
+
+    /// a room's private message is told from its room, whose bare jid is its `peer` too, by its chat
+    private func isShowing(_ other: ChatViewModel) -> Bool {
+        guard let chat, chat.isPrivateInRoom || other.isPrivateInRoom else { return isShowing(owner: other.owner, peer: other.peer) }
+        return chat.owner == other.owner && chat.chatJID == other.chatJID
+    }
+
+    /// whether `item` is the row of the chat shown; a room's private message's has no `peer`
+    func isShowing(_ item: ChatListItem) -> Bool {
+        if item.entry.isPrivateInRoom { return chat?.owner == item.owner && chat?.chatJID == item.entry.jid }
+        return item.peer.map { isShowing(owner: item.owner, peer: $0) } ?? false
+    }
+
+    /// The chat closed when its account is switched off or removed, as the
+    /// list drops its rows then.
+    func closeUnlessEnabled(in accounts: [AccountRecord]) {
+        if let chat, !Self.isOpenable(chat, among: accounts) { close() }
+    }
+
+    static func isOpenable(_ chat: ChatViewModel, among accounts: [AccountRecord]) -> Bool {
+        accounts.contains { $0.bareJID == chat.owner && $0.enabled }
     }
 }
 
@@ -201,8 +236,7 @@ extension EnvironmentValues {
     @Entry var isInfoPanelRoot = false
     /// The Mac's title bar over the wide window's panes: their bars are
     /// drawn up by it, level with the traffic lights. Not for a modal's page
-    /// (`sharedModal`) or a page presented over the window
-    /// (`sharedTopBarOverWindow`).
+    /// (`sharedModal`).
     @Entry var titlebarLift: CGFloat = 0
 }
 

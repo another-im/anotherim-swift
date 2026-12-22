@@ -5,7 +5,7 @@ import SwiftUI
 /// `deliveryStatus`, the Qt client's `fmtStatus`): `server_status` answers
 /// whether the server has this exact message, and the empty string is the
 /// yes -- an incoming row, a carbon, a confirmed send all carry nothing.
-/// `failed` did not reach it; `pending`, `uploading` and `scheduled` are on
+/// `failed` did not reach it; `pending` and `uploading` are on
 /// their way. Once the server has it, the peer's own word (`remote_status`:
 /// a receipt, `delivered`, or a displayed marker, `read`) outranks it, being
 /// the later fact. A room's rows are read too: libtacky marks ours `read`
@@ -24,7 +24,7 @@ enum MessageDelivery: Equatable, Sendable {
         case "failed":
             self = .failed
 
-        case "pending", "uploading", "scheduled":
+        case "pending", "uploading":
             self = .sending
 
         default:

@@ -1,10 +1,10 @@
 import SwiftfulRouting
 import SwiftUI
 
-/// Privacy, in anotherim-js's cards (views/preferences.ts, `#privacy`; settings categories note, 2026-12-02): what the
-/// people you talk to see (receipts, typing, last active), unknown users (strangers' messages and calls, a contact
-/// request first), what sites and servers see (link previews, file metadata and Hide my IP address in one card),
-/// history (this device's and the server's), and each account's blocked list.
+/// Privacy, in anotherim-js's cards (views/preferences.ts, `#privacy`; settings categories note, 2026-12-02): Account
+/// privacy and Blocked contacts, each through the accounts list to that account's page (unknown users, what the
+/// people you talk to see, since libtacky 1.4.0; its blocked list); what sites and servers see (link previews, file
+/// metadata and Hide my IP address in one card), and history (this device's and the server's).
 struct PrivacySettingsScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -20,11 +20,17 @@ struct PrivacySettingsScreen: View {
 
     var body: some View {
         KitForm {
-            peopleSection
-            strangersSection
+            Section {
+                ForEach(PrivacyAccountsScreen.Destination.allCases, id: \.self) { destination in
+                    SettingsLinkRow(icon: destination.icon, title: destination.title) {
+                        router.showScreen(.push) { _ in
+                            PrivacyAccountsScreen(viewModel: SettingsViewModel(appEnv: env), destination: destination)
+                        }
+                    }
+                }
+            }
             sitesSection
             historySection
-            blockingSection
         }
         .settingsPage(SettingsPage.privacy.title)
         .task(id: env.accountsRevision) {
@@ -103,44 +109,6 @@ extension PrivacySettingsScreen {
 }
 
 private extension PrivacySettingsScreen {
-    var peopleSection: some View {
-        KitSection(title: String(localized: "Settings.privacy.people", defaultValue: "What the people you talk to see")) {
-            SettingsToggleRow(icon: .receipts, title: String(localized: .privacyMessagingDelivery), isOn: Binding(
-                get: { env.privacySettings.deliveryReceipts },
-                set: { on in Task { await env.setDeliveryReceiptsEnabled(on) } }
-            ))
-            // private rooms get our read markers; public ones only when asked (libtacky 1.2.22)
-            SettingsToggleRow(
-                icon: .roomReceipts,
-                title: String(localized: "Privacy.roomMarkersPublic", defaultValue: "Read receipts in public rooms"),
-                isOn: switchBinding(.roomMarkersPublic)
-            )
-            .disabled(!env.privacySettings.deliveryReceipts)
-            SettingsToggleRow(icon: .typing, title: String(localized: .privacyMessagingTyping), isOn: Binding(
-                get: { env.privacySettings.typingStatus },
-                set: { on in Task { await env.setTypingStatusEnabled(on) } }
-            ))
-            SettingsToggleRow(
-                icon: .lastActive,
-                title: String(localized: "Privacy.lastActive", defaultValue: "Share when I was last active"),
-                isOn: switchBinding(.shareLastActive)
-            )
-        }
-    }
-
-    var strangersSection: some View {
-        KitSection(title: String(localized: "Settings.privacy.strangers", defaultValue: "Unknown users")) {
-            SettingsToggleRow(icon: .strangerMessages, title: String(localized: .privacyIncomingMessages), isOn: switchBinding(.messagesFromStrangers))
-            SettingsToggleRow(icon: .strangerCalls, title: String(localized: .privacyIncomingCalls), isOn: switchBinding(.callsFromStrangers))
-            SettingsToggleRow(
-                icon: .contactsFirst,
-                title: String(localized: "Privacy.contactsFirst", defaultValue: "Ask to be a contact before messaging"),
-                subtitle: String(localized: "Privacy.contactsFirst.subtitle", defaultValue: "Some servers refuse strangers’ messages anyway"),
-                isOn: switchBinding(.contactsFirst)
-            )
-        }
-    }
-
     /// what leaves this device about a link or a file, and Hide my IP address (`ice_relay_only`): calls and direct
     /// files through the server's relay only; where no online account's server has one it can be turned off, not on
     var sitesSection: some View {
@@ -150,12 +118,25 @@ private extension PrivacySettingsScreen {
             note: String(
                 localized: "Privacy.links.footer",
                 defaultValue: """
-                With previews on, sites you link to can see your IP address. With metadata on, servers can see file \
-                names, sizes and types
+                With link previews for all, sites you link to can see your IP address. With metadata on, servers can \
+                see file names, sizes and types
                 """
             )
         ) {
-            SettingsToggleRow(icon: .linkPreviews, title: String(localized: "Privacy.linkPreviews", defaultValue: "Link previews"), isOn: switchBinding(.linkPreviews))
+            KitPickerRow(
+                title: String(localized: "Privacy.linkPreviews", defaultValue: "Link previews"),
+                value: env.privacySettings.linkPreviews.title,
+                selection: Binding(
+                    get: { env.privacySettings.linkPreviews },
+                    set: { choice in Task { await env.setLinkPreviews(choice) } }
+                ),
+                leading: { SettingsIcon.linkPreviews.tile },
+                options: {
+                    ForEach(TackyLinkPreviewSetting.allCases) { choice in
+                        Text(choice.title).tag(choice)
+                    }
+                }
+            )
             SettingsToggleRow(
                 icon: .fileMetadata,
                 title: String(localized: "Privacy.legacyFileMetadata", defaultValue: "Keep metadata for legacy clients"),
@@ -168,6 +149,12 @@ private extension PrivacySettingsScreen {
                 isOn: switchBinding(.relayOnly)
             )
             .disabled(relay.cover == .none && !relayOn)
+            SettingsToggleRow(
+                icon: .profilePictures,
+                title: String(localized: "Privacy.profilePictures", defaultValue: "Show profile pictures"),
+                subtitle: String(localized: "Privacy.profilePictures.subtitle", defaultValue: "When off, other people’s pictures are not fetched"),
+                isOn: switchBinding(.profileStyles)
+            )
         }
     }
 
@@ -207,26 +194,6 @@ private extension PrivacySettingsScreen {
                         set: { on in Task { await serverHistory.setKeep(on) } }
                     )
                 )
-            }
-        }
-    }
-
-    /// XEP-0191, per account
-    @ViewBuilder
-    var blockingSection: some View {
-        let accounts = env.accounts.filter(\.enabled)
-        if !accounts.isEmpty {
-            KitSection(title: String(localized: .settingsAccountBlockingHeader)) {
-                ForEach(accounts) { account in
-                    SettingsLinkRow(
-                        icon: .blocked,
-                        title: accounts.count == 1 ? String(localized: .settingsAccountBlockingHeader) : account.bareJID.rawValue
-                    ) {
-                        router.showScreen(.push) { _ in
-                            BlockedContactsScreen(appEnv: env, account: account.bareJID)
-                        }
-                    }
-                }
             }
         }
     }

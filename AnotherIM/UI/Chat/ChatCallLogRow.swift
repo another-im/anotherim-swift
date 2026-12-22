@@ -3,7 +3,7 @@ import UIKit
 
 /// A call that ended, as a bubble on the side of whoever placed it: the title ("Outgoing call", "Missed video
 /// call"), under it the arrow, green when the call happened and red when it did not, the time and how long it
-/// lasted, and the telephone (the camera for a video call) that rings back the same way. A call stands alone in a
+/// lasted, and the telephone that rings back, as a voice call whatever the call was. A call stands alone in a
 /// run, so its bubble is rounded all round. In a room, the centred line, with nobody to ring back.
 struct ChatCallLogRow: View {
     let call: TackyCallLog
@@ -46,9 +46,9 @@ struct ChatCallLogRow: View {
             }
             if callBack.isShown {
                 Button {
-                    callBack.ring(video: call.video)
+                    callBack.ring()
                 } label: {
-                    Image(systemName: call.video ? "video.fill" : "phone.fill")
+                    Image(systemName: "phone.fill")
                         .font(SharedStyle.Fonts.body)
                         .foregroundStyle(call.outgoing ? SharedStyle.Colors.Chat.outboundQuote : SharedStyle.Colors.Elements.active)
                         .frame(width: buttonSide, height: buttonSide)
@@ -71,7 +71,7 @@ struct ChatCallLogRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(call.accessibilityText(at: date))
         .accessibilityAction(named: call.callBackLabel) {
-            if callBack.isShown { callBack.ring(video: call.video) }
+            if callBack.isShown { callBack.ring() }
         }
     }
 

@@ -105,7 +105,7 @@ struct ProfileSetupSheet: View {
                             .scaledToFill()
                     } else {
                         Image(systemName: "person.crop.circle")
-                            .font(.system(size: side * 0.5, weight: .light))
+                            .font(SharedStyle.Fonts.shapeGlyph(side * 0.5, weight: .light))
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color(.tertiarySystemFill))

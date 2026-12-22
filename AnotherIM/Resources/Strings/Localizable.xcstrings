@@ -265,6 +265,117 @@
         }
       }
     },
+    "Privacy.othersLocal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other device keeps its own"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other devices keep their own"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Privacy.synced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy settings changed on another device"
+          }
+        }
+      }
+    },
+    "Privacy.synced.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy settings of %@ changed on another device"
+          }
+        }
+      }
+    },
+    "Privacy.syncedOn.iphone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced on this iPhone"
+          }
+        }
+      }
+    },
+    "Privacy.syncedOn.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced on this iPad"
+          }
+        }
+      }
+    },
+    "Privacy.syncedOn.mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced on this Mac"
+          }
+        }
+      }
+    },
+    "Privacy.accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account privacy"
+          }
+        }
+      }
+    },
+    "Privacy.profilePictures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show profile pictures"
+          }
+        }
+      }
+    },
+    "Privacy.profilePictures.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, other people’s pictures are not fetched"
+          }
+        }
+      }
+    },
     "Privacy.relayOnly" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -846,523 +957,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Send Without Encryption?"
-          }
-        }
-      }
-    },
-    "Chat.schedule.backInField" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The message is back in the field"
-          }
-        }
-      }
-    },
-    "Chat.schedule.changeTime" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Change time"
-          }
-        }
-      }
-    },
-    "Chat.schedule.confirm" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Schedule"
-          }
-        }
-      }
-    },
-    "Chat.schedule.dayAt" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ at %2$@"
-          }
-        }
-      }
-    },
-    "Chat.schedule.inEightHours" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "In 8 hours"
-          }
-        }
-      }
-    },
-    "Chat.schedule.inOneHour" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "In 1 hour"
-          }
-        }
-      }
-    },
-    "Chat.schedule.menu" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Schedule message…"
-          }
-        }
-      }
-    },
-    "Chat.schedule.pastTime" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Pick a time in the future"
-          }
-        }
-      }
-    },
-    "Chat.schedule.pick" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Pick date and time"
-          }
-        }
-      }
-    },
-    "Chat.schedule.refused.keys" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Still fetching the encryption keys. Try again in a moment"
-          }
-        }
-      }
-    },
-    "Chat.schedule.refused.notSubscribed" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Scheduling works only in groups you are subscribed to"
-          }
-        }
-      }
-    },
-    "Chat.schedule.refused.other" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Could not schedule the message: %@"
-          }
-        }
-      }
-    },
-    "Chat.schedule.refused.tooMany" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Too many scheduled messages already"
-          }
-        }
-      }
-    },
-    "Chat.schedule.save" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Save"
-          }
-        }
-      }
-    },
-    "Chat.schedule.silent" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Without sound"
-          }
-        }
-      }
-    },
-    "Chat.schedule.title" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Schedule message"
-          }
-        }
-      }
-    },
-    "Chat.schedule.today" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Today"
-          }
-        }
-      }
-    },
-    "Chat.schedule.todayAt" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Today at %@"
-          }
-        }
-      }
-    },
-    "Chat.schedule.tomorrow" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Tomorrow"
-          }
-        }
-      }
-    },
-    "Chat.schedule.tomorrowAt" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Tomorrow at %@"
-          }
-        }
-      }
-    },
-    "Chat.schedule.tomorrowMorning" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Tomorrow at 9:00"
-          }
-        }
-      }
-    },
-    "Chat.schedule.tooFar" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "That time is too far ahead to schedule"
-          }
-        }
-      }
-    },
-    "Chat.schedule.unavailable.checking" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Checking whether this chat can be scheduled…"
-          }
-        }
-      }
-    },
-    "Chat.schedule.unavailable.forward" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "A forward cannot be scheduled"
-          }
-        }
-      }
-    },
-    "Chat.schedule.unavailable.matrix" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Encrypted Matrix chats cannot be scheduled"
-          }
-        }
-      }
-    },
-    "Chat.schedule.unavailable.notSubscribed" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Subscribed rooms only"
-          }
-        }
-      }
-    },
-    "Chat.schedule.unavailable.offline" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Available once you are online"
-          }
-        }
-      }
-    },
-    "Chat.schedule.unavailable.pm" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Private messages in a room cannot be scheduled"
-          }
-        }
-      }
-    },
-    "Chat.schedule.unavailable.secret" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Secret chats cannot be scheduled"
-          }
-        }
-      }
-    },
-    "Chat.schedule.unavailable.server" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your server cannot schedule messages"
-          }
-        }
-      }
-    },
-    "Chat.schedule.whenToSend" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "When to send"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.chip" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld scheduled"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.delete" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Delete"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.delete.message" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "It will not be sent"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.delete.title" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Delete scheduled message?"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.done" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Done"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.edit" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Edit"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.editTitle" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Edit scheduled message"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.empty" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "No scheduled messages in this chat"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.failed" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Not scheduled"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.failedWithError" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Not scheduled: %@"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.menu" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Scheduled messages"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.ok" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "OK"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.sendNow" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Send now"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.sends" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Sends %@"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.title" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Scheduled messages — %@"
-          }
-        }
-      }
-    },
-    "Chat.scheduled.uploading" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Uploading…"
           }
         }
       }
@@ -2050,17 +1644,6 @@
         }
       }
     },
-    "Invite.close" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close"
-          }
-        }
-      }
-    },
     "Invite.copied" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2204,6 +1787,72 @@
         }
       }
     },
+    "Links.ask.chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a chat with %@?"
+          }
+        }
+      }
+    },
+    "Links.ask.chat.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will see your address"
+          }
+        }
+      }
+    },
+    "Links.ask.contact" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %@ as a contact?"
+          }
+        }
+      }
+    },
+    "Links.ask.contact.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They get your address and, once accepted, see when you are online. Continue only if you know them"
+          }
+        }
+      }
+    },
+    "Links.ask.join.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joining shows your address to the room and everyone in it. Join only if you know who runs it"
+          }
+        }
+      }
+    },
+    "Links.checking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking…"
+          }
+        }
+      }
+    },
     "Links.login.message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2244,6 +1893,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "That is not a link this app can open"
+          }
+        }
+      }
+    },
+    "Links.openAnyway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open anyway"
           }
         }
       }
@@ -2369,13 +2029,46 @@
         }
       }
     },
+    "Privacy.linkPreviews.always" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        }
+      }
+    },
+    "Privacy.linkPreviews.never" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "Privacy.linkPreviews.sender" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From others"
+          }
+        }
+      }
+    },
     "Privacy.links.footer" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With previews on, sites you link to can see your IP address. With metadata on, servers can see file names, sizes and types"
+            "value" : "With link previews for all, sites you link to can see your IP address. With metadata on, servers can see file names, sizes and types"
           }
         }
       }
@@ -3711,6 +3404,28 @@
         }
       }
     },
+    "Settings.Diagnostics.collect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collect logs"
+          }
+        }
+      }
+    },
+    "Settings.Diagnostics.collect.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The log holds the addresses of the people you talk to"
+          }
+        }
+      }
+    },
     "SignIn.address.notAnAddress" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -3729,17 +3444,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Username"
-          }
-        }
-      }
-    },
-    "SignIn.back" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Back"
           }
         }
       }
@@ -4570,13 +4274,24 @@
         }
       }
     },
-    "Call.action.video" : {
+    "Call.action.camera" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Video"
+            "value" : "Camera"
+          }
+        }
+      }
+    },
+    "Call.camera.pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turning on"
           }
         }
       }
@@ -4680,6 +4395,83 @@
         }
       }
     },
+    "Call.peer.held" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On hold"
+          }
+        }
+      }
+    },
+    "Call.peer.muted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone off"
+          }
+        }
+      }
+    },
+    "Call.peer.videoPaused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video paused"
+          }
+        }
+      }
+    },
+    "Call.reach.cannot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This contact cannot take a call right now"
+          }
+        }
+      }
+    },
+    "Call.reach.offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ appears to be offline"
+          }
+        }
+      }
+    },
+    "Call.reach.offlineQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ appears to be offline. Call anyway?"
+          }
+        }
+      }
+    },
+    "Call.security.collapseHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hides the explanation"
+          }
+        }
+      }
+    },
     "Call.security.compare" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -4687,6 +4479,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Compare these with %@. If they differ, someone is between you"
+          }
+        }
+      }
+    },
+    "Call.security.expandHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the emoji larger and how to compare them"
           }
         }
       }
@@ -4878,17 +4681,6 @@
         }
       }
     },
-    "Calls.row.audioCall" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio call"
-          }
-        }
-      }
-    },
     "Calls.row.cancelled" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4995,17 +4787,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outgoing video call"
-          }
-        }
-      }
-    },
-    "Calls.row.videoCall" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video call"
           }
         }
       }
@@ -6006,7 +5787,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This contact is blocked"
+            "value" : "You blocked this contact. They cannot message you."
           }
         }
       }
@@ -6275,6 +6056,17 @@
         }
       }
     },
+    "Chat.message.editedAt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "edited %@"
+          }
+        }
+      }
+    },
     "Chat.message.editing" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6326,17 +6118,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reply to %@: %@"
-          }
-        }
-      }
-    },
-    "Chat.message.reply.attachment" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attachment"
           }
         }
       }
@@ -6979,28 +6760,6 @@
         }
       }
     },
-    "Chat.request.declineReport" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decline and Report…"
-          }
-        }
-      }
-    },
-    "Chat.request.declineTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decline the contact request?"
-          }
-        }
-      }
-    },
     "Chat.request.gateway" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7100,17 +6859,6 @@
         }
       }
     },
-    "Chat.status.active" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "active"
-          }
-        }
-      }
-    },
     "Chat.status.blocked" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7129,17 +6877,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "typing"
-          }
-        }
-      }
-    },
-    "Chat.status.inactive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "inactive"
           }
         }
       }
@@ -7289,17 +7026,6 @@
         }
       }
     },
-    "ChatsList.actions.block" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Block contact"
-          }
-        }
-      }
-    },
     "ChatsList.actions.close" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7355,17 +7081,6 @@
         }
       }
     },
-    "ChatsList.actions.unblock" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unblock contact"
-          }
-        }
-      }
-    },
     "ChatsList.actions.unpin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7373,17 +7088,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unpin"
-          }
-        }
-      }
-    },
-    "ChatsList.block.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The server will refuse messages and calls from this contact"
           }
         }
       }
@@ -8070,17 +7774,6 @@
         }
       }
     },
-    "ContactAttachments.loadOlder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Load Older"
-          }
-        }
-      }
-    },
     "ContactAttachments.media" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8088,17 +7781,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Media"
-          }
-        }
-      }
-    },
-    "ContactAttachments.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shared Attachments"
           }
         }
       }
@@ -8121,17 +7803,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Account"
-          }
-        }
-      }
-    },
-    "ContactInfo.action.audioCall" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio"
           }
         }
       }
@@ -8165,28 +7836,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share contact"
-          }
-        }
-      }
-    },
-    "ContactInfo.action.videoCall" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video"
-          }
-        }
-      }
-    },
-    "ContactInfo.attachments.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shared Media & Files"
           }
         }
       }
@@ -8510,17 +8159,6 @@
         }
       }
     },
-    "Contacts.Action.block" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Block contact"
-          }
-        }
-      }
-    },
     "Contacts.Action.deleteContact" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8561,17 +8199,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send message"
-          }
-        }
-      }
-    },
-    "Contacts.Action.unblock" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Unblock contact"
           }
         }
       }
@@ -8770,17 +8397,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Contact"
-          }
-        }
-      }
-    },
-    "Contacts.Block.message" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%@ will not be able to message or call you"
           }
         }
       }
@@ -9001,16 +8617,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contacts"
-          }
-        }
-      }
-    },
-    "Current status" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Current status"
           }
         }
       }
@@ -9288,83 +8894,6 @@
         }
       }
     },
-    "History.ask.allow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow"
-          }
-        }
-      }
-    },
-    "History.ask.deny" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Don’t Allow"
-          }
-        }
-      }
-    },
-    "History.ask.later" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Later"
-          }
-        }
-      }
-    },
-    "History.ask.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ (%2$@), a device of %3$@ you verified, asks for the messages kept here. You will be asked to confirm it is you."
-          }
-        }
-      }
-    },
-    "History.ask.notConfirmed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "It was not confirmed that it is you"
-          }
-        }
-      }
-    },
-    "History.ask.reason" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let %@ fetch your encrypted history"
-          }
-        }
-      }
-    },
-    "History.ask.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow this device to fetch encrypted history?"
-          }
-        }
-      }
-    },
     "History.device" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9372,17 +8901,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Device %lld"
-          }
-        }
-      }
-    },
-    "History.device.allow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let %@ fetch history"
           }
         }
       }
@@ -9438,17 +8956,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waiting for approval on %@"
-          }
-        }
-      }
-    },
-    "History.section" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encrypted history"
           }
         }
       }
@@ -9556,18 +9063,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Trust new devices automatically"
-          }
-        }
-      }
-    },
-    "Omemo.devices.blindTrustFooter" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Applies to this account. New keys are trusted until you decide otherwise"
+            "value" : "Blind trust new devices automatically"
           }
         }
       }
@@ -9611,7 +9107,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This device can be trusted once its key arrives"
+            "value" : "This device can be verified once its key arrives"
           }
         }
       }
@@ -9667,17 +9163,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Rename"
-          }
-        }
-      }
-    },
-    "Omemo.devices.setAll" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Set all"
           }
         }
       }
@@ -9792,17 +9277,6 @@
         }
       }
     },
-    "Omemo.security.identities.trust" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trust"
-          }
-        }
-      }
-    },
     "Omemo.security.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9891,17 +9365,6 @@
         }
       }
     },
-    "Omemo.trust.choice.trusted" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Trust"
-          }
-        }
-      }
-    },
     "Omemo.trust.choice.undecided" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -9909,17 +9372,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Undecided"
-          }
-        }
-      }
-    },
-    "Omemo.trust.choice.untrusted" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Don't trust"
           }
         }
       }
@@ -10051,7 +9503,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A new device has signed in to %@. Your messages are not encrypted to it, and it cannot read them, until you trust it. If you did not sign in anywhere new, do not trust it"
+            "value" : "A new device has signed in to %@. Your messages are not encrypted to it, and it cannot read them, until you verify it. If you did not sign in anywhere new, decline it"
           }
         }
       }
@@ -10106,17 +9558,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause"
-          }
-        }
-      }
-    },
-    "PinCode.biometrics.button" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Unlock with Face ID or Touch ID"
           }
         }
       }
@@ -12599,28 +12040,6 @@
         }
       }
     },
-    "Rooms.message.moderate" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Delete for everyone"
-          }
-        }
-      }
-    },
-    "Rooms.message.moderate.message" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The message will be removed for everyone in the group"
-          }
-        }
-      }
-    },
     "Rooms.message.moderated" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12628,17 +12047,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Deleted by moderator %@"
-          }
-        }
-      }
-    },
-    "Rooms.message.private" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Message privately"
           }
         }
       }
@@ -14319,17 +13727,6 @@
         }
       }
     },
-    "Settings.Account.security" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Security"
-          }
-        }
-      }
-    },
     "Settings.Account.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14469,17 +13866,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connecting"
-          }
-        }
-      }
-    },
-    "Settings.Accounts.status.disabled" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disabled"
           }
         }
       }
@@ -16003,7 +15389,7 @@
         }
       }
     },
-    "ContactInfo.modernOnly.failed" : {
+    "Omemo.modernOnly.failed" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -16014,7 +15400,7 @@
         }
       }
     },
-    "ContactInfo.modernOnly.title" : {
+    "Omemo.modernOnly.title" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -16025,7 +15411,7 @@
         }
       }
     },
-    "ContactInfo.modernOnly.subtitle" : {
+    "Omemo.modernOnly.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -16113,17 +15499,6 @@
         }
       }
     },
-    "ContactInfo.sharing.stranger" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not in your contacts"
-          }
-        }
-      }
-    },
     "ContactInfo.sharing.requestSent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16164,17 +15539,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove contact…"
-          }
-        }
-      }
-    },
-    "ContactInfo.action.block" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Block…"
           }
         }
       }
@@ -16853,17 +16217,6 @@
         }
       }
     },
-    "Input.info" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "More information"
-          }
-        }
-      }
-    },
     "Input.password.hide" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16969,7 +16322,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will also be blocked: they can't message or call you. Your server's administrators receive the report"
+            "value" : "%@ will also be blocked: they can't message or call you"
           }
         }
       }
@@ -18052,83 +17405,6 @@
         }
       }
     },
-    "History.summary.devices" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On · %1$lld of %2$lld"
-          }
-        }
-      }
-    },
-    "History.summary.off" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Off"
-          }
-        }
-      }
-    },
-    "History.summary.on" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On"
-          }
-        }
-      }
-    },
-    "Privacy.seen.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What the people you talk to see"
-          }
-        }
-      }
-    },
-    "Privacy.sites.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What sites and servers see"
-          }
-        }
-      }
-    },
-    "Privacy.strangers.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown users"
-          }
-        }
-      }
-    },
-    "Settings.Account.contactsNetworks" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contacts and networks"
-          }
-        }
-      }
-    },
     "Settings.Account.devices" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18466,17 +17742,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unpin for everyone?"
-          }
-        }
-      }
-    },
-    "Chat.pins.unpinForMe" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpin for me"
           }
         }
       }
@@ -18862,17 +18127,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save"
-          }
-        }
-      }
-    },
-    "Muc2.access.short" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Access"
           }
         }
       }
@@ -20803,6 +20057,28 @@
         }
       }
     },
+    "Call.notice.cameraPermission" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow camera access in Settings"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraRefused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera didn't turn on. Try again"
+          }
+        }
+      }
+    },
     "Call.video.swap" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20854,28 +20130,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Off"
-          }
-        }
-      }
-    },
-    "History.devices" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verified devices"
-          }
-        }
-      }
-    },
-    "History.devices.note" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A device you allow fetches the messages kept here. You confirm it is you first"
           }
         }
       }
@@ -21107,6 +20361,963 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Could not download %@"
+          }
+        }
+      }
+    },
+    "OwnVerify.device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device %@"
+          }
+        }
+      }
+    },
+    "OwnVerify.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify device"
+          }
+        }
+      }
+    },
+    "OwnVerify.close" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "OwnVerify.device.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only verify a device that is in your hands. Verified devices share history and settings"
+          }
+        }
+      }
+    },
+    "OwnVerify.way" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to compare"
+          }
+        }
+      }
+    },
+    "OwnVerify.way.emoji" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji"
+          }
+        }
+      }
+    },
+    "OwnVerify.way.code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR code"
+          }
+        }
+      }
+    },
+    "OwnVerify.way.fingerprint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fingerprint"
+          }
+        }
+      }
+    },
+    "OwnVerify.waiting.connect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting to the other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.waiting.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the app on the other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.emoji.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare the emoji on both devices"
+          }
+        }
+      }
+    },
+    "OwnVerify.code.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan this code on the other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.code.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device’s code"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the other device’s code"
+          }
+        }
+      }
+    },
+    "OwnVerify.paste" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste the code"
+          }
+        }
+      }
+    },
+    "OwnVerify.paste.use" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use"
+          }
+        }
+      }
+    },
+    "OwnVerify.fingerprint.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare the fingerprints on both devices"
+          }
+        }
+      }
+    },
+    "OwnVerify.waiting.other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.match" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They match"
+          }
+        }
+      }
+    },
+    "OwnVerify.mismatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They don’t match"
+          }
+        }
+      }
+    },
+    "OwnVerify.done.mutual" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devices verified"
+          }
+        }
+      }
+    },
+    "OwnVerify.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device verified"
+          }
+        }
+      }
+    },
+    "OwnVerify.done.oneWay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify this device on the other one too"
+          }
+        }
+      }
+    },
+    "OwnVerify.again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
+    "OwnVerify.reason.mismatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The emoji didn’t match"
+          }
+        }
+      }
+    },
+    "OwnVerify.reason.timeout" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other device didn’t answer"
+          }
+        }
+      }
+    },
+    "OwnVerify.reason.peer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelled on the other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.reason.user" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelled"
+          }
+        }
+      }
+    },
+    "OwnVerify.reason.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verification failed"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.badCode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code is from another verification"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.keyMismatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code’s key is not this device’s"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.noCamera" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera access is off for another.im. Allow it in Settings, or paste the code instead"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the code"
+          }
+        }
+      }
+    },
+    "OwnVerify.verify" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify"
+          }
+        }
+      }
+    },
+    "OwnVerify.strip.hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        }
+      }
+    },
+    "OwnVerify.strip.one" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unverified device"
+          }
+        }
+      }
+    },
+    "OwnVerify.strip.many" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld unverified devices"
+          }
+        }
+      }
+    },
+    "OwnVerify.strip.onAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "OwnVerify.standing.verified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verified"
+          }
+        }
+      }
+    },
+    "OwnVerify.standing.unverified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not verified"
+          }
+        }
+      }
+    },
+    "OwnVerify.standing.declined" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined"
+          }
+        }
+      }
+    },
+    "OwnVerify.standing.keyChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key changed"
+          }
+        }
+      }
+    },
+    "OwnVerify.decline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline"
+          }
+        }
+      }
+    },
+    "Omemo.devices.verifyFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify your devices to share history and settings between them"
+          }
+        }
+      }
+    },
+    "OwnVerify.decline.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline this device?"
+          }
+        }
+      }
+    },
+    "OwnVerify.decline.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ #%2$@ will not get your messages, history or settings. Your contacts who verified you are told"
+          }
+        }
+      }
+    },
+    "Omemo.devices.newDevices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New devices"
+          }
+        }
+      }
+    },
+    "Omemo.devices.blindTrust.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off: new devices may miss messages"
+          }
+        }
+      }
+    },
+    "Omemo.devices.autoTrust" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic trust"
+          }
+        }
+      }
+    },
+    "Omemo.devices.autoTrust.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New devices of verified contacts"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.compare.own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify opens a comparison on both devices. Only verify a device that is in your hands"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.lead.keyChanged.own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A device of yours on %@ now has a different key. A reinstalled app looks like this, and so does someone else posing as the device. Verify it again, or decline it"
+          }
+        }
+      }
+    },
+    "Chat.nextEdited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next edited message"
+          }
+        }
+      }
+    },
+    "Kit.badge.edited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A read message was edited"
+          }
+        }
+      }
+    },
+    "Notice.edited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edited: %@"
+          }
+        }
+      }
+    },
+    "Chat.spoiler" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spoiler"
+          }
+        }
+      }
+    },
+    "Chat.spoiler.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spoiler: %@"
+          }
+        }
+      }
+    },
+    "Chat.spoiler.show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to show"
+          }
+        }
+      }
+    },
+    "Chat.spoiler.showMac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to show"
+          }
+        }
+      }
+    },
+    "Chat.link.open.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open link?"
+          }
+        }
+      }
+    },
+    "Chat.link.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "Chat.send.spoiler" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send as spoiler…"
+          }
+        }
+      }
+    },
+    "Chat.send.spoiler.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send as spoiler"
+          }
+        }
+      }
+    },
+    "Chat.send.spoiler.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The message stays hidden until the reader taps it. You can say what it is about"
+          }
+        }
+      }
+    },
+    "Chat.send.spoiler.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hint (optional)"
+          }
+        }
+      }
+    },
+    "Rooms.call.noVideo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No video in group calls yet"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraRestricted.iphone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera is restricted on this iPhone"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraRestricted.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera is restricted on this iPad"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraRestricted.mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera is restricted on this Mac"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera is not available"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraInUse" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera is in use by another app"
+          }
+        }
+      }
+    },
+    "Call.notice.peerNoVideo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ can't receive video"
+          }
+        }
+      }
+    },
+    "Call.notice.noVideoGateway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No video in calls through a gateway"
+          }
+        }
+      }
+    },
+    "Call.notice.noVideoThrough" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No video in calls through %@"
+          }
+        }
+      }
+    },
+    "Privacy.notSynced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not synced yet"
+          }
+        }
+      }
+    },
+    "Chat.privateMessage.line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private message in %@"
+          }
+        }
+      }
+    },
+    "Block.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block…"
+          }
+        }
+      }
+    },
+    "Block.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block"
+          }
+        }
+      }
+    },
+    "Block.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block %@?"
+          }
+        }
+      }
+    },
+    "Block.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They can't message or call you and are not told. You can unblock them any time."
+          }
+        }
+      }
+    },
+    "Block.message.privateChat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their messages are hidden from you and they are not told. You can unblock them any time."
+          }
+        }
+      }
+    },
+    "Chat.message.failed.blocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: you blocked this contact"
+          }
+        }
+      }
+    },
+    "Block.report" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report this XMPP address for spamming"
+          }
+        }
+      }
+    },
+    "Block.decline.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline %@?"
+          }
+        }
+      }
+    },
+    "Block.decline.report" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They are blocked too."
+          }
+        }
+      }
+    },
+    "Report.footer.admins" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server's administrators receive the report"
+          }
+        }
+      }
+    },
+    "Report.failed.reason" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not send the report: %@"
           }
         }
       }

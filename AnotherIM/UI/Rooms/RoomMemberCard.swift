@@ -21,17 +21,20 @@ struct RoomMemberCard: View {
     var memberJID: String?
     /// "@nick" into the chat's field; nil where the card was not opened from the chat
     var onMention: ((String) -> Void)?
+    /// off in the private message's own info, which is that chat
+    var offersPrivateMessage = true
 
     @State private var pending: PendingOccupantAction?
     @State private var copied = false
     @State private var reportRequest: ReportRequest?
 
-    init(room: RoomViewModel, nick: String, memberJID: String? = nil, onMention: ((String) -> Void)? = nil) {
+    init(room: RoomViewModel, nick: String, memberJID: String? = nil, onMention: ((String) -> Void)? = nil, offersPrivateMessage: Bool = true) {
         self.room = room
         _authors = ObservedObject(wrappedValue: room.authors)
         self.nick = nick
         self.memberJID = memberJID
         self.onMention = onMention
+        self.offersPrivateMessage = offersPrivateMessage
     }
 
     var body: some View {
@@ -71,7 +74,8 @@ struct RoomMemberCard: View {
     }
 
     private func headSection(_ row: RoomPresentation.MemberRow) -> some View {
-        let items = RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil).filter { $0.action == nil }
+        let items = RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil)
+            .filter { $0.action == nil && (offersPrivateMessage || !$0.isPrivateMessage) }
         return Section {
             KitProfileHead(
                 name: row.isSelf ? "\(row.displayName) \(String(localized: "Rooms.people.you", defaultValue: "(you)"))" : row.displayName,
@@ -156,8 +160,8 @@ struct RoomMemberCard: View {
 
     private func select(_ item: RoomPeople.Item) {
         switch item {
-        case .message(let jid):
-            if let peer = try? BareJID(jid) { openChat(peer) }
+        case .privateMessage(let nick):
+            router.showPrivateMessage(nick: nick, room: room, env: env, in: modal, pane: chatPane)
 
         case .mention(let nick):
             mention(nick)
@@ -189,12 +193,6 @@ struct RoomMemberCard: View {
         }
     }
 
-    private func openChat(_ jid: BareJID) {
-        router.leaveModal(modal) { [env, room, chatPane] router in
-            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
-        }
-    }
-
     private func mention(_ nick: String) {
         router.leaveModal(modal) { [onMention] router in
             onMention?(nick)
@@ -204,6 +202,18 @@ struct RoomMemberCard: View {
 }
 
 extension AnyRouter {
+    /// the private message with `nick` through the room, its row where the list has one, else a new one (js `openPm`);
+    /// the modal goes first
+    @MainActor
+    func showPrivateMessage(nick: String, room: RoomViewModel, env: AppEnvironment, in modal: SharedModal?, pane: ChatPane?) {
+        let entry = env.heldChatRow?(room.owner, RoomAddress.occupant(room: room.roomJID, nick: nick))
+            ?? ChatEntry.privateMessage(room: room.room, nick: nick, roomName: room.title)
+        leaveModal(modal) { router in
+            guard let chat = ChatViewModel(appEnv: env, owner: room.owner, privateChat: entry) else { return }
+            router.showChat(in: pane, chat)
+        }
+    }
+
     /// A member's card: the next page of the modal or of the stack the list is in.
     @MainActor
     func showMemberCard(_ row: RoomPresentation.MemberRow, room: RoomViewModel, in modal: SharedModal?, onMention: ((String) -> Void)?) {

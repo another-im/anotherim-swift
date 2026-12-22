@@ -1,13 +1,14 @@
+import SwiftfulRouting
 import SwiftUI
 import XCTest
 @testable import AnotherIM
 
 /// The app's main surfaces drawn into PNGs, for the eye: the chat list's rows, the settings' categories,
-/// Appearance with its accents, and the chat in two accents, light and dark. Only with UI_SHOTS_DIR set
-/// (TEST_RUNNER_UI_SHOTS_DIR for xcodebuild).
+/// Appearance with its accents, Privacy with an account's privacy pages, and the chat in two accents, light and
+/// dark. Only with UI_SHOTS_DIR set (TEST_RUNNER_UI_SHOTS_DIR for xcodebuild).
 @MainActor
 final class UIShotsTests: XCTestCase {
-    private var dir: URL!
+    private var dir = URL(fileURLWithPath: NSTemporaryDirectory())
 
     override func setUpWithError() throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["UI_SHOTS_DIR"], "no UI_SHOTS_DIR")
@@ -15,7 +16,7 @@ final class UIShotsTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
-    override class var defaultTestSuite: XCTestSuite {
+    override static var defaultTestSuite: XCTestSuite {
         ProcessInfo.processInfo.environment["UI_SHOTS_DIR"] == nil ? XCTestSuite(name: "UIShotsTests (off)") : super.defaultTestSuite
     }
 
@@ -27,7 +28,7 @@ final class UIShotsTests: XCTestCase {
             let list = ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(items) { item in
-                        ChatListRow(avatars: env.avatars, model: ChatListRowModel(item: item), onAction: { _ in })
+                        ChatListRow(avatars: env.avatars, model: ChatListRowModel(item: item, today: ChatsListScreen.startOfToday), onAction: { _ in })
                     }
                 }
             }
@@ -55,6 +56,62 @@ final class UIShotsTests: XCTestCase {
         }
     }
 
+    /// Privacy with its Account privacy and Blocked contacts, the accounts list they open, an account's page with its
+    /// Privacy row, and that Privacy synced (me@, a choice not synced yet) and not (work@), two other devices keeping
+    /// their own on both
+    func testTheAccountPrivacyAndThePrivacyPage() async throws {
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "storage status": "unlocked"
+            case "account list": ["me@example.org", "work@another.im"]
+            case "account get": ["jid": frame.args["acc"], "enabled": true]
+            case "omemo device_id": 1
+            case "setting get": .string(frame.args["key"] == "privacy_unsynced" && frame.args["acc"] == "me@example.org" ? "1" : "")
+
+            case "setting privacy_status":
+                [
+                    "joined": true, "local": .bool(frame.args["acc"] == "work@another.im"), "sources": [:],
+                    "devices": [["dev": 1, "local": false], ["dev": 2, "local": true], ["dev": 3, "local": true]],
+                    "values": [
+                        "send_chat_markers": true, "room_markers_public": false, "send_chat_states": true, "send_idle": false,
+                        "messages_from_strangers": false, "calls_from_strangers": false, "contacts_first": true
+                    ]
+                ]
+
+            default: .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.bootstrap()
+        _ = try await env.reloadAccounts()
+        await env.reloadPrivacySwitches()
+        await env.reloadPrivacyChoices(of: env.accounts.map(\.bareJID))
+        let account = try XCTUnwrap(env.accounts.first)
+        let work = try BareJID("work@another.im")
+        func page(_ content: @escaping () -> some View) -> some View {
+            RouterView { _ in content() }
+                .environmentObject(env)
+                .environmentObject(env.avatars)
+        }
+        // also at the pane's width beside the rail and the list in the Mac's first window
+        let pane = MainScreen.firstMacWindowSize.width - MainScreen.railWidth - MainScreen.listWidth - 2
+        func both(_ name: String, _ view: some View, height: CGFloat) throws {
+            try shoot("\(name)-light", view, style: .light, height: height)
+            try shoot("\(name)-dark", view, style: .dark, height: height)
+            try shoot("\(name)-wide-light", view, style: .light, height: height, width: pane)
+        }
+        try both("privacy", page { PrivacySettingsScreen(appEnv: env) }, height: 1200)
+        // loaded before drawing: an async test holds the main queue, so the list's own .task runs only after the shot
+        let accounts = SettingsViewModel(appEnv: env)
+        await accounts.activate()
+        XCTAssertEqual(accounts.accounts.count, 2)
+        try both("privacy-accounts", page { PrivacyAccountsScreen(viewModel: accounts, destination: .privacy) }, height: 500)
+        try both("account", page { AccountSettingsScreen(viewModel: AccountSettingsViewModel(appEnv: env, account: account)) }, height: 1900)
+        try both("account-privacy-synced", page { AccountPrivacyScreen(account: account.bareJID) }, height: 1000)
+        try both("account-privacy-own", page { AccountPrivacyScreen(account: work) }, height: 1000)
+    }
+
     func testTheChat() throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let owner = try BareJID("me@example.org")
@@ -78,10 +135,10 @@ final class UIShotsTests: XCTestCase {
         }
     }
 
-    private func shoot(_ name: String, _ view: some View, style: UIUserInterfaceStyle, height: CGFloat) throws {
+    private func shoot(_ name: String, _ view: some View, style: UIUserInterfaceStyle, height: CGFloat, width: CGFloat = 402) throws {
         let host = UIHostingController(rootView: view)
         host.overrideUserInterfaceStyle = style
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: height))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
         window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window.rootViewController = host
         window.makeKeyAndVisible()

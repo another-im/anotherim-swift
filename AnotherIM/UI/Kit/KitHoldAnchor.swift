@@ -11,6 +11,8 @@ struct KitHoldAnchor: UIViewRepresentable {
     let onHold: () -> Void
     /// the right click, with the pointer in the window; none leaves the right click to the system
     var onSecondaryClick: ((CGPoint) -> Void)?
+    /// the press giving under the finger before the menu, and letting go
+    var onPress: (Bool) -> Void = { _ in }
 
     func makeUIView(context: Context) -> KitHoldAnchorView {
         let view = KitHoldAnchorView()
@@ -26,6 +28,7 @@ struct KitHoldAnchor: UIViewRepresentable {
         frame.place(view, environment: context.environment)
         view.hold.isEnabled = isEnabled && !KitHoldAnchorView.isMac
         view.hold.onHold = onHold
+        view.hold.onPress = onPress
         view.rightClick = isEnabled ? onSecondaryClick : nil
     }
 
@@ -65,8 +68,12 @@ final class KitHoldAnchorView: UIView {
 final class KitHoldRecognizer: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
     weak var anchor: UIView?
     var onHold: () -> Void = {}
-    /// the tick every hold menu gives as it opens, as the chat list's row does
+    var onPress: (Bool) -> Void = { _ in }
+    /// the tick every hold menu gives as it opens
     private let tick = UIImpactFeedbackGenerator(style: .medium)
+    private var pressTimer: Timer?
+    private(set) var isTracking = false
+    private(set) var isPressed = false
 
     init() {
         super.init(target: nil, action: nil)
@@ -77,13 +84,50 @@ final class KitHoldRecognizer: UILongPressGestureRecognizer, UIGestureRecognizer
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesBegan(touches, with: event)
+        guard pressTimer == nil, state == .possible else { return }
+        isTracking = true
         tick.prepare()
+        let timer = Timer(timeInterval: SharedStyle.Motion.holdBegin, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.beginPress() }
+        }
+        pressTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
+    override func reset() {
+        super.reset()
+        isTracking = false
+        endPress()
+    }
+
+    /// the view starts to give, unless a hold inside it has the finger: that one gives
+    private func beginPress() {
+        pressTimer = nil
+        guard state == .possible, isTracking, !isPressed else { return }
+        let inner = view?.gestureRecognizers?.contains { other in
+            (other as? KitHoldRecognizer).map { $0 !== self && $0.isTracking && waits(for: $0) } == true
+        }
+        guard inner != true else { return }
+        isPressed = true
+        onPress(true)
+    }
+
+    private func endPress() {
+        pressTimer?.invalidate()
+        pressTimer = nil
+        guard isPressed else { return }
+        isPressed = false
+        onPress(false)
+    }
+
+    /// the menu opens a turn of the run loop later: shown from inside the gesture's own callback it is drawn only
+    /// once the finger lifts
     @objc private func changed() {
         guard state == .began else { return }
         tick.impactOccurred()
-        onHold()
+        endPress()
+        let onHold = onHold
+        DispatchQueue.main.async(execute: onHold)
     }
 
     private var container: UIView? {
@@ -98,16 +142,24 @@ final class KitHoldRecognizer: UILongPressGestureRecognizer, UIGestureRecognizer
 
     /// a hold menu inside this one's view (a reaction under a bubble) opens rather than this one
     func gestureRecognizer(_: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
-        guard let other = other as? KitHoldRecognizer, other !== self, let mine = anchor, let theirs = other.anchor else { return false }
+        (other as? KitHoldRecognizer).map { $0 !== self && waits(for: $0) } == true
+    }
+
+    /// the other's view lies inside this one's
+    private func waits(for other: KitHoldRecognizer) -> Bool {
+        guard let mine = anchor, let theirs = other.anchor else { return false }
         let outer = mine.convert(mine.bounds, to: nil)
         let inner = theirs.convert(theirs.bounds, to: nil)
         return outer != inner && outer.contains(inner)
     }
 
-    /// a button's tap or the text's selection inside the view, not a swipe or the list's scroll
+    /// a button's tap or the text's selection inside the view, not a swipe or the list's scroll; outside a list
+    /// cell the taps are the hosting view's the anchor stands in, above what it is drawn in: a held button must
+    /// not act as the finger lifts
     func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        !(other is KitHoldRecognizer) && !(other is UIPanGestureRecognizer)
-            && other.view.map { view in container.map { view.isDescendant(of: $0) } == true } == true
+        guard !(other is KitHoldRecognizer), !(other is UIPanGestureRecognizer), let view = other.view, let container else { return false }
+        if view.isDescendant(of: container) { return true }
+        return !(container is UICollectionViewCell) && !(view is UIScrollView) && !(view is UIWindow) && anchor?.isDescendant(of: view) == true
     }
 }
 
@@ -136,6 +188,35 @@ final class KitRightClick: NSObject, UIContextMenuInteractionDelegate {
             .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
         if let inner, let open = inner.rightClick { DispatchQueue.main.async { open(point) } }
         return nil
+    }
+}
+
+/// the view under a held finger gives before its menu opens: smaller by a fixed inset of its width, never under
+/// 0.7; a transform of what is drawn already, nothing is laid out or drawn again
+enum KitHoldPress {
+    static let inset: CGFloat = 15
+    static let least: CGFloat = 0.7
+
+    static func scale(width: CGFloat) -> CGFloat {
+        guard width > 0 else { return 1 }
+        return max(least, (width - inset) / width)
+    }
+}
+
+private struct KitHoldPressEffect: ViewModifier {
+    let scale: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(scale)
+            .animation(scale < 1 ? .linear(duration: SharedStyle.Motion.holdPress) : .easeOut(duration: SharedStyle.Motion.holdPress), value: scale)
+    }
+}
+
+extension View {
+    /// laid inside the hold's anchor, so the anchor keeps the view's own place while the view gives
+    func kitHoldPress(_ scale: CGFloat) -> some View {
+        modifier(KitHoldPressEffect(scale: scale))
     }
 }
 

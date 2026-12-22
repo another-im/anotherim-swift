@@ -213,6 +213,8 @@ enum SharedStyle {
         static var sectionNote: Font { footnote }
         /// A glyph in a bar or a row.
         static var glyph: Font { title3 }
+        /// A glyph filling a shape of a fixed side (a call's round button): it follows the shape, not the text size.
+        static func shapeGlyph(_ size: CGFloat, weight: Font.Weight) -> Font { .system(size: size, weight: weight) }
 
         /// The composer's for UIKit, at the reader's text size.
         static var composerUIFont: UIFont {
@@ -361,7 +363,7 @@ extension SharedStyle {
         static let bottom: CGFloat = isMac ? Space.x6 : Space.x8
     }
 
-    /// The composer's bar (`ChatScreenInputBox`): about 46 high on the Mac,
+    /// The composer's bar (`ChatComposer`): about 46 high on the Mac,
     /// a thin line under the chat.
     enum Composer {
         /// Above and below the field and buttons.

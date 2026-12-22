@@ -5,7 +5,7 @@ import UIKit
 /// The composer: the banner (a reply, a forward, an edit), the link preview, the tray of files, and the row in
 /// columns (style guide 4в6): the paperclip, the field (rounded 18 with a hairline, the stickers' face inside it),
 /// Send, or the mic, or the edit's filled tick. Every height follows the text. What it does is develop's: the
-/// draft through the view model, the edit's own words, the tray, voice notes, Send's menu without sound or scheduled.
+/// draft through the view model, the edit's own words, the tray, voice notes, Send's menu without sound.
 struct ChatComposer: View {
     @Environment(\.isWideWindow) private var isWideWindow
     /// Whether the composer has the keyboard, in either field.
@@ -28,12 +28,8 @@ struct ChatComposer: View {
     let onCancelReplying: @MainActor () -> Void
     let onPickerError: @MainActor (any Error) -> Void
     let onEdit: @MainActor (TackyMessage, String) async -> Bool
-    /// The words, the reply, and whether it goes without sound.
-    let onSend: @MainActor (String, TackyMessage?, Bool) async -> Bool
-    /// The chat's scheduling, for Send's "Schedule message…"; `nil` leaves it out.
-    var schedule: ChatSchedule?
-    /// The words, the reply, when (microseconds), and whether it goes without sound.
-    var onSchedule: (@MainActor (String, TackyMessage?, Int64, Bool) async -> Bool)?
+    /// The words, the reply, and how it goes: without sound, as a spoiler.
+    let onSend: @MainActor (String, TackyMessage?, ChatSendOptions) async -> Bool
     /// Hold-to-record; `nil` hides the mic.
     var voiceNotes: ComposerVoiceNotes?
     /// The sticker picker's packs and its send; `nil` hides its button.
@@ -48,15 +44,14 @@ struct ChatComposer: View {
 
     @State private var editText = ""
     @State private var isSending = false
+    @State private var asksSpoiler = false
+    @State private var spoilerHint = ""
     @State private var composerGeneration: UInt64 = 0
-    @State private var showsScheduleSheet = false
     @State private var showsStickers = false
     /// how far the words are scrolled under the sender's picture
     @State private var fieldScroll: CGFloat = 0
     /// a button's column: a finger's square grown with the text
     @ScaledMetric(relativeTo: .body) private var column = SharedStyle.Size.hitTarget
-    /// The iPhone's SwiftUI field's focus, kept in step with `isFocused`.
-    @FocusState private var textFieldFocused: Bool
     @StateObject private var recorder = VoiceRecorder()
 
     var body: some View {
@@ -78,9 +73,10 @@ struct ChatComposer: View {
             } else if let replyingToMessage {
                 ChatReplyPreview(
                     author: replyingToMessage.isOutgoing ? String(localized: .chatMessageYou) : replyAuthorName(replyingToMessage),
-                    quotedBody: replyingToMessage.body,
+                    quotedBody: replyingToMessage.spoiler ? replyingToMessage.spoilerHint : replyingToMessage.body,
                     retracted: replyingToMessage.retracted,
-                    attachments: replyingToMessage.attachments,
+                    attachments: replyingToMessage.spoiler ? [] : replyingToMessage.attachments,
+                    kind: replyingToMessage.spoiler ? "spoiler" : "",
                     leadingIcon: "arrowshape.turn.up.left",
                     accentColor: SharedStyle.Colors.Elements.active,
                     action: nil,
@@ -105,10 +101,14 @@ struct ChatComposer: View {
             inputRow
         }
         .contentShape(Rectangle())
-        .sheet(isPresented: $showsScheduleSheet) {
-            ScheduleMessageSheet(mode: .send, horizon: schedule?.horizon ?? 0) { at, silent in
-                sendMessage(silent: silent, at: at)
+        .alert(String(localized: "Chat.send.spoiler.title", defaultValue: "Send as spoiler"), isPresented: $asksSpoiler) {
+            TextField(String(localized: "Chat.send.spoiler.hint", defaultValue: "Hint (optional)"), text: $spoilerHint)
+            Button(String(localized: "Chat.input.send", defaultValue: "Send")) {
+                sendMessage(ChatSendOptions(spoiler: spoilerHint.trimmingCharacters(in: .whitespacesAndNewlines)))
             }
+            Button(.globalCancel, role: .cancel) {}
+        } message: {
+            Text(String(localized: "Chat.send.spoiler.message", defaultValue: "The message stays hidden until the reader taps it. You can say what it is about"))
         }
         .onAppear(perform: connectRecorder)
         .onDisappear(perform: recorder.dismiss)
@@ -219,48 +219,8 @@ private extension ChatComposer {
         .opacity(isEnabled ? 1 : SharedStyle.Dim.muted)
     }
 
-    /// The words' field: SwiftUI's on the iPhone, where Return on the
-    /// on-screen keyboard breaks the line; elsewhere (the Mac, an iPad)
-    /// ChatComposerField, whose Return sends, Shift- or Option-Return
-    /// breaking the line as in anotherim-js, and whose Cmd-V or Ctrl-V of
-    /// a picture or a file attaches it.
-    @ViewBuilder
+    /// the one field on every device, the prompt over it while empty; a pasted picture or file attaches
     var textField: some View {
-        // the first line alone gives way to the sender's picture, which SwiftUI's field cannot do
-        if Self.usesKeyboardField || sendAsFace != nil {
-            keyboardField
-        } else {
-            TextField(
-                "",
-                text: textBinding,
-                prompt: Text(String(localized: .chatTextfieldPrompt))
-                    .foregroundStyle(SharedStyle.Colors.Text.placeholder),
-                axis: .vertical
-            )
-            .textFieldStyle(.plain)
-            .font(SharedStyle.Fonts.composer)
-            .foregroundStyle(SharedStyle.Colors.Text.main)
-            .tint(SharedStyle.Colors.Shape.black)
-            .focused($textFieldFocused)
-            .lineLimit(1 ... 10)
-            .onAppear { textFieldFocused = isFocused }
-            .onChange(of: isFocused) { _, focused in
-                if textFieldFocused != focused { textFieldFocused = focused }
-            }
-            .onChange(of: textFieldFocused) { _, focused in
-                if isFocused != focused { isFocused = focused }
-            }
-        }
-    }
-
-    /// Everywhere but the iPhone: a Mac, and an iPad, which a keyboard
-    /// case or a Magic Keyboard usually types on.
-    static var usesKeyboardField: Bool {
-        UIDevice.current.userInterfaceIdiom != .phone
-    }
-
-    /// ChatComposerField with the prompt over it while empty.
-    var keyboardField: some View {
         let isEmpty = (editingMessage != nil ? editText : text).isEmpty
         return ChatComposerField(
             text: textBinding,
@@ -324,7 +284,7 @@ private extension ChatComposer {
     }
 
     /// Send, the paper plane; while editing the filled tick, its neighbours' size (hig: set apart by style, not
-    /// size); a long press sends without sound or schedules
+    /// size); a long press sends without sound
     var sendButton: some View {
         Button { sendMessage() } label: {
             Group {
@@ -351,25 +311,18 @@ private extension ChatComposer {
         .kitHoldMenu { sendMenu }
     }
 
-    /// the same words with no sound at the other end (urn:tacky:silent:0), or later; not with files queued, which go
-    /// with a sound and now
+    /// the same words and files with no sound at the other end, or hidden until the reader asks
     var sendMenu: [KitMenuEntry] {
-        guard editingMessage == nil, canSend, tray.isEmpty else { return [] }
-        var entries: [KitMenuEntry] = [
+        guard editingMessage == nil, canSend else { return [] }
+        return [
             .item(KitMenuItem(id: "send.silent", title: String(localized: "Chat.send.silent", defaultValue: "Send without sound"), systemImage: "bell.slash") {
-                sendMessage(silent: true)
+                sendMessage(ChatSendOptions(silent: true))
+            }),
+            .item(KitMenuItem(id: "send.spoiler", title: String(localized: "Chat.send.spoiler", defaultValue: "Send as spoiler…"), systemImage: "eye.slash") {
+                spoilerHint = ""
+                asksSpoiler = true
             })
         ]
-        if let schedule, onSchedule != nil, forwarding == nil {
-            let reason = ScheduleRules.unavailableReason(schedule.support)
-            entries.append(.item(KitMenuItem(
-                id: "send.schedule", title: String(localized: "Chat.schedule.menu", defaultValue: "Schedule message…"),
-                subtitle: reason, systemImage: "clock", isEnabled: reason == nil
-            ) {
-                showsScheduleSheet = true
-            }))
-        }
-        return entries
     }
 
     func glyphButton(_ name: String, tint: Color, action: @escaping () -> Void) -> some View {
@@ -498,7 +451,7 @@ private extension ChatComposer {
             && tray.items.count < attachmentLimit
     }
 
-    func sendMessage(silent: Bool = false, at: Int64? = nil) {
+    func sendMessage(_ options: ChatSendOptions = ChatSendOptions()) {
         guard canSend else { return }
         let message = trimmedText
         isSending = true
@@ -510,11 +463,7 @@ private extension ChatComposer {
                     onCancelEditing()
                 }
             } else {
-                let sent = if let at, let onSchedule {
-                    await onSchedule(message, replyingToMessage, at, silent)
-                } else {
-                    await onSend(message, replyingToMessage, silent)
-                }
+                let sent = await onSend(message, replyingToMessage, options)
                 if sent, generation == composerGeneration, replyingToMessage != nil {
                     onCancelReplying()
                 }
@@ -548,16 +497,18 @@ struct ComposerStickers {
 
 /// A blocked contact's composer: a line and Unblock in its place.
 struct ChatBlockedGate: View {
+    /// a room's private chat, whose server lets their messages through
+    var isPrivateChat = false
     let onUnblock: () -> Void
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x8) {
             Image(systemName: "hand.raised.fill")
                 .accessibilityHidden(true)
-            Text(String(localized: "Chat.Error.blocked"))
+            Text(isPrivateChat ? String(localized: "Contacts.Status.blocked", defaultValue: "Blocked") : String(localized: "Chat.Error.blocked"))
                 .font(SharedStyle.Fonts.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"), action: onUnblock)
+            Button(BlockQuestion.unblock, action: onUnblock)
                 .buttonStyle(.kitChip)
         }
         .foregroundStyle(SharedStyle.Colors.Text.sub)

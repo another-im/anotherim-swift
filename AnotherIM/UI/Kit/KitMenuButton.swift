@@ -93,6 +93,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
 
     @State private var place = KitWindowFrame()
     @State private var cover = KitMenuCover()
+    @State private var press: CGFloat = 1
 
     func body(content: Content) -> some View {
         #if targetEnvironment(macCatalyst)
@@ -101,7 +102,8 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
                 .background(KitHoldAnchor(frame: place, isEnabled: false, onHold: {}))
         #else
             content
-                .background(KitHoldAnchor(frame: place, onHold: open))
+                .kitHoldPress(press)
+                .background(KitHoldAnchor(frame: place, onHold: open, onPress: { press = $0 ? KitHoldPress.scale(width: place.rect.width) : 1 }))
                 .onDisappear { cover.close() }
                 .accessibilityActions {
                     ForEach(KitHoldMenu.leaves(entries())) { item in

@@ -68,6 +68,31 @@ final class LocalNoticesTests: XCTestCase {
 
     // MARK: Notify
 
+    func testAReadMessageEditedSinceIsToldWithoutASound() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["edited": true, "quiet": true, "mention": true, "body": "it is not"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "Edited: it is not")
+        XCTAssertEqual(center.posted.first?.sound, false, "libtacky sends it as a mention, which would ring")
+    }
+
+    func testASpoilerIsToldByItsHint() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["spoiler": true, "body": "Kompot"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "Spoiler: Kompot")
+    }
+
+    func testASpoilerWithoutAHintIsToldAsASpoiler() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["spoiler": true, "body": "Spoiler"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "Spoiler")
+        notify(transport, ["spoiler": true, "body": "", "id": "m2", "server_id": "a2"])
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.posted.last?.body, "Spoiler")
+    }
+
     func testANotifyPostsOneNoticeInTheChatsThread() async throws {
         let (center, transport) = try await start()
         transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "ann@example.org", "kind": "chat", "name": "Ann Lee", "source": "roster"]])
@@ -89,6 +114,88 @@ final class LocalNoticesTests: XCTestCase {
         await waitUntil { await MainActor.run { center.posted.count == 1 } }
         XCTAssertEqual(center.posted.first?.title, "bob · Den")
         XCTAssertEqual(center.posted.first?.thread, "me@example.org|den@rooms.example.org")
+    }
+
+    func testARoomsPrivateMessageIsNickOverTheRoomInAThreadOfItsOwn() async throws {
+        let (center, transport) = try await start()
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        notify(transport, jid: "den@rooms.example.org/Bob", ["nick": "Bob"])
+        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "pm", "nick": "Bob", "encrypted": false, "silent": false, "timestamp": 2])
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.posted.map(\.title), ["Bob · Den", "Bob · Den"])
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|den@rooms.example.org/Bob", "me@example.org|den@rooms.example.org/Bob"])
+    }
+
+    func testTwoNicksThatDifferByCaseHaveANoticeEach() async throws {
+        let (center, transport) = try await start()
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        notify(transport, jid: "den@rooms.example.org/Bob", ["nick": "Bob"])
+        notify(transport, jid: "den@rooms.example.org/bob", ["nick": "bob", "id": "m2", "server_id": "a2"])
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.shown.map(\.title), ["Bob · Den", "bob · Den"], "neither takes the other's away")
+    }
+
+    func testAPrivateMessageReadElsewhereWhileLockedTakesItsNoticeAway() async throws {
+        let (center, transport) = try await start()
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "pm", "nick": "Bob", "encrypted": false, "silent": false, "timestamp": 2])
+        await waitUntil { await MainActor.run { center.shown.count == 1 } }
+        // the call tier names the room alone
+        transport.emit("notify", "SealedRead", ["acc": "me@example.org", "chat": "den@rooms.example.org", "timestamp": 3])
+        await waitUntil { await MainActor.run { center.shown.isEmpty } }
+    }
+
+    func testSomeoneHiddenInTheRoomIsNotToldOfAMentionNeither() async throws {
+        let (center, transport) = try await start()
+        var asked: [String] = []
+        notices?.hides = { acc, room, nick, occupantID in
+            asked.append("\(acc) \(room) \(nick) \(occupantID)")
+            return nick == "bob"
+        }
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "den@rooms.example.org?join", "message": [
+            "id": "r1", "jid": "den@rooms.example.org?join", "from_jid": "den@rooms.example.org/bob", "is_outgoing": false, "occupant_id": "o1",
+            "timestamp": 1_780_000_000_000_000
+        ]])
+        notify(transport, jid: "den@rooms.example.org", ["nick": "bob", "mention": true])
+        notify(transport, jid: "den@rooms.example.org", ["nick": "ann", "id": "m2", "server_id": "a2", "timestamp": 1_780_000_000_000_001])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.map(\.title), ["ann · Den"])
+        XCTAssertEqual(asked, ["me@example.org den@rooms.example.org bob o1", "me@example.org den@rooms.example.org ann "])
+    }
+
+    func testAHiddenSenderIsWhoeverHoldsTheNickNowByTheirOccupantID() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            switch (frame.module, frame.method) {
+            case ("muc", "occupants"):
+                transport.answer(token, [["nick": "bob", "occupant_id": "o1"], ["nick": "ann", "occupant_id": "o2", "jid": "Ann@example.org/pc"]])
+
+            default: transport.answer(token, "")
+            }
+        }
+        let room = "den@rooms.example.org"
+        let hides = { (nick: String, id: String) in
+            await ChatHiddenSenders.hidesSender(api: api, acc: "me@example.org", room: room, nick: nick, occupantID: id)
+        }
+        let nothingHidden = await hides("bob", "")
+        XCTAssertFalse(nothingHidden)
+        XCTAssertTrue(transport.calls("muc", "occupants").isEmpty, "a room with nobody hidden asks nothing")
+        api.sync.take("me@example.org", "hide/den@rooms.example.org/occ:o1", TackySyncCache.Value(value: #"{"nick":"carl"}"#, ts: 1))
+        api.sync.take("me@example.org", "hide/den@rooms.example.org/jid:ann@example.org", TackySyncCache.Value(value: #"{"nick":"ann"}"#, ts: 1))
+        api.sync.take("me@example.org", "hide/den@rooms.example.org/nick:dan", TackySyncCache.Value(value: #"{"nick":"dan"}"#, ts: 1))
+        let bob = await hides("bob", "")
+        let ann = await hides("ann", "")
+        let dan = await hides("dan", "")
+        let eve = await hides("eve", "")
+        XCTAssertTrue(bob, "by the occupant id, whatever nick it was hidden under")
+        XCTAssertTrue(ann, "by the real JID the room shows")
+        XCTAssertTrue(dan, "by the nick, for one the room names by nothing else")
+        XCTAssertFalse(eve)
+        let renamed = await hides("eve", "o1")
+        XCTAssertTrue(renamed, "by the id the message came with, whoever holds the nick")
     }
 
     func testAQuietMessageHasNoSoundUnlessItMentionsUs() async throws {
@@ -215,15 +322,6 @@ final class LocalNoticesTests: XCTestCase {
         XCTAssertEqual(center.posted.first?.title, "bob · Den")
     }
 
-    func testAMissedCallIsTold() async throws {
-        let (center, transport) = try await start()
-        transport.emit("notify", "MissedCall", ["acc": "me@example.org", "jid": "ann@example.org", "sid": "s1", "reason": "timeout", "timestamp": 1, "video": true])
-        await waitUntil { await MainActor.run { center.posted.count == 1 } }
-        XCTAssertEqual(center.posted.first?.identifier, "call|s1")
-        XCTAssertEqual(center.posted.first?.thread, thread)
-        XCTAssertEqual(center.posted.first?.body, String(localized: "Calls.row.missedVideo", defaultValue: "Missed video call"))
-    }
-
     // MARK: Looking
 
     func testAChatOnScreenIsShownOnlyWithTheAppInFront() async throws {
@@ -245,5 +343,48 @@ final class LocalNoticesTests: XCTestCase {
         looking.closed(account: owner, chat: "ann@example.org")
         await waitUntil { transport.calls("chats", "hide").count == 2 }
         XCTAssertEqual(transport.calls("chats", "show").count, 2)
+    }
+}
+
+extension LocalNoticesTests {
+    func testAPrivateMessageRightAfterANickChangeIsAskedAboutByItsOccupantID() async throws {
+        let (center, transport) = try await start()
+        var asked: [String] = []
+        notices?.blocks = { _, chat, occupantID in
+            asked.append("\(chat) \(occupantID)")
+            return occupantID == "o1"
+        }
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "den@rooms.example.org/rob", "message": [
+            "id": "r1", "jid": "den@rooms.example.org/rob", "from_jid": "den@rooms.example.org/robert", "is_outgoing": false,
+            "occupant_id": "o1", "timestamp": 1_780_000_000_000_000
+        ]])
+        notify(transport, jid: "den@rooms.example.org/robert", ["nick": "robert", "message_id": ""])
+        notify(transport, ["id": "m2", "server_id": "a2"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.map(\.title), ["Ann (ann@example.org)"])
+        XCTAssertEqual(asked, ["den@rooms.example.org/robert o1"])
+    }
+}
+
+// MARK: - Missed calls
+
+extension LocalNoticesTests {
+    func testAMissedCallIsTold() async throws {
+        let (center, transport) = try await start()
+        transport.emit("notify", "MissedCall", ["acc": "me@example.org", "jid": "ann@example.org", "sid": "s1", "reason": "timeout", "timestamp": 1, "video": true])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.identifier, "call|me@example.org|ann@example.org|s1")
+        XCTAssertEqual(center.posted.first?.thread, thread)
+        XCTAssertEqual(center.posted.first?.body, String(localized: "Calls.row.missedVideo", defaultValue: "Missed video call"))
+    }
+
+    func testACallersSidReplacesNoOtherChatsCallNotice() async throws {
+        let (center, transport) = try await start()
+        for (acc, jid) in [("me@example.org", "ann@example.org"), ("me@example.org", "eve@example.org"), ("two@example.org", "ann@example.org")] {
+            transport.emit("notify", "MissedCall", ["acc": .string(acc), "jid": .string(jid), "sid": "s1", "reason": "timeout", "timestamp": 1, "video": false])
+        }
+        await waitUntil { await MainActor.run { center.posted.count == 3 } }
+        XCTAssertEqual(center.shown.count, 3)
     }
 }

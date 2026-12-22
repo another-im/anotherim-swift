@@ -114,7 +114,7 @@ struct SharedLetterAvatarView: View {
                 .fill(style.fill)
 
             Text(letter)
-                .font(.system(size: fontSize, weight: .medium))
+                .font(SharedStyle.Fonts.shapeGlyph(fontSize, weight: .medium))
                 .foregroundStyle(style.ink)
                 .offset(y: verticalOffset)
         }

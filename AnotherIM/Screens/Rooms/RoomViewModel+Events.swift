@@ -11,8 +11,11 @@ extension RoomViewModel {
         case .room(let roomEvent):
             return roomEvent.room == room
 
-        case .groupCall, .connectionState:
+        case .groupCall, .connectionState, .blockingChanged:
             return true
+
+        case .hiddenSenders(let changed):
+            return changed.lowercased() == room.lowercased()
 
         case .chatListItem(let row):
             return RoomAddress.sameChat(row.jid, RoomAddress.chat(room))

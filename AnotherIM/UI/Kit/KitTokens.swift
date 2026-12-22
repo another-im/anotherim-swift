@@ -58,12 +58,20 @@ extension SharedStyle {
     enum Motion {
         /// a bar, a strip or a banner coming and going
         static let bar = Animation.spring(response: 0.32, dampingFraction: 0.9)
+        /// a thing let go by the finger settling as a bar does, from the speed it had (a fraction of its way a second)
+        static func thrown(velocity: Double) -> Animation {
+            .interpolatingSpring(Spring(response: 0.32, dampingRatio: 0.9), initialVelocity: velocity)
+        }
         /// the own menu lifting a row and closing
         static let menu = Animation.spring(response: 0.3, dampingFraction: 0.86)
         /// a fade
         static let fade = Animation.easeInOut(duration: 0.2)
-        /// how long a press is held for the own menu (style guide 4в8)
-        static let hold: TimeInterval = 0.4
+        /// a press lies still this long before the view under it starts to give (style guide 4в8)
+        static let holdBegin: TimeInterval = 0.12
+        /// the view gives for this long, and the own menu opens at its end
+        static let holdPress: TimeInterval = 0.2
+        /// how long a press is held for the own menu
+        static let hold: TimeInterval = holdBegin + holdPress
     }
 
     enum Dim {
@@ -77,6 +85,20 @@ extension SharedStyle {
         static let muted: Double = 0.45
         /// the dark round and capsule over a picture
         static let overMedia: Double = 0.45
+    }
+}
+
+extension SharedStyle.Colors {
+    /// Over a picture or a video: the same in both themes, as the picture under it is. The kit's white and black
+    /// (`Shape`, `Text`) turn over in the dark theme and would draw dark words and a light glow on a dark picture.
+    enum OverMedia {
+        /// words and glyphs
+        static let ink = Color.white
+        /// a shade, a shadow
+        static let shade = Color.black
+        /// a round button at rest and a capsule: grey enough to show as a disc on a black picture, dark enough for
+        /// a white glyph at 3:1 on a white one with no shade
+        static let wash = Color(white: 0.25).opacity(0.6)
     }
 }
 

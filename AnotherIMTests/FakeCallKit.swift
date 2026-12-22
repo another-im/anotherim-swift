@@ -11,12 +11,14 @@ final class FakeCallKit: CallKitReporting, @unchecked Sendable {
         case connected(UUID)
         case ended(UUID, CXCallEndedReason)
         case completed(UUID, Bool)
+        case video(UUID, Bool)
     }
 
     let events: AsyncStream<CallKitController.Event>
     private let continuation: AsyncStream<CallKitController.Event>.Continuation
     private let lock = NSLock()
     private var told: [Report] = []
+    private var ringVideo: [UUID: Bool] = [:]
     /// Set to have the next incoming report refused.
     var refusesReports = false
     /// Run inside an incoming report, before it returns: what lands while CallKit is being told.
@@ -27,6 +29,11 @@ final class FakeCallKit: CallKitReporting, @unchecked Sendable {
     }
 
     var reports: [Report] { lock.withLock { told } }
+
+    /// whether a ring said it was a video call
+    func ringsWithVideo(_ callID: UUID) -> Bool? {
+        lock.withLock { ringVideo[callID] }
+    }
 
     /// The calls reported and not ended.
     var ringing: [UUID] {
@@ -50,15 +57,15 @@ final class FakeCallKit: CallKitReporting, @unchecked Sendable {
         lock.withLock { told.append(report) }
     }
 
-    func requestStart(_ call: ActiveCall) {
+    func requestStart(_ call: CallSnapshot) {
         deliver(.action(.start, call.callKitID, UUID()))
     }
 
-    func requestAnswer(_ call: ActiveCall) {
+    func requestAnswer(_ call: CallSnapshot) {
         deliver(.action(.answer, call.callKitID, UUID()))
     }
 
-    func requestEnd(_ call: ActiveCall) {
+    func requestEnd(_ call: CallSnapshot) {
         requestEnd(callID: call.callKitID)
     }
 
@@ -66,25 +73,30 @@ final class FakeCallKit: CallKitReporting, @unchecked Sendable {
         deliver(.action(.end, callID, UUID()))
     }
 
-    func requestMute(_ call: ActiveCall, muted: Bool) {
+    func requestMute(_ call: CallSnapshot, muted: Bool) {
         deliver(.mute(call.callKitID, UUID(), muted))
     }
 
     func reportIncoming(callID: UUID, name: String, video: Bool) async throws {
         if refusesReports { throw CXErrorCodeIncomingCallError(.unknown) }
+        lock.withLock { ringVideo[callID] = video }
         note(.incoming(callID))
         await whileReporting?()
     }
 
-    func updateIncoming(_ call: ActiveCall) {
+    func updateIncoming(_ call: CallSnapshot, hasVideo _: Bool) {
         note(.updated(call.callKitID))
     }
 
-    func reportConnected(_ call: ActiveCall) {
+    func reportVideo(_ call: CallSnapshot, hasVideo: Bool) {
+        note(.video(call.callKitID, hasVideo))
+    }
+
+    func reportConnected(_ call: CallSnapshot) {
         note(.connected(call.callKitID))
     }
 
-    func reportEnded(_ call: ActiveCall, reason: CXCallEndedReason) {
+    func reportEnded(_ call: CallSnapshot, reason: CXCallEndedReason) {
         note(.ended(call.callKitID, reason))
     }
 

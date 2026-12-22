@@ -71,10 +71,18 @@ enum ChatMessagePreview {
         return parts
     }
 
+    /// A spoiler in a preview, a quote or a notice: its hint, never its words or files.
+    static func spoilerWord(_ hint: String) -> String {
+        let hint = hint.trimmingCharacters(in: .whitespacesAndNewlines)
+        return hint.isEmpty
+            ? String(localized: "Chat.spoiler", defaultValue: "Spoiler")
+            : String(localized: "Chat.spoiler.hint", defaultValue: "Spoiler: \(hint)")
+    }
+
     /// The glyph's kind for a message of one file (anotherim-js `previewKind`);
     /// nil for words, a sticker (its emoji or word says it), a tombstone or several files.
     static func kind(of message: TackyMessage) -> Kind? {
-        guard !message.retracted, !message.isSticker, message.content?.type == .media,
+        guard !message.retracted, !message.spoiler, !message.isSticker, message.content?.type == .media,
               message.attachments.count == 1, let file = message.attachments.first
         else { return nil }
         if file.kind == "voice" { return .voice }
@@ -130,6 +138,9 @@ enum ChatMessagePreview {
         if let call = message.call {
             return callPreview(call)
         }
+        if message.spoiler {
+            return spoilerWord(message.spoilerHint)
+        }
         if message.isSticker {
             return stickerWord(message)
         }
@@ -148,8 +159,9 @@ enum ChatMessagePreview {
 
     /// The body, but a caption that is one `aesgcm://` link (anotherim-js
     /// `messageBody`): a share's stand-in, its key in the fragment, never words.
+    /// A spoiler's words (`spans`) are not in it.
     private static func shownBody(_ message: TackyMessage) -> String {
-        let body = message.body
+        let body = BodyLinks.veiled(message.body, spans: message.spans)
         guard message.content?.type == .media else { return body }
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let isShare = (trimmed.hasPrefix("aesgcm://") || trimmed.hasPrefix("aescbc://"))

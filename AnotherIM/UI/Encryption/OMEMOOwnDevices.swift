@@ -89,48 +89,48 @@ struct OMEMOFingerprintButton: View {
     }
 }
 
-/// A device's trust as the system's segmented control: three ways, so a switch would lie about "undecided"; no
-/// segment where the devices disagree. It does not move on its own: the trust that comes back says where it is.
-struct OMEMOTrustPicker: View {
-    let selection: OMEMOTrustChoice?
-    var choices: [OMEMOTrustChoice] = OMEMOTrustChoice.allCases
-    let isEnabled: Bool
-    let onPick: (OMEMOTrustChoice) -> Void
-
-    var body: some View {
-        Picker(
-            String(localized: .omemoSecurityIdentitiesTrust),
-            selection: Binding<OMEMOTrustChoice?>(
-                get: { selection },
-                set: { choice in
-                    guard let choice, choice != selection else { return }
-                    onPick(choice)
-                }
-            )
-        ) {
-            ForEach(choices) { choice in
-                Text(choice.title).tag(Optional(choice))
-            }
+extension OMEMOOwnStanding {
+    var title: String {
+        switch self {
+        case .verified: String(localized: "OwnVerify.standing.verified", defaultValue: "Verified")
+        case .unverified: String(localized: "OwnVerify.standing.unverified", defaultValue: "Not verified")
+        case .declined: String(localized: "OwnVerify.standing.declined", defaultValue: "Declined")
+        case .keyChanged: String(localized: "OwnVerify.standing.keyChanged", defaultValue: "Key changed")
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .disabled(!isEnabled)
+    }
+
+    var systemImage: String {
+        switch self {
+        case .verified: "checkmark.shield"
+        case .unverified: "shield"
+        case .declined: "xmark.shield"
+        case .keyChanged: "exclamationmark.shield"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .verified: SharedStyle.Colors.Status.green
+        case .unverified: SharedStyle.Colors.Text.sub
+        case .declined, .keyChanged: SharedStyle.Colors.Status.red
+        }
     }
 }
 
-/// One of our own other devices: its published name and number, its key, the trust picker; a compromised one says so
-/// and shows the key it claims now, with nothing to change.
-struct OMEMODeviceRow: View {
+/// One of our own other devices: its published name and number, its key, where it stands, and Verify and Decline.
+/// Since libtacky 1.4 an own device is trusted only by comparing (`OwnVerify`): there is nothing to pick.
+struct OMEMOOwnDeviceRow: View {
     let device: OMEMODevice
     let isWorking: Bool
-    let onPick: (OMEMOTrustChoice) -> Void
+    let onVerify: () -> Void
+    let onDecline: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
             HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x8) {
                 Text(device.displayName)
-                    .font(device.label.isEmpty ? SharedStyle.Fonts.body : SharedStyle.Fonts.body.weight(.semibold))
-                    .foregroundStyle(device.label.isEmpty ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
+                    .font(device.name.isEmpty ? SharedStyle.Fonts.body : SharedStyle.Fonts.body.weight(.semibold))
+                    .foregroundStyle(device.name.isEmpty ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
                     .lineLimit(1)
                 Text(verbatim: "#\(device.id)")
                     .font(SharedStyle.Fonts.subheadline)
@@ -142,32 +142,44 @@ struct OMEMODeviceRow: View {
                 fingerprint: device.fingerprint,
                 note: device.active ? nil : String(localized: "Omemo.devices.inactive", defaultValue: "(inactive)")
             )
-            if device.isSettable {
-                OMEMOTrustPicker(selection: device.trust.choice, choices: device.choices, isEnabled: !isWorking, onPick: onPick)
-                if !device.hasKey {
-                    Text(String(localized: "Omemo.devices.noKeyNote", defaultValue: "This device can be trusted once its key arrives"))
-                        .font(SharedStyle.Fonts.subheadline)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                }
-            } else {
-                Text(device.trust.title)
+            if case .compromised(let newFingerprint) = device.trust, !newFingerprint.isEmpty {
+                OMEMOFingerprintButton(fingerprint: newFingerprint, note: String(localized: "Omemo.devices.newKey", defaultValue: "the key it claims now"))
+            }
+            HStack(spacing: SharedStyle.Space.x16) {
+                Label(device.ownStanding.title, systemImage: device.ownStanding.systemImage)
                     .font(SharedStyle.Fonts.subheadline.weight(.semibold))
-                    .foregroundStyle(SharedStyle.Colors.Status.red)
-                if !device.newFingerprintGroups.isEmpty, case .compromised(let newFingerprint) = device.trust {
-                    OMEMOFingerprintButton(fingerprint: newFingerprint, note: String(localized: "Omemo.devices.newKey", defaultValue: "the key it claims now"))
+                    .foregroundStyle(device.ownStanding.tint)
+                Spacer(minLength: 0)
+                if device.ownStanding != .declined {
+                    Button(String(localized: "OwnVerify.decline", defaultValue: "Decline"), role: .destructive, action: onDecline)
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
                 }
+                if device.canBeVerified {
+                    Button(String(localized: "OwnVerify.verify", defaultValue: "Verify"), action: onVerify)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                }
+            }
+            .font(SharedStyle.Fonts.body)
+            .buttonStyle(.borderless)
+            .disabled(isWorking)
+            if !device.hasKey {
+                Text(String(localized: "Omemo.devices.noKeyNote", defaultValue: "This device can be verified once its key arrives"))
+                    .font(SharedStyle.Fonts.subheadline)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
         .padding(.vertical, SharedStyle.Space.x6)
     }
 }
 
-/// The account page's own keys: this device apart (its name with Rename, its number, its key), then Other devices
-/// with Trust new devices automatically, Set all from two devices, and a picker per device. Two sections for a form.
+/// The account page's own keys: this device apart (its name with Rename, its number, its key), Other devices each
+/// with Verify and Decline, then what happens to new devices: blind trust and automatic trust.
 struct OMEMOOwnDevicesView: View {
+    @EnvironmentObject private var env: AppEnvironment
     @StateObject private var model: OMEMODevicesModel
     @State private var isRenaming = false
     @State private var labelDraft = ""
+    @State private var declining: OMEMODevice?
 
     init(env: AppEnvironment, owner: BareJID) {
         _model = StateObject(wrappedValue: OMEMODevicesModel.shared(env: env, owner: owner, peer: owner))
@@ -185,32 +197,59 @@ struct OMEMOOwnDevicesView: View {
         }
         KitSection(
             title: String(localized: "Omemo.devices.otherDevices", defaultValue: "Other devices"),
-            note: String(localized: "Omemo.devices.blindTrustFooter", defaultValue: "Applies to this account. New keys are trusted until you decide otherwise")
+            note: model.errorMessage ?? String(localized: "Omemo.devices.verifyFooter", defaultValue: "Verify your devices to share history and settings between them")
         ) {
-            KitToggleRow(
-                title: String(localized: "Omemo.devices.blindTrust", defaultValue: "Trust new devices automatically"),
-                systemImage: "checkmark.shield",
-                tint: Color(.systemGreen),
-                isOn: Binding(get: { model.blindTrust }, set: { on in Task { await model.setBlindTrust(on) } })
-            )
-            if model.settableCount >= 2 {
-                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                    Text(String(localized: "Omemo.devices.setAll", defaultValue: "Set all"))
-                        .font(SharedStyle.Fonts.subheadline.weight(.semibold))
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    OMEMOTrustPicker(selection: model.commonTrust, isEnabled: !model.isLoading) { choice in
-                        Task { await model.setAllTrust(choice) }
-                    }
-                }
-                .padding(.vertical, SharedStyle.Space.x6)
-            }
             ForEach(model.devices) { device in
-                OMEMODeviceRow(device: device, isWorking: model.isLoading) { choice in
-                    Task { await model.setTrust(device.id, choice) }
+                OMEMOOwnDeviceRow(device: device, isWorking: model.isLoading) {
+                    verify(device)
+                } onDecline: {
+                    declining = device
                 }
             }
             if model.devices.isEmpty {
                 SettingsQuietRow(text: String(localized: "Omemo.devices.ownEmpty", defaultValue: "No other devices yet"))
+            }
+        }
+        .alert(
+            String(localized: "OwnVerify.decline.title", defaultValue: "Decline this device?"),
+            isPresented: Binding(get: { declining != nil }, set: { if !$0 { declining = nil } }),
+            presenting: declining
+        ) { device in
+            Button(String(localized: "OwnVerify.decline", defaultValue: "Decline"), role: .destructive) {
+                Task { await env.ownVerify.decline(model.owner, device: device.id) }
+            }
+            Button(.globalCancel, role: .cancel) {}
+        } message: { device in
+            Text(String(
+                localized: "OwnVerify.decline.message",
+                defaultValue: "\(device.displayName) #\(String(device.id)) will not get your messages, history or settings. Your contacts who verified you are told"
+            ))
+        }
+        KitSection(title: String(localized: "Omemo.devices.newDevices", defaultValue: "New devices")) {
+            KitToggleRow(
+                title: String(localized: "Omemo.devices.blindTrust", defaultValue: "Blind trust new devices automatically"),
+                subtitle: String(localized: "Omemo.devices.blindTrust.subtitle", defaultValue: "Off: new devices may miss messages"),
+                systemImage: "checkmark.shield",
+                tint: Color(.systemGreen),
+                isOn: Binding(get: { model.blindTrust }, set: { on in Task { await model.setBlindTrust(on) } })
+            )
+            KitToggleRow(
+                title: String(localized: "Omemo.devices.autoTrust", defaultValue: "Automatic trust"),
+                subtitle: String(localized: "Omemo.devices.autoTrust.subtitle", defaultValue: "New devices of verified contacts"),
+                systemImage: "person.badge.shield.checkmark",
+                tint: Color(.systemGreen),
+                isOn: Binding(get: { model.autoTrust }, set: { on in Task { await model.setAutoTrust(on) } })
+            )
+        }
+    }
+
+    private func verify(_ device: OMEMODevice) {
+        model.errorMessage = nil
+        Task {
+            do {
+                try await env.ownVerify.start(model.owner, device: device.id)
+            } catch {
+                model.errorMessage = XMPPError.from(error).message
             }
         }
     }

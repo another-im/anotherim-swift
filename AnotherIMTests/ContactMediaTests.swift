@@ -23,6 +23,16 @@ final class ContactMediaTests: XCTestCase {
         XCTAssertEqual(sent.count, 2)
     }
 
+    /// the grid's height is whole points at any width, so the list's row never flips by a point (iOS 26 layout loop)
+    func testTheGridIsWholePointsHighAtAFractionalWidth() {
+        let width = 1201.0 / 3
+        XCTAssertEqual(ContactMediaGrid.rowHeight(width), 132)
+        XCTAssertEqual(ContactMediaGrid.height(count: 28, width: width), 10 * 132 + 9)
+        XCTAssertEqual(ContactMediaGrid.height(count: 1, width: width), 132)
+        XCTAssertEqual(ContactMediaGrid.height(count: 0, width: width), 0)
+        XCTAssertEqual(ContactMediaGrid.cellWidth(width) * 3 + 2, width, accuracy: 0.0001)
+    }
+
     /// a stranger's or a room's card waits for a tap
     func testAnyOtherCardWaitsForATap() async throws {
         let sent = try await fetchesOnCard { model in await model.activate() }

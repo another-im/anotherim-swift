@@ -59,7 +59,8 @@ final class EventFilterTests: XCTestCase {
         XCTAssertTrue(wants(event("omemo", "TrustList", ["trustList": []])))
         XCTAssertFalse(wants(event("omemo", "TrustList", ["jid": "bob@example.org", "trustList": []])))
         XCTAssertTrue(wants(event("omemo", "BlindTrust", ["value": true])))
-        XCTAssertFalse(wants(event("presence", "Changed")))
+        XCTAssertTrue(wants(event("presence", "Changed")), "its devices are named by their clients")
+        XCTAssertFalse(wants(event("presence", "Changed", ["jid": "bob@example.org"])))
     }
 
     func testTheContactCardTakesItsContactsNewsOnly() {

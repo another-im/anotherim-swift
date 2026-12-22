@@ -40,10 +40,10 @@ final class OMEMOPromptTests: XCTestCase {
         return (env, transport)
     }
 
-    private nonisolated static func row(_ device: Int, trust: String = "undecided", newFingerprint: String = "") -> JSONValue {
+    private nonisolated static func row(_ device: Int, trust: String = "undecided", newFingerprint: String = "", online: Bool = false) -> JSONValue {
         [
             "device": .number(Double(device)), "fingerprint": .string(Self.fingerprint), "trust": .string(trust),
-            "new_fingerprint": .string(newFingerprint), "active": true
+            "new_fingerprint": .string(newFingerprint), "active": true, "online": .bool(online)
         ]
     }
 
@@ -97,6 +97,26 @@ final class OMEMOPromptTests: XCTestCase {
         try await env.answerOMEMOPrompt(.acceptKey)
         let accept = try XCTUnwrap(transport.last("omemo", "accept_identity"))
         XCTAssertEqual(accept.args["fingerprint"].stringValue, Self.changed)
+        XCTAssertNil(env.pendingOMEMOPrompt)
+    }
+
+    func testAnOwnDeviceIsAskedAboutOnlyWhileOnline() async throws {
+        let transport = FakeTransport()
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        transport.answerRequests { frame in
+            switch (frame.module, frame.method) {
+            case ("omemo", "trust_list"): .array([Self.row(7), Self.row(9)])
+            case ("verify", "undecided"): .array([Self.row(7, online: false), Self.row(9, online: true)])
+            default: nil
+            }
+        }
+        for device in [7, 9] {
+            let prompt = try XCTUnwrap(newDevice("me@example.org", device, own: true))
+            await env.noteOMEMOPrompt(prompt)
+        }
+        XCTAssertEqual(env.pendingOMEMOPrompt?.device, 9, "the device that is away waits in the devices list")
+        try await env.answerOMEMOPrompt(.later)
         XCTAssertNil(env.pendingOMEMOPrompt)
     }
 

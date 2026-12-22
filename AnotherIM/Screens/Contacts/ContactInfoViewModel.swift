@@ -23,6 +23,8 @@ final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var isMuted = false
     @Published private(set) var blockingSupported = false
     @Published private(set) var connection: XMPPConnectionState = .stopped
+    /// Their chat's row, for whether they can take a call; nil with no chat.
+    @Published private(set) var chatRow: ChatEntry?
     @Published var rosterName = ""
     @Published private(set) var isWorking = false
     @Published private(set) var didRemoveContact = false
@@ -108,11 +110,9 @@ final class ContactInfoViewModel: ObservableObject {
         peerJID.localpart != nil
     }
 
-    var canCall: Bool {
-        !isSelf
-            && peerJID.localpart != nil
-            && connection.permitsOnlineActions
-            && !isBlocked
+    /// Whether a call rings now, after a question, or not at all, from the chat header's facts.
+    var callReach: CallReach {
+        peerJID.localpart == nil ? .unreachable : CallReach(chatRow, owner: owner, connected: connection.permitsOnlineActions)
     }
 
     var receivesPresence: Bool {
@@ -311,6 +311,9 @@ extension ContactInfoViewModel {
         case .chatListItem(let entry):
             return isPeer(entry.bareJID)
 
+        case .chatListRemove(let jid):
+            return isPeer(jid)
+
         default:
             return false
         }
@@ -334,6 +337,11 @@ private extension ContactInfoViewModel {
     func reload(runtime: XMPPRuntime) async {
         loadGeneration &+= 1
         let generation = loadGeneration
+        // the chat list's row before any read, so the Call tile says what the chat's header says
+        let held = appEnv.heldChatRow?(owner, peerJID.rawValue)
+        if let held {
+            chatRow = held
+        }
         connection = await runtime.state(for: owner)
         isMuted = appEnv.isMuted(account: owner, jid: peerJID.rawValue)
         // A request said before this screen opened (BUG_84).
@@ -344,11 +352,26 @@ private extension ContactInfoViewModel {
             requestLine = line
         }
 
-        await reloadRoster(runtime: runtime, generation: generation)
-        await reloadNick(runtime: runtime, generation: generation)
-        await reloadPresence(runtime: runtime, generation: generation)
-        await reloadBlocking(runtime: runtime, generation: generation)
-        await fetchVCardIfNeeded(runtime: runtime, generation: generation)
+        // side by side, so one read left unanswered holds none of the others; the presence after the roster,
+        // whose subscription says whether the last seen is asked
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.reloadRoster(runtime: runtime, generation: generation)
+                await self.reloadPresence(runtime: runtime, generation: generation)
+            }
+            group.addTask { await self.reloadNick(runtime: runtime, generation: generation) }
+            group.addTask { await self.reloadBlocking(runtime: runtime, generation: generation) }
+            group.addTask { await self.fetchVCardIfNeeded(runtime: runtime, generation: generation) }
+            if held == nil {
+                group.addTask { await self.readChatRow(runtime: runtime, generation: generation) }
+            }
+        }
+    }
+
+    /// Their chat's row read once, where the chat list holds none.
+    func readChatRow(runtime: XMPPRuntime, generation: UInt64) async {
+        guard let rows = try? await runtime.api.chatList(owner.rawValue), generation == loadGeneration else { return }
+        chatRow = rows.first { (try? BareJID($0.jid)) == peerJID }
     }
 
     func reloadRoster(runtime: XMPPRuntime, generation: UInt64) async {
@@ -510,9 +533,14 @@ private extension ContactInfoViewModel {
 
         case .chatListItem(let entry):
             guard (try? BareJID(entry.bareJID)) == peerJID else { return }
+            chatRow = entry
             isMuted = entry.isMuted()
             // The row's presence, status and idle time, as the chat's header takes them.
             peerPresence.apply(entry)
+
+        case .chatListRemove(let jid):
+            guard (try? BareJID(jid)) == peerJID else { return }
+            chatRow = nil
 
         case .blockingChanged(let list):
             blockingSupported = true

@@ -3,8 +3,10 @@ import XCTest
 @testable import AnotherIM
 
 /// A file put in the composer's tray goes up at once and waits there
-/// (AttachmentService.stage): nothing is sent until Send, which sends what
-/// went up and waits for what is still going; the tray's cross stops it.
+/// (AttachmentService.stage) while the chat's files go up encrypted; a
+/// chat in the clear puts nothing up before Send. Nothing is sent until
+/// Send, which sends what went up while the chat still encrypts as it did
+/// and waits for what is still going; the tray's cross stops it.
 /// Over the fake backend, as AttachmentRoomSendTests: the slot, the PUT
 /// (`http upload`, held when a test wants it still going) and the share.
 final class AttachmentStagingTests: XCTestCase {
@@ -16,8 +18,11 @@ final class AttachmentStagingTests: XCTestCase {
         private let lock = NSLock()
         private var held: [JSONValue] = []
         private var failures = 0
-        /// The slot says to encrypt (an OMEMO chat, or file_never_plain).
-        var encrypt = false
+        /// The chat's files go up encrypted (an OMEMO chat), as `upload_encrypt` and the slot say: only such a file
+        /// goes up ahead of Send.
+        var encrypt = true
+        /// What `upload_encrypt` says when it differs from the slot: the chat changed between the two.
+        var asked: Bool?
         /// The type the slot says the PUT states, if any.
         var contentType: String?
 
@@ -36,6 +41,9 @@ final class AttachmentStagingTests: XCTestCase {
 
         func reply(_ frame: FakeTransport.SentFrame) -> JSONValue? {
             switch "\(frame.module) \(frame.method)" {
+            case "message upload_encrypt":
+                return .bool(asked ?? encrypt)
+
             case "message upload_slot":
                 return [
                     "put_url": "https://up.example.org/put/a.txt",
@@ -163,10 +171,9 @@ final class AttachmentStagingTests: XCTestCase {
         XCTAssertEqual(fixture.transport.calls("message", "upload_slot").count, 1, "not uploaded again")
         XCTAssertEqual(fixture.transport.calls("http", "upload").count, 1)
         let sent = try XCTUnwrap(fixture.transport.last("message", "send_file"))
-        XCTAssertEqual(sent.args["url"], .string(Self.getURL))
+        XCTAssertTrue(Self.isShare(sent.args["url"]))
         XCTAssertEqual(sent.args["caption"], "look")
         XCTAssertEqual(sent.args["name"], "a.txt")
-        XCTAssertNotNil(sent.args["hash"].stringValue.nilIfEmpty, "a plain share carries its hash")
         let listed = await fixture.service.pendingUploads(account: fixture.account, chat: Self.chat)
         XCTAssertTrue(listed.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.file.path), "sent: Send's now, the temporary copy goes")
@@ -177,7 +184,7 @@ final class AttachmentStagingTests: XCTestCase {
         fixture.backend.holding = true
         let reports = Reports()
         let item = picked(fixture)
-        let staging = Task { await fixture.service.stage(item, account: fixture.account, chat: Self.chat) { reports.note($0) } }
+        let staging = Task { _ = await fixture.service.stage(item, account: fixture.account, chat: Self.chat) { reports.note($0) } }
         await waitUntil { fixture.transport.last("http", "upload") != nil }
 
         let send = Task { try await fixture.service.send(item, account: fixture.account, chat: Self.chat) }
@@ -193,7 +200,7 @@ final class AttachmentStagingTests: XCTestCase {
         await staging.value
 
         XCTAssertEqual(fixture.transport.calls("message", "upload_slot").count, 1, "the one upload")
-        XCTAssertEqual(fixture.transport.last("message", "send_file")?.args["url"], .string(Self.getURL))
+        XCTAssertTrue(Self.isShare(fixture.transport.last("message", "send_file")?.args["url"]))
         let left = await fixture.service.pendingUploads(account: fixture.account, chat: Self.chat)
         XCTAssertTrue(left.isEmpty)
     }
@@ -203,7 +210,7 @@ final class AttachmentStagingTests: XCTestCase {
         fixture.backend.holding = true
         let reports = Reports()
         let item = picked(fixture, temporary: true)
-        let staging = Task { await fixture.service.stage(item, account: fixture.account, chat: Self.chat) { reports.note($0) } }
+        let staging = Task { _ = await fixture.service.stage(item, account: fixture.account, chat: Self.chat) { reports.note($0) } }
         await waitUntil { fixture.transport.last("http", "upload") != nil }
 
         await fixture.service.unstage(id: item.id, account: fixture.account)
@@ -240,7 +247,7 @@ final class AttachmentStagingTests: XCTestCase {
         // Send with it failed: it goes up once more, then out.
         try await fixture.service.send(item, account: fixture.account, chat: Self.chat)
         XCTAssertEqual(fixture.transport.calls("http", "upload").count, 3)
-        XCTAssertEqual(fixture.transport.last("message", "send_file")?.args["url"], .string(Self.getURL))
+        XCTAssertTrue(Self.isShare(fixture.transport.last("message", "send_file")?.args["url"]))
     }
 
     func testStagedFilesGoAsOneAlbumWithOneCaption() async throws {
@@ -257,13 +264,26 @@ final class AttachmentStagingTests: XCTestCase {
         let album = try XCTUnwrap(fixture.transport.last("message", "send_album"))
         XCTAssertEqual(album.args["caption"], "trip")
         XCTAssertEqual(album.args["files"].arrayValue.map { $0["name"] }, ["a.png", "b.png"])
-        XCTAssertEqual(album.args["files"].arrayValue.first?["url"], .string(Self.getURL))
+        XCTAssertTrue(Self.isShare(album.args["files"].arrayValue.first?["url"]))
         XCTAssertNil(fixture.transport.last("message", "send_file"))
+    }
+
+    func testFilesSentAsSpoilersGoOneByOneTheCaptionWithTheLast() async throws {
+        let fixture = try await makeFixture()
+        let items = [picked(fixture, name: "a.png"), picked(fixture, name: "b.png")]
+
+        try await fixture.service.sendAlbum(items, caption: "trip", options: ChatSendOptions(spoiler: ""), account: fixture.account, chat: Self.chat)
+
+        XCTAssertNil(fixture.transport.last("message", "send_album"), "an album is hidden by nothing")
+        let files = fixture.transport.calls("message", "send_file")
+        XCTAssertEqual(files.map { $0.args["name"] }, ["a.png", "b.png"])
+        XCTAssertEqual(files.map { $0.args["spoiler"].boolValue }, [true, true])
+        XCTAssertEqual(files.map { $0.args["caption"] }, [.null, "trip"], "the words come after the pictures, hidden with the last")
+        XCTAssertEqual(files.first?.args["spoiler_hint"], .null)
     }
 
     func testAnEncryptedUploadKeepsItsKeyInTheURLForTheLaterSend() async throws {
         let fixture = try await makeFixture()
-        fixture.backend.encrypt = true
         let reports = Reports()
         let item = picked(fixture)
         await stageUp(item, fixture, reports)
@@ -281,7 +301,6 @@ final class AttachmentStagingTests: XCTestCase {
 
     func testAnEncryptedUploadStatesTheTypeItsSlotWasAskedWith() async throws {
         let fixture = try await makeFixture()
-        fixture.backend.encrypt = true
         fixture.backend.contentType = "text/plain"
         await stageUp(picked(fixture), fixture, Reports())
         XCTAssertEqual(fixture.transport.last("http", "upload")?.args["type"], "text/plain", "an omemo 0.3 reader keeps the kind")
@@ -292,7 +311,7 @@ final class AttachmentStagingTests: XCTestCase {
         fixture.backend.holding = true
         let reports = Reports()
         let item = picked(fixture)
-        let staging = Task { await fixture.service.stage(item, account: fixture.account, chat: Self.chat) { reports.note($0) } }
+        let staging = Task { _ = await fixture.service.stage(item, account: fixture.account, chat: Self.chat) { reports.note($0) } }
         await waitUntil { fixture.transport.last("http", "upload") != nil }
 
         await fixture.service.suspendAccount(fixture.account)
@@ -303,8 +322,112 @@ final class AttachmentStagingTests: XCTestCase {
     }
 }
 
-private extension String {
-    var nilIfEmpty: String? {
-        isEmpty ? nil : self
+// MARK: - A chat in the clear
+
+extension AttachmentStagingTests {
+    func testAFileOfAChatInTheClearIsNotPutUpBeforeSend() async throws {
+        let fixture = try await makeFixture()
+        fixture.backend.encrypt = false
+        let reports = Reports()
+        let item = picked(fixture)
+
+        let ahead = await fixture.service.stage(item, account: fixture.account, chat: Self.chat) { reports.note($0) }
+
+        XCTAssertFalse(ahead, "it waits for Send")
+        XCTAssertNil(reports.last, "no ring on its tile")
+        XCTAssertTrue(fixture.transport.calls("message", "upload_slot").isEmpty, "no slot asked")
+        XCTAssertTrue(fixture.transport.calls("http", "upload").isEmpty, "nothing on the server")
+
+        try await fixture.service.send(item, account: fixture.account, chat: Self.chat)
+        XCTAssertEqual(fixture.transport.calls("http", "upload").count, 1, "up at Send")
+        let sent = try XCTUnwrap(fixture.transport.last("message", "send_file"))
+        XCTAssertEqual(sent.args["url"], .string(Self.getURL))
+        XCTAssertFalse(sent.args["hash"].stringValue.isEmpty, "a plain share carries its hash")
+    }
+
+    func testAFileOfAChatInTheClearRemovedBeforeSendNeverGoesUp() async throws {
+        let fixture = try await makeFixture()
+        fixture.backend.encrypt = false
+        let item = picked(fixture)
+
+        await fixture.service.stage(item, account: fixture.account, chat: Self.chat) { _ in }
+        await fixture.service.unstage(id: item.id, account: fixture.account)
+        await settle()
+
+        XCTAssertTrue(fixture.transport.calls("message", "upload_slot").isEmpty)
+        XCTAssertTrue(fixture.transport.calls("http", "upload").isEmpty)
+        XCTAssertNil(fixture.transport.last("message", "send_file"))
+        let listed = await fixture.service.pendingUploads(account: fixture.account, chat: Self.chat)
+        XCTAssertTrue(listed.isEmpty)
+    }
+
+    func testEncryptionTurnedOnAfterAPickInTheClearSendsItEncrypted() async throws {
+        let fixture = try await makeFixture()
+        fixture.backend.encrypt = false
+        let item = picked(fixture)
+        await fixture.service.stage(item, account: fixture.account, chat: Self.chat) { _ in }
+
+        fixture.backend.encrypt = true
+        try await fixture.service.send(item, account: fixture.account, chat: Self.chat)
+
+        XCTAssertEqual(fixture.transport.calls("http", "upload").count, 1, "the one upload, at Send")
+        let urls = fixture.transport.calls("message", "send_file").map { $0.args["url"] }
+        XCTAssertEqual(urls.count, 1)
+        XCTAssertTrue(Self.isShare(urls.first), "encrypted, as the message is")
+    }
+
+    func testEncryptionTurnedOffAfterAStagedUploadPutsItUpAgainInTheClear() async throws {
+        let fixture = try await makeFixture()
+        let item = picked(fixture)
+        await stageUp(item, fixture, Reports())
+
+        fixture.backend.encrypt = false
+        try await fixture.service.send(item, account: fixture.account, chat: Self.chat)
+
+        XCTAssertEqual(fixture.transport.calls("message", "upload_slot").count, 2, "up again")
+        XCTAssertEqual(fixture.transport.calls("http", "upload").count, 2)
+        let urls = fixture.transport.calls("message", "send_file").map { $0.args["url"] }
+        XCTAssertEqual(urls, [.string(Self.getURL)], "the encrypted url is never sent into a clear chat")
+    }
+
+    func testAnAlbumStagedEncryptedGoesUpAgainWhenTheChatTurnsClear() async throws {
+        let fixture = try await makeFixture()
+        let items = [picked(fixture, name: "a.png"), picked(fixture, name: "b.png")]
+        for item in items {
+            await stageUp(item, fixture, Reports())
+        }
+
+        fixture.backend.encrypt = false
+        try await fixture.service.sendAlbum(items, caption: nil, account: fixture.account, chat: Self.chat)
+
+        XCTAssertEqual(fixture.transport.calls("http", "upload").count, 4, "each up again")
+        let album = try XCTUnwrap(fixture.transport.last("message", "send_album"))
+        XCTAssertEqual(album.args["files"].arrayValue.map { $0["url"] }, [.string(Self.getURL), .string(Self.getURL)])
+    }
+
+    func testAChatTurnedClearBetweenTheAskAndTheSlotPutsNothingUp() async throws {
+        let fixture = try await makeFixture()
+        fixture.backend.asked = true
+        fixture.backend.encrypt = false
+        let item = picked(fixture)
+
+        let ahead = await fixture.service.stage(item, account: fixture.account, chat: Self.chat) { _ in }
+
+        XCTAssertFalse(ahead, "it waits for Send")
+        XCTAssertEqual(fixture.transport.calls("message", "upload_slot").count, 1)
+        XCTAssertTrue(fixture.transport.calls("http", "upload").isEmpty, "the clear slot is not put into")
+        let listed = await fixture.service.pendingUploads(account: fixture.account, chat: Self.chat)
+        XCTAssertTrue(listed.isEmpty)
+
+        fixture.backend.asked = nil
+        try await fixture.service.send(item, account: fixture.account, chat: Self.chat)
+        XCTAssertEqual(fixture.transport.last("message", "send_file")?.args["url"], .string(Self.getURL))
+    }
+}
+
+private extension AttachmentStagingTests {
+    /// The slot's file as an encrypted share names it: the key in the fragment.
+    static func isShare(_ url: JSONValue?) -> Bool {
+        url?.stringValue.hasPrefix("aesgcm://up.example.org/get/a.txt#") == true
     }
 }

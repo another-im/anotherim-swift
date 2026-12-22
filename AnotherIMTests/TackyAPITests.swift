@@ -179,6 +179,17 @@ final class TackyAPITests: XCTestCase {
         await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "r-album")
         let album = try XCTUnwrap(transport.last("message", "send_album"))
         XCTAssertEqual(album.args["reply_to_id"], "r-album")
+        XCTAssertEqual(album.args["silent"], .null, "said only when asked")
+
+        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], silent: true)
+        XCTAssertEqual(transport.last("message", "send_album")?.args["silent"].boolValue, true)
+
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.png", options: ChatSendOptions(silent: true, spoiler: "kompot"))
+        let hidden = try XCTUnwrap(transport.last("message", "send_file"))
+        XCTAssertEqual(hidden.args["silent"].boolValue, true)
+        XCTAssertEqual(hidden.args["spoiler"].boolValue, true)
+        XCTAssertEqual(hidden.args["spoiler_hint"], "kompot")
+        XCTAssertEqual(file.args["spoiler"], .null)
     }
 
     /// a correction the backend refuses is an error, not a quiet nothing (2026-11-20: on the mac an edit went at the second try)

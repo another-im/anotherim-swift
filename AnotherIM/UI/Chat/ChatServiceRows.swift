@@ -89,7 +89,7 @@ struct ChatUnreadableRunRow: View {
         .padding(.horizontal, SharedStyle.Space.x24)
         .padding(.vertical, SharedStyle.Space.x4)
         .accessibilityHint(String(localized: "Chat.unreadable.title", defaultValue: "Messages this device cannot read"))
-        .sheet(isPresented: $isExplaining) {
+        .sharedSheet(isPresented: $isExplaining) {
             ChatUnreadableRunSheet(crypto: run.crypto)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)

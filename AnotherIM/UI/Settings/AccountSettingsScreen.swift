@@ -5,7 +5,8 @@ import UIKit
 
 /// One account's page (settings categories note, 2026-12-02): the profile (picture, name edited in place, the
 /// address copied by a tap), the status and who sees the profile; Account (on, the WebSocket URL, the passwords,
-/// Back up); Devices (Link a device, Verify my devices, Sessions); Contacts and networks (Blocked); Actions, red.
+/// Back up); Devices (Link a device, Verify my devices, Sessions); Contacts and networks (Networks, its Privacy,
+/// Blocked); Actions, red.
 ///
 struct AccountSettingsScreen: View {
     @Environment(\.router) private var router
@@ -54,7 +55,7 @@ struct AccountSettingsScreen: View {
             guard let item else { return }
             Task { await importAvatar(item) }
         }
-        .sheet(isPresented: $showsServerPasswordSheet) {
+        .sharedSheet(isPresented: $showsServerPasswordSheet) {
             AccountPasswordSheet(
                 title: String(localized: .settingsAccountPasswordChange),
                 footer: String(localized: "Settings.Account.password.serverFooter", defaultValue: "Changed at the server (XEP-0077) and kept here")
@@ -67,7 +68,7 @@ struct AccountSettingsScreen: View {
                 }
             }
         }
-        .sheet(isPresented: $showsStoredPasswordSheet) {
+        .sharedSheet(isPresented: $showsStoredPasswordSheet) {
             AccountPasswordSheet(
                 title: String(localized: "Settings.Account.password.stored", defaultValue: "Stored password"),
                 footer: String(
@@ -83,10 +84,10 @@ struct AccountSettingsScreen: View {
                 }
             }
         }
-        .sheet(isPresented: $showsBackupSheet) {
+        .sharedSheet(isPresented: $showsBackupSheet) {
             BackupExportSheet(appEnv: env)
         }
-        .sheet(isPresented: $showsEndpointSheet) {
+        .sharedSheet(isPresented: $showsEndpointSheet) {
             AccountEndpointSheet(current: viewModel.savedWebsocketURL, error: SignInModel.websocketURLError(for:)) { value in
                 showsEndpointSheet = false
                 viewModel.websocketURL = value
@@ -253,28 +254,25 @@ private extension AccountSettingsScreen {
                     SessionsScreen(appEnv: env, account: account.bareJID)
                 }
             }
-            HistorySyncRow(sync: env.historySync, account: account.bareJID) {
-                router.showScreen(.push) { _ in
-                    HistorySyncPage(sync: env.historySync, account: account.bareJID) {
-                        router.showScreen(.push) { _ in
-                            AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
-                        }
-                    }
-                }
-            }
+            HistorySyncRow(sync: env.historySync, account: account.bareJID)
         }
     }
 
     func contactsSection(_ account: AccountRecord) -> some View {
         KitSection(title: String(localized: "Settings.Account.contactsAndNetworks", defaultValue: "Contacts and networks")) {
-            SettingsLinkRow(icon: .blocked, title: String(localized: .settingsAccountBlockingHeader)) {
-                router.showScreen(.push) { _ in
-                    BlockedContactsScreen(appEnv: env, account: account.bareJID)
-                }
-            }
             SettingsLinkRow(icon: .network, title: String(localized: "Networks.title", defaultValue: "Networks")) {
                 router.showScreen(.push) { _ in
                     NetworksScreen(account: account.bareJID)
+                }
+            }
+            SettingsLinkRow(icon: .privacy, title: SettingsPage.privacy.title) {
+                router.showScreen(.push) { _ in
+                    AccountPrivacyScreen(account: account.bareJID)
+                }
+            }
+            SettingsLinkRow(icon: .blocked, title: String(localized: .settingsAccountBlockingHeader)) {
+                router.showScreen(.push) { _ in
+                    BlockedContactsScreen(appEnv: env, account: account.bareJID)
                 }
             }
         }

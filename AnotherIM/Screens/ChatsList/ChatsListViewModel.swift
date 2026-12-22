@@ -115,7 +115,8 @@ final class ChatsListViewModel: ObservableObject {
     /// Every row the backend gave, per account, unsorted and unfiltered:
     /// a row the list does not draw (`isListed`) is kept all the same.
     private var allChats: [BareJID: [String: ChatListItem]] = [:]
-    private var blockedJIDs: [BareJID: Set<String>] = [:]
+    /// published: a contact's row stays when blocked, only its mark changes
+    @Published private var blockedJIDs: [BareJID: Set<String>] = [:]
     private var enabledOwners: Set<BareJID> = []
     private var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
@@ -176,7 +177,7 @@ final class ChatsListViewModel: ObservableObject {
 
     var hasAnyChats: Bool {
         allChats.values.contains { rows in
-            rows.values.contains { ChatsListViewModel.isListed($0.entry) && !isBlocked($0) }
+            rows.values.contains { ChatsListViewModel.isListed($0.entry) && !isClosedByBlock($0) }
         }
     }
 
@@ -199,7 +200,23 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     func isBlocked(_ item: ChatListItem) -> Bool {
-        item.blockKey != item.owner.rawValue && blockedJIDs[item.owner, default: []].contains(item.blockKey)
+        let blocked = blockedJIDs[item.owner, default: []]
+        guard let room = item.entry.privateRoom, let api = try? appEnv.api() else {
+            return !item.entry.isRoom && item.blockKey != item.owner.rawValue && blocked.contains(item.blockKey)
+        }
+        // a room's private chat: who holds the nick now is not known here, who wrote last is
+        return PrivateChatBlock.isBlocked(
+            chat: item.entry.jid,
+            person: PrivateChatBlock.person(nick: item.entry.privateNick, occupant: nil, lastID: item.entry.lastOccupantID),
+            blocked: blocked,
+            hidden: api.sync.entries(item.owner.rawValue, prefix: ChatHiddenSenders.prefix(room.rawValue))
+        )
+    }
+
+    /// A room's private chat goes from the list, the search and the count while blocked: its server refuses nothing. A
+    /// contact's stays with its mark (anotherim-js views/chat-list.ts).
+    private func isClosedByBlock(_ item: ChatListItem) -> Bool {
+        item.entry.isPrivateInRoom && isBlocked(item)
     }
 
     /// A screen that opens a chat with only a JID: the row, when the list has it.
@@ -252,12 +269,20 @@ final class ChatsListViewModel: ObservableObject {
     func block(_ item: ChatListItem) async {
         guard !item.isSelfChat, let api = try? appEnv.api() else { return }
         // No error surface on the list; `blocking Changed` redraws either way.
-        try? await api.block(item.owner.rawValue, jids: [item.entry.bareJID])
+        if item.entry.isPrivateInRoom {
+            try? await PrivateChatBlock.block(api: api, acc: item.owner.rawValue, chat: item.entry.jid, lastID: item.entry.lastOccupantID)
+        } else {
+            try? await api.block(item.owner.rawValue, jids: [item.entry.bareJID])
+        }
     }
 
     func unblock(_ item: ChatListItem) async {
         guard let api = try? appEnv.api() else { return }
-        try? await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
+        if item.entry.isPrivateInRoom {
+            try? await PrivateChatBlock.unblock(api: api, acc: item.owner.rawValue, chat: item.entry.jid, lastID: item.entry.lastOccupantID)
+        } else {
+            try? await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
+        }
     }
 
     func mute(_ item: ChatListItem, choice: MuteChoice) async {
@@ -277,7 +302,8 @@ final class ChatsListViewModel: ObservableObject {
 
     /// "Mark as read" from the row: the read point moves to the newest
     /// message as if the chat had been read to its end (`ChatViewModel`'s
-    /// `markReadIfReading`); the backend's row brings the count down.
+    /// `markReadIfReading`), and every row a correction made unread again is
+    /// read; the backend's row brings the count down.
     func markRead(_ item: ChatListItem) async {
         // Marked unread with nothing really unread: only the mark goes.
         if item.entry.unread == 0, item.entry.markedUnread {
@@ -286,13 +312,32 @@ final class ChatsListViewModel: ObservableObject {
         // A message's stamp only (as web): `mark_displayed` finds no row at
         // a bare activity stamp and would send nothing. A mark goes with the
         // read (libtacky takes it away on `mark_own_read`).
-        guard item.entry.unread > 0, !isBlocked(item), let last = item.entry.lastMessage, last.timestamp > 0, !last.rowID.isEmpty,
+        guard item.entry.unread > 0, let last = item.entry.lastMessage, last.timestamp > 0, !last.rowID.isEmpty,
               let api = try? appEnv.api() else { return }
-        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
-        // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
-        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
-        ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
+        let acc = item.owner.rawValue
+        let chat = item.entry.jid
+        // only rows unread again: the read point stays, the peer is not told again
+        if item.entry.unread > item.entry.unreadAgain {
+            await api.messageMarkOwnRead(acc, chat: chat, id: last.rowID)
+            // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
+            await api.messageMarkDisplayed(acc, chat: chat, id: last.rowID)
+        }
+        if item.entry.unreadAgain > 0 { await Self.readAgainRows(api, acc: acc, chat: chat) }
+        ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID, isPrivate: item.entry.isPrivateInRoom)
     }
+
+    /// `mark_own_read` reads the one row it names, so the oldest unread again is asked for and read until none is
+    /// left; a row that stays named, or the cap, ends it
+    private static func readAgainRows(_ api: TackyAPI, acc: String, chat: String) async {
+        var read = ""
+        for _ in 0 ..< againReadCap {
+            guard let again = try? await api.messageUnreadAgain(acc, chat: chat), again.id != read else { return }
+            read = again.id
+            await api.messageMarkOwnRead(acc, chat: chat, id: again.id)
+        }
+    }
+
+    private static let againReadCap = 100
 
     /// "Mark as unread" (libtacky 1.2.5): a dot until the chat is read, here
     /// or on the account's other devices. A refusal leaves the row as it was.
@@ -428,31 +473,43 @@ private extension ChatsListViewModel {
         enabledOwners = owners
         pruneOwners(keeping: owners)
 
+        // side by side: an account whose list is slow holds no other's
+        let loads = accounts.map { account in
+            Task { try await loadOwner(account.bareJID, generation: generation, runtime: runtime) }
+        }
         var failure: (any Error)?
-        for account in accounts {
-            guard !Task.isCancelled else { throw CancellationError() }
-            let owner = account.bareJID
-            if case .ready = await runtime.state(for: owner) {
-                readyOwners.insert(owner)
+        try await withTaskCancellationHandler {
+            for load in loads {
+                do {
+                    try await load.value
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    failure = failure ?? error
+                }
             }
-            let blockingChanged = await loadBlocking(for: owner, runtime: runtime)
-            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-            var landed = false
-            do {
-                landed = try await loadChats(for: owner, runtime: runtime)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                failure = failure ?? error
-            }
-            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+        } onCancel: {
+            for load in loads { load.cancel() }
+        }
+        if let failure { throw failure }
+    }
+
+    private func loadOwner(_ owner: BareJID, generation: UInt64, runtime: XMPPRuntime) async throws {
+        try Task.checkCancellation()
+        if case .ready = await runtime.state(for: owner) {
+            readyOwners.insert(owner)
+        }
+        let blockingChanged = await loadBlocking(for: owner, runtime: runtime)
+        guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+        var landed = false
+        defer {
             // A list that landed counted with the block list already.
-            if blockingChanged, !landed {
+            if generation == accountScopeGeneration, enabledOwners.contains(owner), blockingChanged, !landed {
                 updateUnreadCount()
                 applyFilter()
             }
         }
-        if let failure { throw failure }
+        landed = try await loadChats(for: owner, runtime: runtime)
     }
 
     /// `chatlist get` for one account, as one step of the ordered path: the
@@ -528,7 +585,7 @@ private extension ChatsListViewModel {
     func loadBlocking(for owner: BareJID, runtime: XMPPRuntime) async -> Bool {
         guard let list = try? await runtime.api.blockingList(owner.rawValue) else { return false }
         guard enabledOwners.contains(owner) else { return false }
-        let blocked = Set(list.map { $0.lowercased() })
+        let blocked = Set(list.map(BlockedEntry.folded))
         guard blockedJIDs[owner] != blocked else { return false }
         blockedJIDs[owner] = blocked
         return true
@@ -562,7 +619,8 @@ extension ChatsListViewModel {
     /// presence, OMEMO and message traffic never wakes the list.
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .tagsChanged, .chatListItem, .draftStored, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
+        case .tagsChanged, .chatListItem, .draftStored, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState,
+            .messageOwnRead, .hiddenSenders:
             return true
 
         case .messageBlocked(_, let reason):
@@ -637,7 +695,14 @@ private extension ChatsListViewModel {
             scheduleReload(for: owner, runtime: runtime)
 
         case .blockingChanged(let list):
-            blockedJIDs[owner] = Set(list.map { $0.lowercased() })
+            appEnv.noteBlocked(account: owner, list: list)
+            blockedJIDs[owner] = Set(list.map(BlockedEntry.folded))
+            updateUnreadCount()
+            applyFilter()
+
+        case .hiddenSenders(let room):
+            // a room's private chats read blocked by its hidden people (PrivateChatBlock)
+            guard allChats[owner]?.values.contains(where: { $0.entry.privateRoom?.rawValue.lowercased() == room.lowercased() }) == true else { return }
             updateUnreadCount()
             applyFilter()
 
@@ -681,7 +746,9 @@ private extension ChatsListViewModel {
             // `AppPushThread`) when the burst lands. A catch-up says this
             // for every chat it touched; one look at the delivered ones for
             // all of them, not one each.
-            pendingReadThreads.insert(ChatNotificationWithdrawal.thread(account: owner, chat: ChatEntry.stripJoin(jid)))
+            let chat = ChatEntry.stripJoin(jid)
+            let isPrivate = allChats[owner]?[jid]?.entry.isPrivateInRoom ?? false
+            pendingReadThreads.insert(ChatNotificationWithdrawal.thread(account: owner, chat: chat, isPrivate: isPrivate))
             scheduleFlush()
 
         default:
@@ -777,7 +844,7 @@ private extension ChatsListViewModel {
     }
 
     /// The tab's badge (anotherim-js's unread.ts): the unread messages of
-    /// the listed, unblocked chats, leaving out a chat while it is muted (the
+    /// the listed chats, leaving out a chat while it is muted (the
     /// expiry applied) -- mentions in it included, since a muted chat is
     /// quiet whatever it holds. The folder chips count differently on
     /// purpose (`alertsUnread`: chats, a muted one for a mention).
@@ -793,7 +860,7 @@ private extension ChatsListViewModel {
                     soonest = end
                 }
             }
-            for item in rows.values where item.entry.unread > 0 && ChatsListViewModel.isListed(item.entry) && !isBlocked(item) {
+            for item in rows.values where item.entry.unread > 0 && ChatsListViewModel.isListed(item.entry) && !isClosedByBlock(item) {
                 let entry = item.entry
                 if entry.isMuted(at: now) {
                     menuBarUnread = menuBarUnread || entry.unreadMentions > 0
@@ -802,7 +869,7 @@ private extension ChatsListViewModel {
                 menuBarUnread = true
                 let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
                 total = overflow ? UInt64.max : value
-                byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID), default: 0] += entry.unread
+                byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID, isPrivate: entry.isPrivateInRoom), default: 0] += entry.unread
             }
         }
         if totalUnreadCount != total {
@@ -853,7 +920,7 @@ private extension ChatsListViewModel {
         items.sorted { precedes($0.entry, $1.entry) }
     }
 
-    /// The rows drawn: listed, not blocked, matching the search; published
+    /// The rows drawn: listed, matching the search; published
     /// only when they changed.
     func applyFilter() {
         neighborChats.removeAll()
@@ -869,7 +936,7 @@ private extension ChatsListViewModel {
         var result: [BareJID: [ChatListItem]] = [:]
         for (owner, rows) in allChats {
             let items = rows.values
-                .filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) && !isBlocked($0) }
+                .filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) && !isClosedByBlock($0) }
             for item in items where ChatsListViewModel.alertsUnread(item.entry, at: now) {
                 for candidate in folders where ChatsListViewModel.folder(candidate.id, shows: item, filter: folderFilters[candidate.id], at: now) {
                     counts[candidate.id, default: 0] += 1
@@ -901,8 +968,16 @@ private extension ChatsListViewModel {
         return ContinuousClock.now - landed.at < ChatsListViewModel.reseedFreshness
     }
 
-    func isBlocked(_ jid: String, owner: BareJID) -> Bool {
-        jid.lowercased() != owner.rawValue && blockedJIDs[owner, default: []].contains(jid.lowercased())
+    /// Whether a found message sits in a room's private chat closed by a block; one with no row by who sent it.
+    func isClosedByBlock(_ message: TackyMessage, chat jid: String, owner: BareJID) -> Bool {
+        if let item = allChats[owner]?[jid] { return isClosedByBlock(item) }
+        guard let entry = ChatEntry.privateMessage(jid: jid), let room = entry.privateRoom, let api = try? appEnv.api() else { return false }
+        return PrivateChatBlock.isBlocked(
+            chat: jid,
+            person: PrivateChatBlock.person(nick: entry.privateNick, occupant: nil, lastID: message.isOutgoing ? "" : message.occupantID),
+            blocked: blockedJIDs[owner, default: []],
+            hidden: api.sync.entries(owner.rawValue, prefix: ChatHiddenSenders.prefix(room.rawValue))
+        )
     }
 }
 
@@ -919,7 +994,7 @@ extension ChatsListViewModel {
         var result: [BareJID: [ChatListItem]] = [:]
         for (owner, rows) in allChats {
             let shown = rows.values.filter { item in
-                ChatsListViewModel.isShown(item.entry, searching: false) && !isBlocked(item)
+                ChatsListViewModel.isShown(item.entry, searching: false) && !isClosedByBlock(item)
                     && ChatsListViewModel.folder(folder, shows: item, filter: filter, at: now)
             }
             if !shown.isEmpty {
@@ -1006,10 +1081,8 @@ private extension ChatsListViewModel {
                 owner.rawValue, chat: nil, query: query, limit: ChatListMessageHit.pageSize, tag: "chatlist/search"
             ) else { continue }
             guard !Task.isCancelled else { return }
-            // A room's private chat (`room@host/nick`, the one chat JID with a
-            // resource) has no screen a bare JID opens, so it is not offered.
             for (message, jid) in zip(page.messages, page.chatJIDs)
-            where !jid.isEmpty && !ChatEntry.stripJoin(jid).contains("/") && !isBlocked(ChatEntry.stripJoin(jid), owner: owner) {
+            where !jid.isEmpty && !isClosedByBlock(message, chat: jid, owner: owner) {
                 hits.append(ChatListMessageHit(owner: owner, chatJID: jid, message: message))
             }
         }
@@ -1030,8 +1103,8 @@ private extension ChatsListViewModel {
 /// notification's identifier, which iOS sets (a random id, or the push's
 /// `apns-collapse-id`) and which names no chat.
 enum ChatNotificationWithdrawal {
-    static func thread(account: BareJID, chat: String) -> String {
-        AppPushThread.identifier(account: account.rawValue, chat: chat)
+    static func thread(account: BareJID, chat: String, isPrivate: Bool = false) -> String {
+        AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate)
     }
 
     /// The identifiers of the delivered notices in `thread`.
@@ -1044,8 +1117,8 @@ enum ChatNotificationWithdrawal {
         delivered.filter { threads.contains($0.thread) }.map(\.identifier)
     }
 
-    static func withdraw(account: BareJID, chat: String) {
-        withdraw(threads: [Self.thread(account: account, chat: chat)])
+    static func withdraw(account: BareJID, chat: String, isPrivate: Bool = false) {
+        withdraw(threads: [Self.thread(account: account, chat: chat, isPrivate: isPrivate)])
     }
 
     /// The delivered notices in any of `threads`, looked up once for them all.

@@ -6,9 +6,28 @@ import Foundation
 /// without a scheme only where it plainly names a site, so `main.rs`,
 /// `user.id` and a JID stay words. A mention's link is no address: it
 /// carries the mention's `xmpp:` URI under `mentionScheme`, which the chat
-/// opens as the person's card, never handing it to the system.
+/// opens as the person's card, never handing it to the system. A hidden
+/// link's words (https://ns.another.im/spans/0) carry their address under
+/// `hiddenScheme`, so the chat asks before it opens, the address shown;
+/// a spoiler's words carry `veilURL`, which shows them.
 enum BodyLinks {
     static let mentionScheme = "anotherim-mention"
+    static let hiddenScheme = "anotherim-hidden"
+    static let veilURL = URL(string: "anotherim-veil:show")
+    /// the most spans of one message drawn, libtacky's own limit
+    static let maxSpans = 64
+
+    /// What a span makes of the words under it.
+    enum SpanMark: Equatable {
+        case spoiler
+        /// the address the words stand for
+        case link(URL)
+    }
+
+    struct Span: Equatable {
+        let range: Range<String.Index>
+        let mark: SpanMark
+    }
 
     /// the most mentions of one message drawn: the list is the sender's, a message names far fewer
     static let maxMentions = 256
@@ -16,23 +35,134 @@ enum BodyLinks {
     /// The link a mention's words carry, nil where it names nobody to open:
     /// the whole room, a role, or an occupant id of someone not in the room.
     static func mentionURL(_ mention: TackyTypes.Mention) -> URL? {
-        guard mention.kind ?? .user == .user, !mention.uri.isEmpty,
-              let encoded = mention.uri.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
-        else { return nil }
-        return URL(string: "\(mentionScheme):\(encoded)")
+        guard mention.kind ?? .user == .user, !mention.uri.isEmpty else { return nil }
+        return carrying(mention.uri, scheme: mentionScheme)
     }
 
     /// The `xmpp:` URI a mention's link carries.
     static func mentionURI(of url: URL) -> String? {
-        guard url.scheme == mentionScheme else { return nil }
-        return String(url.absoluteString.dropFirst(mentionScheme.count + 1)).removingPercentEncoding
+        carried(by: url, scheme: mentionScheme)
+    }
+
+    /// The link a hidden link's words carry.
+    static func hiddenURL(_ address: URL) -> URL? {
+        carrying(address.absoluteString, scheme: hiddenScheme)
+    }
+
+    /// The address a hidden link's words stand for.
+    static func hiddenAddress(of url: URL) -> URL? {
+        carried(by: url, scheme: hiddenScheme).flatMap(URL.init(string:))
+    }
+
+    private static func carrying(_ text: String, scheme: String) -> URL? {
+        text.addingPercentEncoding(withAllowedCharacters: .alphanumerics).flatMap { URL(string: "\(scheme):\($0)") }
+    }
+
+    private static func carried(by url: URL, scheme: String) -> String? {
+        guard url.scheme == scheme else { return nil }
+        return String(url.absoluteString.dropFirst(scheme.count + 1)).removingPercentEncoding
+    }
+
+    // MARK: Spans
+
+    /// The row's hidden links and spoilers where they stand in `body`, in
+    /// order: one outside the text, empty, cutting a character or over one
+    /// before it is left out, and so is a link to anything but `schemes`
+    /// (anotherim-js linkify.ts `spanRanges`).
+    static func spans(_ spans: [TackyTypes.Span], in body: String) -> [Span] {
+        guard !spans.isEmpty else { return [] }
+        let places = Array(body.unicodeScalars.indices) + [body.endIndex]
+        var out: [Span] = []
+        for span in spans.prefix(maxSpans).sorted(by: { $0.begin < $1.begin }) {
+            guard span.begin >= 0, span.end > span.begin, span.end < places.count,
+                  let low = places[span.begin].samePosition(in: body), let high = places[span.end].samePosition(in: body),
+                  low >= out.last?.range.upperBound ?? body.startIndex
+            else { continue }
+            switch span.kind {
+            case "spoiler":
+                out.append(Span(range: low ..< high, mark: .spoiler))
+
+            case "link":
+                guard let href = span.href, let address = URL(string: href), let scheme = address.scheme?.lowercased(),
+                      schemes.contains(scheme)
+                else { continue }
+                out.append(Span(range: low ..< high, mark: .link(address)))
+
+            default:
+                continue
+            }
+        }
+        return out
+    }
+
+    /// What a span's words are drawn with: a spoiler's not at all, on a
+    /// wash, until tapped; a hidden link's as an address is.
+    static func attributes(_ mark: SpanMark, ink: StyledInk) -> AttributeContainer {
+        var container = AttributeContainer()
+        switch mark {
+        case .spoiler:
+            container.link = veilURL
+            container.foregroundColor = .clear
+            container.backgroundColor = ink.veil
+
+        case .link(let address):
+            container.link = hiddenURL(address)
+            container.foregroundColor = ink.mention
+            if ink.underlinesLinks { container.underlineStyle = .single }
+        }
+        return container
+    }
+
+    static func isVeiled(_ text: AttributedString) -> Bool {
+        text.runs.contains { $0.link == veilURL }
+    }
+
+    /// The text with its spoilers shown.
+    static func unveiled(_ text: AttributedString) -> AttributedString {
+        var out = text
+        for run in text.runs where run.link == veilURL {
+            out[run.range].link = nil
+            out[run.range].foregroundColor = nil
+            out[run.range].backgroundColor = nil
+        }
+        return out
+    }
+
+    /// The text as it is said aloud and in one line: a spoiler's words not in it.
+    static func veiled(_ body: String, spans: [TackyTypes.Span]) -> String {
+        let hidden = Self.spans(spans, in: body).filter { $0.mark == .spoiler }
+        guard !hidden.isEmpty else { return body }
+        var out = ""
+        var at = body.startIndex
+        for span in hidden {
+            out += body[at ..< span.range.lowerBound]
+            out += String(body[span.range].map { $0.isWhitespace ? $0 : veilCharacter })
+            at = span.range.upperBound
+        }
+        return out + body[at...]
+    }
+
+    static let veilCharacter: Character = "▒"
+
+    /// A veiled text for VoiceOver: "Spoiler" where its words are.
+    static func spoken(_ text: AttributedString) -> String {
+        text.runs.map { run in
+            run.link == veilURL ? ChatMessagePreview.spoilerWord("") : String(text[run.range].characters)
+        }
+        .joined()
     }
 
     /// A body as written: its mentions in bold and tinted, its addresses
-    /// as links, a mention winning over an address it overlaps.
-    static func plain(_ body: String, mentions: [TackyTypes.Mention], ink: StyledInk) -> AttributedString {
+    /// as links, a mention winning over an address it overlaps, a span
+    /// over both.
+    static func plain(_ body: String, mentions: [TackyTypes.Mention], spans: [TackyTypes.Span] = [], ink: StyledInk) -> AttributedString {
         var text = AttributedString(body)
         var taken: [Range<String.Index>] = []
+        for span in Self.spans(spans, in: body) {
+            guard let marked = Range<AttributedString.Index>(span.range, in: text) else { continue }
+            taken.append(span.range)
+            text[marked].mergeAttributes(attributes(span.mark, ink: ink))
+        }
         let mentions = mentions.prefix(maxMentions)
         for (mention, range) in zip(mentions, ranges(of: mentions, in: body)) {
             guard let range, !taken.contains(where: { $0.overlaps(range) }),

@@ -126,17 +126,10 @@ enum ChatListTagFilter {
     /// Whether `row` passes `online`: a room, a private chat in one, the
     /// self chat, or a contact with some presence that is not offline.
     private static func isOnline(_ row: ChatEntry, account: String) -> Bool {
-        if row.groupchat || isPrivateInRoom(row) { return true }
+        if row.groupchat || row.isPrivateInRoom { return true }
         if row.selfChat || chatKey(row.jid) == normalized(account) { return true }
         let presence = row.raw["presence"].stringValue
         return !presence.isEmpty && presence != "offline"
-    }
-
-    /// anotherim-js's `isPm`: the row's flag, else a resource on a JID that
-    /// is no room's -- but not a secret chat's, whose JID has one too.
-    private static func isPrivateInRoom(_ row: ChatEntry) -> Bool {
-        if row.kind == "secret" || row.kind == "mtproto" { return false }
-        return row.raw["pm"].boolValue || (!row.groupchat && row.jid.contains("/") && !row.jid.hasSuffix("?join"))
     }
 
     private static func hasValue(_ value: JSONValue) -> Bool {

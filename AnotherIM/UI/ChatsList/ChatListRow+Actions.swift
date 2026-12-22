@@ -35,17 +35,17 @@ extension ChatListRow {
             )
         }
         // a room's leave is its close, below
-        if !entry.isRoom, !item.isSelfChat {
+        if model.canBlock, !entry.isRoom, !item.isSelfChat {
             if model.isBlocked {
                 entries.append(.item(KitMenuItem(
                     id: "unblock",
-                    title: String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"),
+                    title: BlockQuestion.unblock,
                     systemImage: "hand.raised.slash"
                 ) { onAction(.unblock) }))
             } else {
                 entries.append(.item(KitMenuItem(
                     id: "block",
-                    title: String(localized: "ChatsList.actions.block"),
+                    title: BlockQuestion.action,
                     systemImage: "hand.raised.fill",
                     role: .destructive
                 ) { onAction(.block) }))

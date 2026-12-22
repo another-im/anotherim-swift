@@ -2,7 +2,7 @@ import SwiftfulRouting
 import SwiftUI
 
 /// One call in the list: the peer's picture, their name and the time, under them the direction, audio or video, the
-/// outcome (red when missed or failed) and how long it lasted; the call again button at the trailing edge. The row
+/// outcome (red when missed or failed) and how long it lasted; at the trailing edge Call again, a voice call. The row
 /// opens the peer's card; a swipe from the trailing edge deletes the call from the list.
 struct CallHistoryRow: View {
     @EnvironmentObject private var env: AppEnvironment
@@ -43,7 +43,7 @@ struct CallHistoryRow: View {
                 }
                 .buttonStyle(KitRowButtonStyle())
                 KitBarButton(
-                    systemImage: item.call.video ? "video" : "phone",
+                    systemImage: "phone",
                     label: String(localized: "CallsList.action.callAgain", defaultValue: "Call again"),
                     action: callAgain
                 )

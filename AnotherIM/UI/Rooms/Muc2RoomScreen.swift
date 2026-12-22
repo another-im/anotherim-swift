@@ -79,7 +79,7 @@ struct Muc2RoomScreen: View {
             router.showStatusToast(.warning(title: notice))
             voice.notice = nil
         }
-        .sheet(item: $sheet, content: sheetBody)
+        .sharedSheet(item: $sheet, content: sheetBody)
         .alert(questionTitle, isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { asked in
             Button(String(localized: .globalCancel), role: .cancel) {}
             switch asked {

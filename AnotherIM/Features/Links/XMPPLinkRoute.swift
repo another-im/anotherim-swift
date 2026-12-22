@@ -20,8 +20,8 @@ import Foundation
 ///   `command`, ...), which libtacky reads and this app does not act on yet.
 enum XMPPLinkRoute: Equatable, Sendable {
     case login(uri: String, jid: String)
-    case invitation(uri: String)
-    case join(room: String, password: String?, uri: String)
+    case invitation(uri: String, jid: String)
+    case join(room: String, password: String?)
     case chat(jid: String, body: String?)
     case contact(jid: String, name: String?)
     case register(domain: String, username: String, uri: String, invitation: Bool)
@@ -38,7 +38,7 @@ enum XMPPLinkRoute: Equatable, Sendable {
             // A token makes it an invitation; without one it is only an
             // address to add, as XEP-0147's `roster` always was.
             if !link.preauth.isEmpty {
-                return .invitation(uri: uri)
+                return .invitation(uri: uri, jid: bare)
             }
             return .contact(jid: bare, name: nonEmpty(link.name))
 
@@ -46,7 +46,7 @@ enum XMPPLinkRoute: Equatable, Sendable {
             return .contact(jid: bare, name: nil)
 
         case "join":
-            return .join(room: bare, password: nonEmpty(link.params["password"]), uri: uri)
+            return .join(room: bare, password: nonEmpty(link.params["password"]))
 
         case "message":
             return .chat(jid: bare, body: nonEmpty(link.params["body"]))
@@ -134,6 +134,40 @@ enum XMPPLinkRoute: Equatable, Sendable {
     }
 }
 
+// MARK: - The question
+
+/// What is asked before a link's address hears from us, as whoever made the link would learn who followed it
+/// (anotherim-js `#askChatLink` and `#askDeepLink`); none for an address already among the chats or the contacts.
+/// A room's is said by the join sheet itself (`JoinRoomSheet.isUnknownLink`).
+/// The message names the server whole: the system cuts a long title, and the server is at its end
+struct XMPPLinkQuestion: Equatable {
+    let title: String
+    let message: String
+    let confirm: String
+
+    init?(_ route: XMPPLinkRoute, known: Bool) {
+        guard !known else { return nil }
+        switch route {
+        case .chat(let jid, _):
+            let server = (try? BareJID(jid))?.domain ?? jid
+            title = String(localized: "Links.ask.chat", defaultValue: "Open a chat with \(jid)?")
+            message = String(localized: "Links.ask.chat.message", defaultValue: "\(server) will see your address")
+            confirm = String(localized: "ContactInfo.tile.openChat")
+
+        case .contact(let jid, _), .invitation(_, let jid):
+            title = String(localized: "Links.ask.contact", defaultValue: "Add \(jid) as a contact?")
+            message = jid + "\n" + String(
+                localized: "Links.ask.contact.message",
+                defaultValue: "They get your address and, once accepted, see when you are online. Continue only if you know them"
+            )
+            confirm = String(localized: "Chat.card.contact.add", defaultValue: "Add contact")
+
+        case .join, .login, .register, .unsupported:
+            return nil
+        }
+    }
+}
+
 // MARK: - The account
 
 /// The account a link acts from (web's `Store.#accountOf`, which opens a
@@ -161,6 +195,39 @@ enum XMPPLinkOwner {
         }
         return ranked.first?.account
     }
+
+    struct Found {
+        let account: BareJID
+        /// the chat's row, where the account's list has it
+        let entry: ChatEntry?
+        /// the address is among the account's chats or contacts
+        let knows: Bool
+    }
+
+    /// The account of `enabled` a link to `target` acts from, by what the backend keeps here: nothing is sent
+    /// to anyone.
+    static func find(_ target: BareJID?, among enabled: [BareJID], authority: BareJID?, runtime: XMPPRuntime) async -> Found? {
+        // Named by the link: only its own list is read.
+        let asked = authority.flatMap { enabled.contains($0) ? [$0] : nil } ?? enabled
+        var candidates: [Candidate] = []
+        var entries: [BareJID: ChatEntry] = [:]
+        for account in asked {
+            var knows = false
+            if let target {
+                let rows = (try? await runtime.api.chatList(account.rawValue)) ?? []
+                if let row = rows.first(where: { RoomAddress.sameChat($0.jid, target.rawValue) }) {
+                    entries[account] = row
+                    knows = true
+                } else if let roster = try? await runtime.api.rosterGet(account.rawValue) {
+                    knows = roster.contains { (try? BareJID($0.jid)) == target }
+                }
+            }
+            let connected = await runtime.state(for: account).permitsOnlineActions
+            candidates.append(Candidate(account: account, connected: connected, knows: knows))
+        }
+        guard let account = pick(candidates, authority: authority) else { return nil }
+        return Found(account: account, entry: entries[account], knows: candidates.contains { $0.account == account && $0.knows })
+    }
 }
 
 // MARK: - The inbox
@@ -180,9 +247,49 @@ final class XMPPLinkInbox: ObservableObject {
         /// Already explained (or handed in by a screen that explained it
         /// itself): a screen that cannot act on it keeps it without a word.
         var quiet: Bool
+        /// joining was asked about by the screen that handed it in
+        let asked: Bool
     }
 
     @Published private(set) var pending: Pending?
+    /// what is asked or said about a link now (`xmppLinkAlerts`)
+    @Published var alert: XMPPLinkAlert?
+    /// an address is being asked about, for longer than `noticeAfter`: a quick answer shows nothing
+    @Published private(set) var isChecking = false
+    private var checking: Task<Void, Never>?
+
+    /// anotherim-js `toastWhile`
+    static let noticeAfter: Duration = .milliseconds(300)
+
+    /// One at a time: another while one is up is dropped, never put under the words of the first
+    func show(_ alert: XMPPLinkAlert) {
+        guard self.alert == nil else { return }
+        self.alert = alert
+    }
+
+    /// `then` with what `identify` answers, nil when it could not be asked; the newest link's only
+    func check(
+        _ identify: @escaping @Sendable () async throws -> TackyTypes.AddressIdentity,
+        then: @escaping @MainActor (TackyTypes.AddressIdentity?) -> Void
+    ) {
+        stopChecking()
+        checking = Task {
+            let notice = Task {
+                try? await Task.sleep(for: Self.noticeAfter)
+                if !Task.isCancelled { isChecking = true }
+            }
+            let id = try? await identify()
+            notice.cancel()
+            guard !Task.isCancelled else { return }
+            isChecking = false
+            then(id)
+        }
+    }
+
+    func stopChecking() {
+        checking?.cancel()
+        isChecking = false
+    }
 
     /// A URL the system opened the app with; anything but `xmpp:` is not ours.
     func receive(_ url: URL) {
@@ -191,10 +298,10 @@ final class XMPPLinkInbox: ObservableObject {
 
     /// Hold `text` when it is an `xmpp:` link; answers whether it was one.
     @discardableResult
-    func receive(text: String, quiet: Bool = false) -> Bool {
+    func receive(text: String, quiet: Bool = false, asked: Bool = false) -> Bool {
         let uri = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard uri.lowercased().hasPrefix("xmpp:") else { return false }
-        pending = Pending(id: UUID(), uri: uri, quiet: quiet)
+        pending = Pending(id: UUID(), uri: uri, quiet: quiet, asked: asked)
         return true
     }
 

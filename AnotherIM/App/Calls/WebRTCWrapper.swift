@@ -19,6 +19,10 @@ struct WebRTCCameraState {
     mutating func toggle() {
         position = position == .front ? .back : .front
     }
+
+    static func mirrors(_ position: AVCaptureDevice.Position) -> Bool {
+        position != .back
+    }
 }
 
 struct WebRTCFailure: Error, CustomStringConvertible {
@@ -52,44 +56,62 @@ final actor WebRTCWrapper {
         case host(pc: String, type: String, fields: TackyArgs)
         /// The self-view exists and captures (or stopped).
         case localVideo(pc: String, available: Bool)
+        /// The camera that captures now: the self-view is a mirror unless it is the back one (a Mac's is unspecified).
+        case camera(pc: String, mirrored: Bool)
         /// The peer's video track is rendering (or went).
         case remoteVideo(pc: String, available: Bool)
+        /// Whether our camera may run while the app is away, and whether the system has it now.
+        case cameraAccess(pc: String, multitasking: Bool, interrupted: Bool)
+        /// A one-to-one call's camera would not capture, or another app took it.
+        case cameraFailed(pc: String, refusal: CallCameraRefusal)
         /// For the log alone: which ICE pair the connection runs on.
         case diagnostic(pc: String, message: String, fields: [String: String])
     }
 
-    fileprivate final class Peer {
+    final class Peer {
         let handle: String
         let context: WebRTCCallbackContext
         let connection: RTCPeerConnection
         let delegate: WebRTCPeerConnectionDelegate
+        /// a leg of a group call: its camera is the engine's to turn on and off alone
+        let isGroupLeg: Bool
         /// The backend's track handle → the transceiver `addTrack` made for it.
         var transceivers: [String: RTCRtpTransceiver] = [:]
         /// mid → the handle this side reported the peer's track under.
         var remoteHandles: [String: String] = [:]
         var remoteDescriptionApplied = false
+        /// the offer applied last is the peer's renegotiation of a call that is up
+        var answersRenegotiation = false
         var pendingCandidates: [(candidate: String, mid: String)] = []
         var localAudioTrack: RTCAudioTrack?
         var localVideoTrack: RTCVideoTrack?
         var capturer: RTCCameraVideoCapturer?
-        var cameraOn = false
+        var camera: CameraMultitasking?
+        /// the engine's `setVideoEnabled`: the camera muted, held or let send
+        var engineVideoOn = true
+        /// the sender of the video this side offered itself (`addVideo`), until the peer takes or refuses it
+        var ownVideo: RTCRtpSender?
         var remoteVideoTrack: RTCVideoTrack?
 
-        init(handle: String, context: WebRTCCallbackContext, connection: RTCPeerConnection, delegate: WebRTCPeerConnectionDelegate) {
+        init(handle: String, context: WebRTCCallbackContext, connection: RTCPeerConnection, delegate: WebRTCPeerConnectionDelegate, isGroupLeg: Bool) {
             self.handle = handle
             self.context = context
             self.connection = connection
             self.delegate = delegate
+            self.isGroupLeg = isGroupLeg
         }
     }
 
-    private let factory: RTCPeerConnectionFactory
-    private let registry: VideoRendererRegistry
+    let factory: RTCPeerConnectionFactory
+    let registry: VideoRendererRegistry
     private let stream: AsyncStream<Event>
-    private let continuation: AsyncStream<Event>.Continuation
-    private var peers: [String: Peer] = [:]
+    let continuation: AsyncStream<Event>.Continuation
+    var peers: [String: Peer] = [:]
     private var muted = false
-    private var cameraState = WebRTCCameraState()
+    var cameraState = WebRTCCameraState()
+    /// the one-to-one call's camera as the user wants it and the app may send it (`CallRules.sendsCamera`): the
+    /// camera captures only then, whatever the engine attaches or enables
+    var cameraWanted = false
 
     var events: AsyncStream<Event> {
         stream
@@ -224,14 +246,6 @@ final actor WebRTCWrapper {
         }
     }
 
-    func switchCamera() async {
-        cameraState.toggle()
-        for peer in peers.values where peer.capturer != nil && peer.cameraOn {
-            await stopCapture(peer)
-            await startCapture(peer)
-        }
-    }
-
     // MARK: - Delegate callbacks
 
     func localCandidate(sdp: String, mid: String, context: WebRTCCallbackContext) {
@@ -249,8 +263,9 @@ final actor WebRTCWrapper {
     }
 
     /// The candidate pair the ICE transport has selected, as its two ends
-    /// (type, protocol, address:port, network), or `pair: none` (BUG_84: no
-    /// log said which path a call took, nor which one went away).
+    /// (type, protocol, network), or `pair: none` (BUG_84: no log said which
+    /// path a call took, nor which one went away); never an address: the
+    /// peer's says where they are.
     func selectedPair(_ connection: RTCPeerConnection) async -> [String: String] {
         await withCheckedContinuation { done in
             connection.statistics { report in
@@ -264,8 +279,7 @@ final actor WebRTCWrapper {
                 func end(_ key: String) -> String {
                     guard let id = pair.values[key] as? String, let candidate = stats[id] else { return "?" }
                     let value = { (name: String) in candidate.values[name].map { "\($0)" } ?? "?" }
-                    let address = candidate.values["address"] ?? candidate.values["ip"]
-                    return "\(value("candidateType")) \(value("protocol")) \(address.map { "\($0)" } ?? "?"):\(value("port")) \(value("networkType"))"
+                    return "\(value("candidateType")) \(value("protocol")) \(value("networkType"))"
                 }
                 done.resume(returning: [
                     "local": end("localCandidateId"),
@@ -330,6 +344,8 @@ final actor WebRTCWrapper {
 // MARK: - The commands, one by one
 private extension WebRTCWrapper {
     func createPeer(_ command: MediaHostCommand) async {
+        // a call starts on the front camera, whichever the last one ended on
+        if peers.isEmpty { cameraState.reset() }
         if peers[command.pc] != nil {
             await closePeer(command.pc)
         }
@@ -345,7 +361,8 @@ private extension WebRTCWrapper {
             emitError(command.pc, op: "createPeer", reason: "WebRTC peer connection creation failed", fatal: true)
             return
         }
-        peers[command.pc] = Peer(handle: command.pc, context: context, connection: connection, delegate: delegate)
+        let isGroupLeg = !command.args["room"].stringValue.isEmpty
+        peers[command.pc] = Peer(handle: command.pc, context: context, connection: connection, delegate: delegate, isGroupLeg: isGroupLeg)
     }
 
     func closePeer(_ handle: String) async {
@@ -363,6 +380,8 @@ private extension WebRTCWrapper {
         peer.localAudioTrack = nil
         peer.remoteVideoTrack = nil
         peer.capturer = nil
+        peer.camera = nil
+        peer.ownVideo = nil
         peer.transceivers.removeAll()
         peer.connection.close()
     }
@@ -399,6 +418,10 @@ private extension WebRTCWrapper {
         default:
             wantsAnswer = peer.remoteDescriptionApplied && peer.connection.remoteDescription?.type == .offer
         }
+        // the peer's renegotiation offer that would not apply was refused with its error: nothing to answer
+        if wantsAnswer, peer.remoteDescriptionApplied, peer.connection.signalingState == .stable {
+            return
+        }
         // The backend's own ICE restart (calls.tcl RestartIce): the offer
         // goes out under new credentials.
         if !wantsAnswer, command.args["iceRestart"].boolValue {
@@ -421,14 +444,19 @@ private extension WebRTCWrapper {
             let typeName = wantsAnswer ? "answer" : "offer"
             emitHost(command.pc, "localDescription", ["sdp": .string(sdp), "sdpType": .string(typeName)])
         } catch {
-            emitError(command.pc, op: "setLocalDescription", reason: String(describing: error), fatal: true)
+            guard wantsAnswer, peer.answersRenegotiation else {
+                emitError(command.pc, op: "setLocalDescription", reason: String(describing: error), fatal: true)
+                return
+            }
+            // an answer to the peer's video that cannot be made: their offer goes back and is refused as one that
+            // would not apply (media_host.tcl), so the call goes on without it; a fatal error here would end it
+            await rollBackRemoteOffer(peer)
+            emitError(command.pc, op: "setRemoteDescription", reason: String(describing: error), fatal: true, extra: ["sdpType": "offer"])
         }
     }
 
     /// `setRemoteDescription {sdp, sdpType}`: apply the peer's offer or
-    /// answer, then the candidates that arrived before it. An offer's
-    /// transceivers are opened for sending too, so the camera or the
-    /// microphone attached later needs no renegotiation.
+    /// answer, then the candidates that arrived before it.
     func setRemoteDescription(_ command: MediaHostCommand) async {
         guard let peer = peers[command.pc] else { return }
         let type: RTCSdpType
@@ -446,6 +474,12 @@ private extension WebRTCWrapper {
             emitError(command.pc, op: "setRemoteDescription", reason: "unknown sdpType \(command.sdpType)", fatal: false, extra: ["sdpType": .string(command.sdpType)])
             return
         }
+        // glare: our own offer is rolled back before the peer's is applied, not left to an implicit rollback
+        if type == .offer {
+            await rollBackOwnOffer(peer)
+        }
+        let renegotiating = peer.remoteDescriptionApplied
+        let knownMids = Set(peer.connection.transceivers.map(\.mid).filter { !$0.isEmpty })
         do {
             try await applyRemoteDescription(peer.connection, type: type, sdp: command.sdp)
         } catch {
@@ -460,10 +494,14 @@ private extension WebRTCWrapper {
         }
         guard peers[command.pc] === peer else { return }
         peer.remoteDescriptionApplied = true
+        peer.answersRenegotiation = renegotiating && type == .offer
         if type == .offer {
-            for transceiver in peer.connection.transceivers where transceiver.direction != .sendRecv {
-                transceiver.setDirection(.sendRecv, error: nil)
+            for transceiver in peer.connection.transceivers where !knownMids.contains(transceiver.mid) {
+                transceiver.setDirection(Self.answerDirection(transceiver.mediaType, renegotiating: renegotiating), error: nil)
             }
+            await dropOrphanedOwnVideo(peer)
+        } else {
+            await releaseRejectedOwnVideo(peer, answer: command.sdp)
         }
         let queued = peer.pendingCandidates
         peer.pendingCandidates.removeAll()
@@ -524,108 +562,10 @@ private extension WebRTCWrapper {
         transceiver.sender.track = track
         transceiver.setDirection(.sendRecv, error: nil)
     }
-
-    /// `attachVideoSender {track}`: the camera onto that transceiver's
-    /// sender, plus the self-view.
-    func attachVideoSender(_ command: MediaHostCommand) async {
-        guard let peer = peers[command.pc] else { return }
-        guard let transceiver = transceiver(for: command.track, kind: .video, peer: peer) else {
-            emitError(command.pc, op: "attachVideoSender", reason: "no video transceiver for \(command.track)", fatal: false)
-            return
-        }
-        // the camera runs for one leg only: another leg of a group call goes without our video, as
-        // media_host.tcl asks of an app that cannot share it
-        if peer.localVideoTrack == nil, peers.values.contains(where: { $0 !== peer && $0.capturer != nil }) {
-            emitError(command.pc, op: "attachVideoSender", reason: "the camera is in use by another leg", fatal: false)
-            return
-        }
-        let track: RTCVideoTrack
-        if let existing = peer.localVideoTrack {
-            track = existing
-        } else {
-            let source = factory.videoSource()
-            peer.capturer = RTCCameraVideoCapturer(delegate: source)
-            track = factory.videoTrack(with: source, trackId: "video-\(UUID().uuidString)")
-            peer.localVideoTrack = track
-        }
-        transceiver.sender.track = track
-        transceiver.setDirection(.sendRecv, error: nil)
-        peer.cameraOn = true
-        track.isEnabled = true
-        await registry.setTrack(RTCVideoTrackBox(track), kind: .local)
-        await startCapture(peer)
-    }
-
-    /// `attachVideoReceiver {track}`: render the peer's video from that
-    /// transceiver when it already carries a track; otherwise the delegate
-    /// installs it when the track starts.
-    func attachVideoReceiver(_ command: MediaHostCommand) async {
-        guard let peer = peers[command.pc] else { return }
-        guard let transceiver = transceiver(for: command.track, kind: .video, peer: peer) else {
-            emitError(command.pc, op: "attachVideoReceiver", reason: "no video transceiver for \(command.track)", fatal: false)
-            return
-        }
-        if let track = transceiver.receiver.track as? RTCVideoTrack {
-            await installRemoteVideo(track, peer: peer)
-        }
-    }
-
-    /// `setVideoEnabled {on}`: the camera on or off, the track staying negotiated.
-    func setVideoEnabled(_ command: MediaHostCommand) async {
-        guard let peer = peers[command.pc] else { return }
-        let on = command.args["on"].boolValue
-        peer.cameraOn = on
-        peer.localVideoTrack?.isEnabled = on
-        if on {
-            await startCapture(peer)
-        } else {
-            await stopCapture(peer)
-            continuation.yield(.localVideo(pc: peer.handle, available: false))
-        }
-    }
-}
-
-// MARK: - Configuration
-extension WebRTCWrapper {
-    /// The peer's configuration: the servers createPeer listed and, under
-    /// the installation's `ice_relay_only` (libtacky 1.2.13, createPeer's
-    /// `relayOnly`), the ICE transport policy relay, so only TURN-relayed
-    /// candidates are gathered and sent and the peer learns no address of
-    /// this device.
-    nonisolated static func makeConfiguration(_ servers: [ICEServerSpec], relayOnly: Bool) -> RTCConfiguration {
-        let configuration = RTCConfiguration()
-        configuration.sdpSemantics = .unifiedPlan
-        configuration.bundlePolicy = .balanced
-        configuration.rtcpMuxPolicy = .negotiate
-        configuration.continualGatheringPolicy = .gatherContinually
-        configuration.iceTransportPolicy = relayOnly ? .relay : .all
-        configuration.iceServers = makeICEServers(servers, relayOnly: relayOnly)
-        return configuration
-    }
-
-    /// The server's list (XEP-0215, as the backend fetched it); public STUN
-    /// only when it advertised none, so a call still leaves the LAN. Not
-    /// under relay only: STUN finds the address that is to stay hidden, and
-    /// the backend then lists TURN services alone.
-    nonisolated static func makeICEServers(_ servers: [ICEServerSpec], relayOnly: Bool) -> [RTCIceServer] {
-        var result: [RTCIceServer] = servers.map { server in
-            if server.username.isEmpty, server.credential.isEmpty {
-                return RTCIceServer(urlStrings: [server.url])
-            }
-            return RTCIceServer(urlStrings: [server.url], username: server.username, credential: server.credential)
-        }
-        if result.isEmpty, !relayOnly {
-            result = [
-                RTCIceServer(urlStrings: ["stun:stun.l.google.com:19302"]),
-                RTCIceServer(urlStrings: ["stun:stun.cloudflare.com:3478"])
-            ]
-        }
-        return result
-    }
 }
 
 // MARK: - Internals
-private extension WebRTCWrapper {
+extension WebRTCWrapper {
     func peer(for context: WebRTCCallbackContext) -> Peer? {
         guard let peer = peers[context.pc], peer.context == context else { return nil }
         return peer
@@ -662,55 +602,6 @@ private extension WebRTCWrapper {
         peer.remoteVideoTrack = track
         await registry.setTrack(RTCVideoTrackBox(track), kind: .remote)
         continuation.yield(.remoteVideo(pc: peer.handle, available: true))
-    }
-
-    func startCapture(_ peer: Peer) async {
-        guard let capturer = peer.capturer, peer.cameraOn else { return }
-        let position = cameraState.position
-        guard let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == position })
-            ?? RTCCameraVideoCapturer.captureDevices().first
-        else {
-            emitError(peer.handle, op: "attachVideoSender", reason: "no camera available", fatal: false)
-            return
-        }
-        guard let format = preferredFormat(for: device) else {
-            emitError(peer.handle, op: "attachVideoSender", reason: "camera has no supported format", fatal: false)
-            return
-        }
-        let maxFPS = format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 30
-        let fps = max(15, min(30, Int(maxFPS.rounded(.down))))
-        let handle = peer.handle
-
-        let started: Bool = await withCheckedContinuation { continuation in
-            capturer.startCapture(with: device, format: format, fps: fps) { error in
-                continuation.resume(returning: error == nil)
-            }
-        }
-        guard peers[handle] === peer else { return }
-        if started {
-            continuation.yield(.localVideo(pc: handle, available: true))
-        } else {
-            emitError(handle, op: "attachVideoSender", reason: "camera capture failed", fatal: false)
-        }
-    }
-
-    func stopCapture(_ peer: Peer) async {
-        guard let capturer = peer.capturer else { return }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            capturer.stopCapture { continuation.resume() }
-        }
-    }
-
-    func preferredFormat(for device: AVCaptureDevice) -> AVCaptureDevice.Format? {
-        let targetWidth: Int32 = 1280
-        let targetHeight: Int32 = 720
-        return RTCCameraVideoCapturer.supportedFormats(for: device).min { lhs, rhs in
-            let left = CMVideoFormatDescriptionGetDimensions(lhs.formatDescription)
-            let right = CMVideoFormatDescriptionGetDimensions(rhs.formatDescription)
-            let leftScore = abs(left.width - targetWidth) + abs(left.height - targetHeight)
-            let rightScore = abs(right.width - targetWidth) + abs(right.height - targetHeight)
-            return leftScore < rightScore
-        }
     }
 
     func createOffer(_ connection: RTCPeerConnection, constraints: RTCMediaConstraints) async throws -> (type: RTCSdpType, sdp: String) {
@@ -783,7 +674,7 @@ private extension WebRTCWrapper {
     }
 }
 
-private extension WebRTCWrapper.Peer {
+extension WebRTCWrapper.Peer {
     /// A video transceiver exists, so offers and answers ask for video.
     var wantsVideo: Bool {
         connection.transceivers.contains { $0.mediaType == .video }

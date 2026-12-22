@@ -35,9 +35,9 @@ final class GroupInfoShotsTests: XCTestCase {
     func testMembers() async throws {
         let (env, room) = try await makeRoom()
         let width: CGFloat = SharedStyle.isMac ? SharedModalSize.list.width : 393
-        try shoot("members", env: env, size: CGSize(width: width, height: 760)) { RoomMembersScreen(room: room, env: env, onMention: { _ in }) }
+        try shoot("members", env: env, size: CGSize(width: width, height: 760)) { RoomMembersScreen(room: room, onMention: { _ in }) }
         try shoot("members-panel", env: env, size: CGSize(width: SharedStyle.isMac ? MainScreen.infoWidth : 320, height: 760)) {
-            RoomMembersScreen(room: room, env: env, onMention: { _ in })
+            RoomMembersScreen(room: room, onMention: { _ in })
         }
     }
 

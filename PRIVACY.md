@@ -1,6 +1,6 @@
 # another.im for iOS: Privacy Policy
 
-Last updated: 10 November 2026
+Last updated: 21 December 2026
 
 another.im is an XMPP messenger published by Narayana OÜ ("we"). This policy explains what the iOS app does with your data. In short: we run no accounts, no analytics and no ads, and we cannot read your messages.
 
@@ -20,11 +20,11 @@ A backup you export from the app is first written to the app's own temporary fol
 
 One-to-one chats and groups that allow it are encrypted end to end with OMEMO. Their content can be read only on the devices of the people in the conversation, not by servers along the way and not by us. Messages you choose to send without encryption, and data your server needs to deliver messages (addresses, times, sizes), are visible to the servers involved.
 
-A file sent to a device that has only the older version of OMEMO carries its name, size and type unencrypted beside it by default, so the servers involved can read them. You can turn this off in Settings → Privacy ("Keep metadata for legacy clients"); those devices then receive files unnamed.
+A file sent to a device that has only the older version of OMEMO arrives unnamed by default. You can turn on Settings → Privacy ("Keep metadata for legacy clients") so it carries its name, size and type unencrypted beside it; the servers involved can then read them.
 
 ## What your contacts see
 
-By default your contacts see when you last used the app: while it is in the background, your presence tells them since when (XEP-0319). You can turn this off in Settings → Privacy ("Share when I was last active").
+By default your contacts see when you last used the app: while it is in the background, your presence tells them since when (XEP-0319). You can turn this off for each account in Settings → Privacy → Account privacy, or on the account's own page under Privacy ("Share when I was last active"). This choice, the others on that page and those about unknown users belong to the account: they are kept on your server, sealed so the server cannot read them, and apply on the account's other devices too, unless you turn off "Synced on this iPhone" there.
 
 ## Push notifications
 
@@ -43,7 +43,7 @@ Voice and video calls connect directly between devices where possible, using you
 
 ## Optional features that contact other services
 
-- **Link previews:** when previews are on, the app fetches the title and image of a link you send, from the website you linked, and the website sees your IP address. You can turn previews off in Settings → Privacy.
+- **Link previews:** by default the app shows the previews others attach to their messages and fetches nothing. When you choose All in Settings → Privacy → Link previews, it also fetches the title and image of a link you send, from the website you linked, and the website sees your IP address. Off shows none. Nothing is fetched for a link you receive.
 - **Sign-in via SSO:** this is used only if you choose it. The app then opens the sign-in broker (by default sso.gosplan.ee) in a system browser sheet, to create or sign in to an account at a provider.
 - **Files you send:** attachments go to your XMPP server's upload service and are encrypted when the chat is.
 
@@ -53,7 +53,7 @@ The app asks for the camera, the microphone, photos and local network only when 
 
 ## Analytics, tracking and ads
 
-There are none. The app contains no analytics, crash-reporting or advertising SDKs and does not track you across apps or websites. Diagnostic logs exist only in development builds and leave your device only if you share them yourself.
+There are none. The app contains no analytics, crash-reporting or advertising SDKs and does not track you across apps or websites. The app keeps a diagnostic log only while you turn on Settings → Debug → Collect logs, which is off by default. The log holds your address and those of the people and groups you talk to, and the times of what the app did, never the text of messages, passwords or keys. It stays on your device, out of its backups, unless you share it yourself, and turning the switch off deletes it.
 
 ## Children
 

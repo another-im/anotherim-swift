@@ -17,7 +17,7 @@ extension ChatViewModel {
     /// What a room message's menu offers of hiding its sender (anotherim-js hide-sender.ts): Hide messages from
     /// ‹nick› on another's message, for anyone in the room but a visitor; Show or Hide, and Stop hiding, once hidden
     func hideMenu(_ message: TackyMessage) -> ChatHideMenu {
-        guard let hidden, let room, let sender = ChatHiddenSenders.sender(of: message, realJID: { room.authors.realJIDs[$0] }) else { return .none }
+        guard let hidden, let room, let sender = ChatHiddenSenders.sender(of: message, jids: room.authors.realJIDs) else { return .none }
         if hidden.hides(sender) { return hidden.isShown(message) ? .shown : .folded }
         // a visitor has no voice in the room, and no hiding either
         guard !room.abilities.canRequestVoice else { return .none }
@@ -25,7 +25,7 @@ extension ChatViewModel {
     }
 
     func hide(_ act: ChatHideAct, on message: TackyMessage) {
-        guard let hidden, let room, let sender = ChatHiddenSenders.sender(of: message, realJID: { room.authors.realJIDs[$0] }) else { return }
+        guard let hidden, let room, let sender = ChatHiddenSenders.sender(of: message, jids: room.authors.realJIDs) else { return }
         switch act {
         case .hide: hidden.hide(sender)
         case .stop: hidden.unhide(sender)
@@ -44,6 +44,8 @@ extension ChatViewModel {
         case contact(BareJID)
         /// an `xmpp:` link for the app's own links (`AppEnvironment.links`)
         case xmpp(String)
+        /// words standing for an address that is not them: asked about first, the address shown
+        case hidden(URL)
         case system
         /// a mention of the whole room, a role or ourselves: nothing to open
         case nothing
@@ -57,6 +59,7 @@ extension ChatViewModel {
             if let room, room.state.mentionCandidates.contains(where: { $0.jid == jid.rawValue }) { return .memberAddress(jid.rawValue) }
             return .contact(jid)
         }
+        if let address = BodyLinks.hiddenAddress(of: url) { return .hidden(address) }
         return url.scheme?.lowercased() == "xmpp" ? .xmpp(url.absoluteString) : .system
     }
 

@@ -313,4 +313,37 @@ final class MessageStylingTests: XCTestCase {
         // The inline directives stay, as the bubble keeps them.
         XCTAssertEqual(ChatMessagePreview.text(for: row("*bold* and _it_")), "*bold* and _it_")
     }
+
+    // MARK: Spans
+
+    private func spoiler(_ begin: Int, _ end: Int) -> TackyTypes.Span {
+        TackyTypes.Span(fromWire: ["kind": "spoiler", "begin": .number(Double(begin)), "end": .number(Double(end))])
+    }
+
+    private func veiledWords(_ pieces: [StyledPiece]) -> [String] {
+        pieces.flatMap { piece -> [String] in
+            switch piece {
+            case .text(let text): text.runs.filter { $0.link == BodyLinks.veilURL }.map { String(text[$0.range].characters) }
+            case .pre: []
+            case .quote(_, let inner): veiledWords(inner)
+            }
+        }
+    }
+
+    /// a span is laid where it stands, not wherever its words are: across runs and lines, inside a word, once
+    func testASpoilerIsLaidOverTheStyledLinesItStandsIn() {
+        let body = "he did it\n> said he\n*bold* unhelpful he\nlast"
+        let tree = blocks([
+            line([run("he did it")]),
+            ["kind": "quote", "depth": 1, "blocks": [line([run("said he")])]],
+            line(span("*", "bold", "bold") + [run(" unhelpful he")]),
+            line([run("last")])
+        ])
+        // "he" of the quote; "ld* un" through the bold's end into a word; "he\nla" over two lines
+        let spans = [spoiler(17, 19), spoiler(23, 29), spoiler(37, 42)]
+        let pieces = MessageStyling.pieces(tree, spans: StyledSpans(spans, in: body), ink: ink)
+        XCTAssertEqual(veiledWords(pieces).joined(separator: "|"), "he|ld*| un|he|la")
+        XCTAssertTrue(pieces.contains(where: \.isVeiled))
+        XCTAssertFalse(pieces.map(\.unveiled).contains(where: \.isVeiled))
+    }
 }

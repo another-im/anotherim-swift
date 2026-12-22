@@ -114,12 +114,12 @@ enum SettingsMetrics {
 enum SettingsIcon {
     case privacy, security, notifications, appearance, storage, debug
     case account, addAccount, status, visibility, power, network, password, storedPassword, linkDevice, backup
-    case devices, sessions, blocked, capabilities, clearHistory, removeAccount, deleteAccount
-    case receipts, roomReceipts, typing, lastActive, strangerMessages, strangerCalls, contactsFirst
-    case linkPreviews, fileMetadata, hideIP, preserveHistory, serverHistory
+    case devices, sessions, history, blocked, capabilities, clearHistory, removeAccount, deleteAccount
+    case receipts, roomReceipts, typing, lastActive, strangerMessages, strangerCalls, contactsFirst, synced(DeviceKind)
+    case linkPreviews, fileMetadata, hideIP, profilePictures, preserveHistory, serverHistory
     case autolock, lockNow, biometry(String), muteAll(Bool), systemSettings
     case theme, accent, textSize, autofocus, styling, menuBar, autodownload, files, wifi, cellular
-    case website, privacyPolicy, openSource, rate, logs, deleteLogs, server
+    case website, privacyPolicy, openSource, rate, collectLogs, logs, deleteLogs, server
 
     var symbol: String {
         switch self {
@@ -141,21 +141,24 @@ enum SettingsIcon {
         case .backup: "externaldrive"
         case .devices: "checkmark.shield"
         case .sessions: "laptopcomputer.and.iphone"
+        case .history: "clock.arrow.2.circlepath"
         case .blocked: "person.crop.circle.badge.xmark"
         case .capabilities: "server.rack"
         case .clearHistory: "trash"
         case .removeAccount: "person.badge.minus"
         case .deleteAccount: "person.crop.circle.badge.minus"
         case .receipts: "checkmark.bubble"
-        case .roomReceipts: "person.3"
+        case .roomReceipts: "person.2"
         case .typing: "ellipsis.bubble"
         case .lastActive: "clock"
         case .strangerMessages: "questionmark.bubble"
         case .strangerCalls: "questionmark.video"
         case .contactsFirst: "person.badge.clock"
+        case .synced(let device): device.symbol
         case .linkPreviews: "link"
         case .fileMetadata: "doc.badge.ellipsis"
         case .hideIP: "network.badge.shield.half.filled"
+        case .profilePictures: "person.crop.circle"
         case .preserveHistory: "clock.arrow.circlepath"
         case .serverHistory: "server.rack"
         case .autolock: "timer"
@@ -177,6 +180,7 @@ enum SettingsIcon {
         case .privacyPolicy: "hand.raised"
         case .openSource: "chevron.left.forwardslash.chevron.right"
         case .rate: "star"
+        case .collectLogs: "doc.text"
         case .logs: "square.and.arrow.up"
         case .deleteLogs: "trash"
         case .server: "server.rack"
@@ -185,10 +189,10 @@ enum SettingsIcon {
 
     var tint: Color {
         switch self {
-        case .privacy, .visibility, .receipts, .roomReceipts, .typing, .lastActive, .privacyPolicy, .account, .addAccount, .status:
+        case .privacy, .visibility, .receipts, .roomReceipts, .typing, .lastActive, .synced, .privacyPolicy, .account, .addAccount, .status:
             Color(.systemBlue)
 
-        case .security, .devices, .password, .storedPassword, .linkDevice, .autolock, .lockNow, .biometry, .sessions, .power:
+        case .security, .devices, .password, .storedPassword, .linkDevice, .autolock, .lockNow, .biometry, .sessions, .history, .power:
             Color(.systemGreen)
 
         case .notifications, .muteAll:
@@ -200,7 +204,7 @@ enum SettingsIcon {
         case .strangerMessages, .strangerCalls, .contactsFirst, .blocked:
             Color(.systemOrange)
 
-        case .network, .linkPreviews, .fileMetadata, .hideIP, .website, .wifi, .cellular, .openSource:
+        case .network, .linkPreviews, .fileMetadata, .hideIP, .profilePictures, .website, .wifi, .cellular, .openSource:
             Color(.systemTeal)
 
         case .clearHistory, .removeAccount, .deleteAccount, .deleteLogs:
@@ -209,7 +213,7 @@ enum SettingsIcon {
         case .rate:
             Color(.systemYellow)
 
-        case .storage, .debug, .backup, .capabilities, .preserveHistory, .serverHistory, .systemSettings, .autodownload, .files, .logs, .server:
+        case .storage, .debug, .backup, .capabilities, .preserveHistory, .serverHistory, .systemSettings, .autodownload, .files, .collectLogs, .logs, .server:
             Color(.systemGray)
         }
     }

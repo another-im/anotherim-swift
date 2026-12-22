@@ -8,7 +8,7 @@ import Foundation
 /// and sends none, `sender` (unset, or any other word) shows the previews
 /// others attached and makes none of ours, `always` also attaches one to
 /// what we send, fetched by this device.
-enum TackyLinkPreviewSetting: String, Sendable {
+enum TackyLinkPreviewSetting: String, CaseIterable, Sendable {
     case never
     case sender
     case always
@@ -20,11 +20,19 @@ enum TackyLinkPreviewSetting: String, Sendable {
     }
 }
 
+/// How the composer's words go: with no sound at the other end, hidden as a spoiler.
+struct ChatSendOptions: Equatable, Sendable {
+    var silent = false
+    /// a spoiler's hint, "" for none; nil sends the words as they are
+    var spoiler: String?
+}
+
 extension TackyAPI {
     /// `message send` with the composer's say on the link preview: `false`
     /// sends the words with none attached and nothing fetched (the chip's
     /// cross); `nil` leaves it to the setting `link_previews`. Otherwise as
-    /// `messageSend(_:chat:body:replyToID:mentions:silent:)`.
+    /// `messageSend(_:chat:body:replyToID:mentions:silent:)`, with the composer's options: no sound at the other
+    /// end, a XEP-0382 spoiler with its hint.
     @discardableResult
     func messageSend(
         _ acc: String,
@@ -32,12 +40,13 @@ extension TackyAPI {
         body: String,
         replyToID: String? = nil,
         mentions: [TackyTypes.Mention] = [],
-        silent: Bool = false,
+        options: ChatSendOptions = ChatSendOptions(),
         linkPreview: Bool?
     ) async throws -> Int64 {
         let stamp = try await backend.call(TackyWire.Message.send(
             acc: acc, body: body, chat: chat, linkPreview: linkPreview,
-            mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: silent ? true : nil
+            mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: options.silent ? true : nil,
+            spoiler: options.spoiler == nil ? nil : true, spoilerHint: options.spoiler.flatMap { $0.isEmpty ? nil : $0 }
         ))
         await clearDraftAfterSend(acc, chat: chat)
         return stamp

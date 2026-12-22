@@ -32,11 +32,15 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var accountsRevision: UInt64 = 0
     @Published private(set) var clientScopeRevision: UInt64 = 0
     @Published private(set) var privacySettings: AppPrivacySettings
+    /// bumped once for each burst of privacy choices another device changed, for the toast
+    @Published private(set) var privacySyncedNotices: UInt64 = 0
+    /// the accounts the last burst changed, in the order they came
+    private(set) var privacySyncedAccounts: [BareJID] = []
     @Published private(set) var interfaceSettings: AppInterfaceSettings
     @Published private(set) var attachmentSettings: AppAttachmentSettings
     @Published private(set) var avatars: AvatarService
     /// The backend's storage state, once read.
-    @Published private(set) var storageStatus: StorageStatus?
+    private(set) var storageStatus: StorageStatus?
     /// What the lock screen may offer, read while locked.
     @Published private(set) var lockInfo: StorageLockInfo?
     /// Every configured account, as last read from the backend.
@@ -48,15 +52,18 @@ final class AppEnvironment: ObservableObject {
     /// The OMEMO key question the root screen asks now (a new device, a
     /// changed key: Features/OMEMOPrompts); the rest wait in `omemoPromptQueue`.
     @Published var pendingOMEMOPrompt: OMEMOPrompt?
-    /// Encrypted history between the account's devices: the switch, the line, the question (HistorySync.swift).
-    private(set) lazy var historySync = HistorySync(
-        api: { [weak self] in try? self?.api() },
-        confirm: { [weak self] name in await self?.confirmPersonForHistory(name) ?? false }
-    )
+    /// Encrypted history between the account's devices: the switch and the line (HistorySync.swift).
+    private(set) lazy var historySync = HistorySync(api: { [weak self] in try? self?.api() })
+    /// The account's own devices verified by comparing: the session on screen, the reminder (OwnVerify.swift).
+    private(set) lazy var ownVerify = OwnVerify(api: { [weak self] in try? self?.api() })
     var omemoPromptQueue: [OMEMOPrompt] = []
+    /// times every question was dropped: one still being checked then is not shown
+    var omemoPromptDrops = 0
     /// The `xmpp:` links handed to the app, waiting for a screen that can
     /// act on them (Features/Links).
     let links = XMPPLinkInbox()
+    /// the chat of a tapped notice, waiting for the tabs (Features/Notices)
+    let noticeTaps = NoticeTapInbox()
 
     let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?
@@ -81,10 +88,14 @@ final class AppEnvironment: ObservableObject {
     /// The live session's notices (LocalNotices).
     let localNotices = LocalNotices()
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
+    /// where each chat was left away from its newest row, for the session, by account and chat (ChatViewModel)
+    var chatPlaces: [String: ChatPlace] = [:]
     /// Each account's block list, lowercased, as `blocking Changed` last
     /// said it (libtacky sends it on every connect) or a read noted it: a
     /// chat opened takes its standing from here, not `blocking list` whole.
     private(set) var blockedJIDs: [BareJID: Set<String>] = [:]
+    /// the accounts whose server blocks (XEP-0191): `blocking Changed` comes from no other
+    private var blockingAccounts: Set<BareJID> = []
     /// The chat list's row for an account's chat, as the list holds it
     /// (`MainScreen` hands it the list's): a chat opened from the contacts,
     /// a search or a link takes its row here, not from `chatlist get` whole.
@@ -97,6 +108,18 @@ final class AppEnvironment: ObservableObject {
     /// the scene is `.active` (ChatLooking's app in front)
     private var sceneActive = false
     private var muteMirror = AppMuteMirror.load()
+    private var lastPromptWork: Task<Void, Never>?
+    private var unreadDue: AppUnreadMirror?
+    private var unreadSave: Task<Void, Never>?
+    /// each account's newest privacy read or write: an older read's answer is dropped
+    private var privacyAsks: [BareJID: UInt64] = [:]
+    /// failed privacy reads in a row, and the next try, by account
+    private var privacyFailures: [BareJID: Int] = [:]
+    private var privacyRetries: [BareJID: Task<Void, Never>] = [:]
+    /// accounts that took the account's values back ("Synced on this iPhone" on), until that read answers
+    private var privacyRejoining: Set<BareJID> = []
+    private var privacyNotice: Task<Void, Never>?
+    private var privacyNoticeAccounts: [BareJID] = []
     /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
     let presence: PresenceKeys
     /// Whether the person has passed the PIN (or Face ID) since the store
@@ -127,6 +150,10 @@ final class AppEnvironment: ObservableObject {
     /// gives the app to make it.
     private var awayCloseTask: Task<Void, Never>?
     private var awayBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+    /// the accounts suspended again once a call that came while the app was away is over (`suspendAfterCall`)
+    private var afterCallSuspend: Task<Void, Never>?
+    /// the time the call's last stanzas are given to go out before the sockets drop; none in the tests
+    var afterCallSuspendGrace: Duration = .seconds(2)
     /// The Mac's sleep, wake and screen lock (`MacPowerEvents`) and its
     /// scene phases, handled one after another in the order they came
     /// (`enqueueMacLifecycle`), and where they stand: a lock and a sleep
@@ -202,7 +229,10 @@ final class AppEnvironment: ObservableObject {
         // A call answered on the lock screen opens the store, and its end
         // locks it again (`unlockToAnswer`).
         calls?.openStoreToAnswer = { [weak self] in await self?.unlockToAnswer() ?? false }
-        calls?.onCallOver = { [weak self] in await self?.relockAfterBackgroundWake() }
+        calls?.onCallOver = { [weak self] in
+            await self?.relockAfterBackgroundWake()
+            self?.suspendAfterCall()
+        }
         // The phone locking (heard while the app runs, in front or in its
         // last seconds in the background) closes the messages at once.
         NotificationCenter.default.addObserver(
@@ -260,6 +290,10 @@ final class AppEnvironment: ObservableObject {
                 AppPresenceKey.reset()
                 logger.log("[bootstrap]", .info, "storage generation changed: the old app's files were removed")
             }
+            if !logger.store.isOn {
+                // the files of a development build from before the switch
+                Task.detached(priority: .utility) { try? await logger.store.setOn(false) }
+            }
             let runtime = try XMPPRuntime.library(logger: logger, clientForm: TackyConfiguration.clientForm)
             return AppEnvironment(
                 rootState: .loading,
@@ -312,17 +346,6 @@ final class AppEnvironment: ObservableObject {
 
 // MARK: - Privacy settings
 extension AppEnvironment {
-    /// XEP-0184 and XEP-0333: the backend sends receipts and markers while
-    /// `send_chat_markers` is on (unset is on).
-    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
-        await setPrivacySwitch(.sendChatMarkers, on: enabled)
-    }
-
-    /// XEP-0085: the backend sends chat states while `send_chat_states` is on.
-    func setTypingStatusEnabled(_ enabled: Bool) async {
-        await setPrivacySwitch(.sendChatStates, on: enabled)
-    }
-
     /// One of the switches libtacky's setting table holds (`PrivacySwitch`),
     /// written as anotherim-js's Preferences writes it: the backend keeps
     /// it, so no copy goes to the defaults and nothing writes it again at
@@ -336,7 +359,38 @@ extension AppEnvironment {
         }
         await runtime.api.settingSet(setting.key, value: setting.stored(on: on))
         privacySettings.set(setting, on: on)
-        calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
+        if setting == .profileStyles, on {
+            await avatars.markAgain()
+        }
+    }
+
+    /// `link_previews`, one of libtacky's three words; with no backend to take it nothing is written
+    func setLinkPreviews(_ choice: TackyLinkPreviewSetting) async {
+        guard let runtime, await runtime.isBackendRunning else {
+            objectWillChange.send()
+            return
+        }
+        await runtime.api.settingSet(TackyLinkPreviewSetting.settingKey, value: choice.rawValue)
+        privacySettings.linkPreviews = choice
+    }
+
+    /// One account's privacy choice (`setting set -acc`), which libtacky
+    /// carries to the account's verified devices. Shown at once, then read
+    /// back, since a choice can move another (calls follow messages while
+    /// unset). With no backend to take it nothing is written.
+    func setPrivacyChoice(_ choice: PrivacyChoice, on: Bool, account: BareJID) async {
+        guard let runtime, await runtime.isBackendRunning else {
+            objectWillChange.send()
+            return
+        }
+        privacyAsks[account, default: 0] &+= 1
+        if !privacySettings.isLocal(account), !privacySettings.unsynced.contains(account), await runtime.state(for: account) != .ready {
+            await runtime.api.settingSet(PrivacyChoice.unsyncedKey, value: "1", acc: account.rawValue)
+        }
+        await runtime.api.settingSet(choice.key, value: on ? "1" : "0", acc: account.rawValue)
+        privacySettings.set(choice, on: on, account: account)
+        calls?.setCallsFromStrangers(privacySettings.callsFromStrangers)
+        await reloadPrivacyChoices(of: [account])
     }
 
     /// "Format text": the bubbles read the word from this device as they draw, so it is kept here as
@@ -364,12 +418,146 @@ extension AppEnvironment {
     /// unanswered read keeps what was there.
     func reloadPrivacySwitches() async {
         guard isStoreOpen, let runtime,
-              let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key))
+              let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key) + [TackyLinkPreviewSetting.settingKey])
         else { return }
-        privacySettings.read(values)
-        // The call tier has no roster for the backend to judge a stranger
-        // by: CallsModel checks the propose itself.
-        calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
+        var settings = privacySettings
+        settings.read(values)
+        if settings != privacySettings { privacySettings = settings }
+    }
+
+    /// `setting privacy_status` of each account, asked at once, with this
+    /// device's OMEMO id where it is not known yet, and whether a choice
+    /// written offline still waits: an account connected now has had it
+    /// sent, and loses the mark. A failed read is asked
+    /// again after 1 s, 2 s, 4 s ... at most a minute apart, as the web
+    /// does. An account no longer listed is forgotten.
+    func reloadPrivacyChoices(of accounts: [BareJID]) async {
+        guard isStoreOpen, let runtime else { return }
+        let api = runtime.api
+        var asked: [BareJID: UInt64] = [:]
+        for account in accounts {
+            privacyAsks[account, default: 0] &+= 1
+            asked[account] = privacyAsks[account]
+            privacyRetries.removeValue(forKey: account)?.cancel()
+        }
+        let unknownDevices = Set(accounts.filter { privacySettings.ownDevices[$0] == nil })
+        let answers = await withTaskGroup(of: PrivacyAnswer.self) { group in
+            for account in accounts {
+                group.addTask {
+                    let status = try? await api.settingPrivacyStatus(account.rawValue)
+                    let device = unknownDevices.contains(account) ? try? await api.omemoDeviceID(account.rawValue) : nil
+                    var unsynced = (try? await api.settingGet(PrivacyChoice.unsyncedKey, acc: account.rawValue)) == "1"
+                    if unsynced, await runtime.state(for: account) == .ready {
+                        await api.settingSet(PrivacyChoice.unsyncedKey, value: "", acc: account.rawValue)
+                        unsynced = false
+                    }
+                    return PrivacyAnswer(account: account, status: status, device: device, unsynced: unsynced)
+                }
+            }
+            var read: [PrivacyAnswer] = []
+            for await answer in group {
+                read.append(answer)
+            }
+            return read
+        }
+        let listed = Set(self.accounts.map(\.bareJID))
+        var settings = privacySettings
+        settings.accounts = settings.accounts.filter { listed.contains($0.key) }
+        settings.ownDevices = settings.ownDevices.filter { listed.contains($0.key) }
+        settings.unsynced = settings.unsynced.intersection(listed)
+        for account in Set(privacyAsks.keys).subtracting(listed) {
+            forgetPrivacyReads(of: account)
+        }
+        for answer in answers where listed.contains(answer.account) {
+            let account = answer.account
+            if let device = answer.device, device != 0 {
+                settings.ownDevices[account] = device
+            }
+            guard privacyAsks[account] == asked[account] else { continue }
+            if answer.unsynced {
+                settings.unsynced.insert(account)
+            } else {
+                settings.unsynced.remove(account)
+            }
+            if let status = answer.status {
+                settings.accounts[account] = status
+                privacyFailures[account] = nil
+                privacyRejoining.remove(account)
+            } else {
+                retryPrivacyRead(of: account)
+            }
+        }
+        if settings != privacySettings {
+            privacySettings = settings
+        }
+        // the call tier has no roster for the backend to judge a stranger
+        // by: CallsModel checks the propose itself
+        calls?.setCallsFromStrangers(privacySettings.callsFromStrangers)
+    }
+
+    /// `privacy_local`, the account's own setting, shown inverted as "Synced on
+    /// this iPhone": on, this device keeps its own values; off, it takes the
+    /// account's, which is the person's own act, so no "changed on another
+    /// device" is said for it.
+    func setPrivacyLocal(_ on: Bool, account: BareJID) async {
+        guard let runtime, await runtime.isBackendRunning else {
+            objectWillChange.send()
+            return
+        }
+        privacyAsks[account, default: 0] &+= 1
+        if !on {
+            privacyRejoining.insert(account)
+        }
+        await runtime.api.settingSet(PrivacyChoice.localKey, value: on ? "1" : "0", acc: account.rawValue)
+        privacySettings.setLocal(on, account: account)
+        await reloadPrivacyChoices(of: [account])
+    }
+
+    /// a change another device made, said once for a burst of them
+    func notePrivacySynced(account: BareJID) {
+        guard !privacyRejoining.contains(account) else { return }
+        if !privacyNoticeAccounts.contains(account) {
+            privacyNoticeAccounts.append(account)
+        }
+        guard privacyNotice == nil else { return }
+        privacyNotice = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let self, !Task.isCancelled else { return }
+            privacyNotice = nil
+            privacySyncedAccounts = privacyNoticeAccounts
+            privacyNoticeAccounts = []
+            privacySyncedNotices &+= 1
+        }
+    }
+
+    /// a notice not yet shown when the store locks is never shown
+    private func dropPrivacyNotice() {
+        privacyNotice?.cancel()
+        privacyNotice = nil
+        privacyNoticeAccounts = []
+    }
+
+    private func retryPrivacyRead(of account: BareJID) {
+        let failures = (privacyFailures[account] ?? 0) + 1
+        privacyFailures[account] = failures
+        let delay = min(1 << min(failures - 1, 6), 60)
+        let asked = privacyAsks[account]
+        privacyRetries[account] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled, privacyAsks[account] == asked,
+                  accounts.contains(where: { $0.bareJID == account })
+            else { return }
+            // off the list first: the read cancels a waiting retry, this one included
+            privacyRetries[account] = nil
+            await reloadPrivacyChoices(of: [account])
+        }
+    }
+
+    private func forgetPrivacyReads(of account: BareJID) {
+        privacyAsks[account] = nil
+        privacyFailures[account] = nil
+        privacyRejoining.remove(account)
+        privacyRetries.removeValue(forKey: account)?.cancel()
     }
 }
 
@@ -447,7 +635,7 @@ extension AppEnvironment {
                     throw runtimeCreationError ?? XMPPError.notRunning
                 }
                 await attachments?.start()
-                calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
+                calls?.setCallsFromStrangers(privacySettings.callsFromStrangers)
                 await calls?.start()
                 try await runtime.start()
                 avatars.start()
@@ -486,16 +674,29 @@ extension AppEnvironment {
     func refreshAppState() async {
         let wasOpen = isStoreOpen
         let wasWhole = storageStatus == .unlocked
+        let next: RootState
         do {
-            rootState = try await resolveRootState()
+            next = try await resolveRootState(rereadingAccounts: !wasOpen)
         } catch {
-            rootState = .failed(error.localizedDescription)
+            next = .failed(error.localizedDescription)
         }
+        if rootState != next { rootState = next }
         // Again from `call` to `unlocked`: libtacky built the accounts'
         // full sessions beside the call's, and they want the same.
         if (!wasOpen && isStoreOpen) || (!wasWhole && storageStatus == .unlocked) {
             await storeOpened()
         }
+    }
+
+    private func takeLockInfo(_ read: StorageLockInfo?) {
+        if lockInfo != read { lockInfo = read }
+    }
+
+    /// The accounts read again: the lists hear only of a change, once, whoever read it first.
+    private func takeAccounts(_ read: [AccountRecord]) {
+        guard accounts != read else { return }
+        accounts = read
+        accountsRevision &+= 1
     }
 
     /// The backend builds its log, setting, account and conn modules when the
@@ -520,15 +721,14 @@ extension AppEnvironment {
         #if DEBUG
             // The backend logs warnings only by default; a debug build wants
             // its MAM pages and OMEMO decisions in the console, and kept in
-            // its log file (the cache directory's tacky.log), which a call
-            // the backend ended before ringing is read from
-            // (`CallsModel.readBackendLog`): the device log has no other
-            // word of why.
+            // its log file (the cache directory's tacky.log): why a call was
+            // ended before ringing is said only there, never in the app's log.
             await runtime.api.logSetLevel("debug")
             await runtime.api.logSetEnabled(true)
         #endif
         // The switches the backend keeps are read, not written.
         await reloadPrivacySwitches()
+        await reloadPrivacyChoices(of: accounts.map(\.bareJID))
         await readMessageStyling()
         // A room's pin also lives in its bookmark, for the account's other clients.
         await RoomPinMirror.shared.attach(runtime)
@@ -548,7 +748,8 @@ extension AppEnvironment {
         }
     }
 
-    private func resolveRootState() async throws -> RootState {
+    /// The accounts are read as the store opens; from then on their events keep them.
+    private func resolveRootState(rereadingAccounts: Bool) async throws -> RootState {
         let runtime = try xmppRuntime()
         var status = try await runtime.api.storageStatus()
         // The gate's migrations are the desktop clients' (Preferences asks for
@@ -565,14 +766,14 @@ extension AppEnvironment {
             // keys first (`setupDeviceLock`), behind the system's own lock.
             // A store found plaintext beside its keyrings goes the same way,
             // the person told (`StorageNotices`).
-            lockInfo = nil
+            takeLockInfo(nil)
             if let info = try? await runtime.api.storageLockInfo() {
                 storageNotices.take(info)
             }
             return .setupLock
 
         case .locked:
-            lockInfo = try? await runtime.api.storageLockInfo()
+            takeLockInfo(try? await runtime.api.storageLockInfo())
             return .locked
 
         case .call where closedWhileAway && mainKeyHold.isHeld:
@@ -580,7 +781,7 @@ extension AppEnvironment {
             // screens stay as they are (the open chat, the scroll, the tab)
             // and the messages open again by themselves as the app comes
             // back (`reopenAfterAway`).
-            lockInfo = nil
+            takeLockInfo(nil)
             return rootState
 
         case .call:
@@ -588,19 +789,18 @@ extension AppEnvironment {
             // call answered on the lock screen: the messages are not open,
             // and nobody has passed the lock screen. The UI never shows in
             // `call`; the PIN or Face ID opens the main tier beside the call.
-            lockInfo = try? await runtime.api.storageLockInfo()
+            takeLockInfo(try? await runtime.api.storageLockInfo())
             return .locked
 
         case .unlocked:
             // Opened by a background wake, not by the person (an unsplit
             // store, which the wake opens whole): the lock screen stays (H2).
             guard pinGatePassed else {
-                lockInfo = try? await runtime.api.storageLockInfo()
+                takeLockInfo(try? await runtime.api.storageLockInfo())
                 return .locked
             }
-            lockInfo = nil
-            let accounts = try await runtime.accounts()
-            self.accounts = accounts
+            takeLockInfo(nil)
+            if rereadingAccounts || accounts.isEmpty { takeAccounts(try await runtime.accounts()) }
             let availability = AccountsAvailability(accounts: accounts)
             return availability == .someEnabled ? .main : .welcome(availability)
 
@@ -665,7 +865,7 @@ extension AppEnvironment {
                 do {
                     presenceKey = try presence.loadOrCreate(context)
                 } catch {
-                    logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
+                    logger.log("[storage]", .error, "no presence key: the store stays one tier", error: error)
                 }
             }
             try await runtime.api.storageEncrypt(deviceKey: deviceKey)
@@ -683,7 +883,7 @@ extension AppEnvironment {
         } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
-            logger.log("[storage]", .error, "device lock setup failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "device lock setup failed", error: error)
             await refreshAppState()
             return XMPPError.from(error).message
         }
@@ -746,7 +946,7 @@ extension AppEnvironment {
         } catch let declined as PresenceDeclined {
             return .notPresent(declined.text)
         } catch {
-            logger.log("[storage]", .warn, "unlock failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "unlock failed", error: error)
             return .refused(XMPPError.from(error).message)
         }
     }
@@ -803,7 +1003,7 @@ extension AppEnvironment {
         } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
-            logger.log("[storage]", .warn, "device unlock failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "device unlock failed", error: error)
             // libtacky's WRONG_KEY: a slot opened, but the store's files do
             // not decrypt with what it gave (a store another build of the app
             // changed, a restore from elsewhere). Nothing on this phone opens
@@ -837,25 +1037,12 @@ extension AppEnvironment {
             AppPinPolicy.recordSuccess()
             logger.log("[storage]", .info, "the PIN slot was removed: the phone's lock opens the store")
         } catch {
-            logger.log("[storage]", .warn, "the PIN slot was kept", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "the PIN slot was kept", error: error)
         }
     }
 
     /// The one prompt of a person's unlock. Throws `PresenceDeclined` with
     /// the words to show: none when the person cancelled.
-    /// Before this device hands its history to another of the account's: whoever holds it unlocked
-    /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
-    /// a device with neither cannot be asked, and says no.
-    func confirmPersonForHistory(_ deviceName: String) async -> Bool {
-        let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
-        do {
-            try await presence.authenticate(LAContext(), .deviceOwnerAuthentication, reason)
-            return true
-        } catch {
-            return false
-        }
-    }
-
     private func askForThePerson(_ context: LAContext, policy: LAPolicy) async throws {
         do {
             try await presence.authenticate(context, policy, Self.presenceReason)
@@ -875,7 +1062,7 @@ extension AppEnvironment {
                     break
                 }
             }
-            logger.log("[storage]", .warn, "the person was not confirmed", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "the person was not confirmed", error: error)
             throw PresenceDeclined(text: String(
                 localized: "PinCode.presence.failed",
                 defaultValue: "Couldn’t confirm it’s you"
@@ -895,7 +1082,7 @@ extension AppEnvironment {
             do {
                 key = try presence.load(context)
             } catch {
-                logger.log("[storage]", .error, "the presence key did not open", ["error": error.localizedDescription])
+                logger.log("[storage]", .error, "the presence key did not open", error: error)
                 key = nil
             }
             guard let key else {
@@ -910,7 +1097,7 @@ extension AppEnvironment {
         do {
             return try presence.loadOrCreate(context)
         } catch {
-            logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "no presence key: the store stays one tier", error: error)
             return nil
         }
     }
@@ -933,7 +1120,7 @@ extension AppEnvironment {
             try await split()
             logger.log("[storage]", .info, "store split into the call and main tiers")
         } catch {
-            logger.log("[storage]", .error, "store split failed; it stays one tier", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "store split failed; it stays one tier", error: error)
         }
     }
 
@@ -966,7 +1153,7 @@ extension AppEnvironment {
         do {
             try await runtime.api.storageLock()
         } catch {
-            logger.log("[storage]", .error, "relock after a background wake failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "relock after a background wake failed", error: error)
         }
     }
 
@@ -982,7 +1169,7 @@ extension AppEnvironment {
             throw XMPPError(.notFound, "No device key for a background unlock.")
         }
         try await runtime.api.storageUnlock(deviceKey: deviceKey)
-        accounts = try await runtime.accounts()
+        takeAccounts(try await runtime.accounts())
     }
 
     /// `rebuildingScreens` false for the silent reopen after a stay away:
@@ -993,13 +1180,17 @@ extension AppEnvironment {
         }
         await refreshAppState()
         if let runtime {
-            await runtime.pullStates(accounts.filter(\.enabled).map(\.bareJID))
+            // a session kept up through the lock says nothing of itself, and the screens read again what came
+            // meanwhile when it does; one that signs in now says so by itself
+            await runtime.repeatReady(accounts.filter(\.enabled).map(\.bareJID))
         }
         // The devices that waited for the user's word while the app was not
         // listening: libtacky tells each once as it comes, and again only
         // when pulled.
-        await pullOMEMOPrompts(accounts.filter(\.enabled).map(\.bareJID))
-        await syncPushRegistrations()
+        let enabled = accounts.filter(\.enabled).map(\.bareJID)
+        await pullOMEMOPrompts(enabled)
+        Task { await ownVerify.pull(enabled) }
+        Task { await syncPushRegistrations() }
     }
 
     /// Lock now: the backend drops every session and the key.
@@ -1012,7 +1203,7 @@ extension AppEnvironment {
         do {
             try await runtime?.api.storageLock()
         } catch {
-            logger.log("[storage]", .error, "lock failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "lock failed", error: error)
         }
         avatars.removeAll()
         await refreshAppState()
@@ -1054,6 +1245,7 @@ extension AppEnvironment {
             pinGatePassed = false
             accounts = []
             avatars.removeAll()
+            forgetChatPlaces()
             forgetMirrors()
             menuBar.setUnread(false)
             Self.eraseLocalCopies()
@@ -1062,7 +1254,7 @@ extension AppEnvironment {
             await refreshAppState()
             return nil
         } catch {
-            logger.log("[storage]", .error, "store reset failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "store reset failed", error: error)
             return XMPPError.from(error).message
         }
     }
@@ -1091,9 +1283,9 @@ extension AppEnvironment {
         }
         let copy: URL
         do {
-            copy = try Self.copyForRestore(source)
+            copy = try await Self.copyForRestore(source)
         } catch {
-            logger.log("[storage]", .error, "the backup could not be read", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "the backup could not be read", error: error)
             return XMPPError.from(error).message
         }
         defer { try? FileManager.default.removeItem(at: copy) }
@@ -1113,7 +1305,7 @@ extension AppEnvironment {
                 do {
                     presenceKey = try presence.loadOrCreate(context)
                 } catch {
-                    logger.log("[storage]", .error, "no presence key: the restored store stays one tier", ["error": error.localizedDescription])
+                    logger.log("[storage]", .error, "no presence key: the restored store stays one tier", error: error)
                 }
             }
             if try await runtime.api.storageStatus() != .plaintext {
@@ -1133,7 +1325,7 @@ extension AppEnvironment {
                     try await runtime.api.storageSplit(mainKey: presenceKey, passphrase: passphrase)
                     mainKeyHold.hold(presenceKey)
                 } catch {
-                    logger.log("[storage]", .error, "the restored store was not split; it stays one tier", ["error": error.localizedDescription])
+                    logger.log("[storage]", .error, "the restored store was not split; it stays one tier", error: error)
                 }
             }
             try? await runtime.api.storageSetAutolock(seconds: 0)
@@ -1146,7 +1338,7 @@ extension AppEnvironment {
         } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
-            logger.log("[storage]", .error, "restore failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "restore failed", error: error)
             return XMPPError.from(error).message
         }
     }
@@ -1162,7 +1354,7 @@ extension AppEnvironment {
                 mainKeyHold.hold(presenceKey)
             }
         } catch {
-            logger.log("[storage]", .error, "the store was not encrypted again after a refused restore", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "the store was not encrypted again after a refused restore", error: error)
         }
     }
 
@@ -1175,8 +1367,8 @@ extension AppEnvironment {
     }
 
     /// The file the picker gave, copied where the backend can open it (the
-    /// picker's URL is security scoped and may be a provider's).
-    private static func copyForRestore(_ source: URL) throws -> URL {
+    /// picker's URL is security scoped and may be a provider's), off the main thread: a backup may be gigabytes.
+    @concurrent private nonisolated static func copyForRestore(_ source: URL) async throws -> URL {
         let scoped = source.startAccessingSecurityScopedResource()
         defer {
             if scoped { source.stopAccessingSecurityScopedResource() }
@@ -1204,9 +1396,9 @@ extension AppEnvironment {
     /// Every configured account, re-read from the backend.
     func reloadAccounts() async throws -> [AccountRecord] {
         let runtime = try xmppRuntime()
-        let accounts = try await runtime.accounts()
-        self.accounts = accounts
-        return accounts
+        let read = try await runtime.accounts()
+        takeAccounts(read)
+        return read
     }
 
     /// Every configured account, as last read (`reloadAccounts` for a fresh copy).
@@ -1308,6 +1500,7 @@ extension AppEnvironment {
         await runtime.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
         avatars.removeAccount(account.bareJID)
+        forgetChatPlaces(of: account.bareJID)
         muteMirror.clear(account: account.bareJID.rawValue)
         try? muteMirror.save()
         await publishAccountsChange()
@@ -1322,7 +1515,6 @@ extension AppEnvironment {
 
     private func publishAccountsChange() async {
         _ = try? await reloadAccounts()
-        accountsRevision &+= 1
         await refreshAppState()
     }
 }
@@ -1336,20 +1528,28 @@ extension AppEnvironment {
             )
             logger.log("[push]", .trace, "notification authorization completed", ["granted": String(granted)])
         } catch {
-            logger.log("[push]", .error, "notification authorization failed", ["error": String(describing: error)])
+            logger.log("[push]", .error, "notification authorization failed", error: error)
         }
         UIApplication.shared.registerForRemoteNotifications()
         logger.log("[push]", .trace, "APNs registration requested")
     }
 
     func showUnread(_ byThread: [String: Int]) {
-        let mirror = AppUnreadMirror(chats: byThread)
-        do {
-            try mirror.save()
-        } catch {
-            logger.log("[notify]", .error, "unread mirror save failed", ["error": error.localizedDescription])
+        unreadDue = AppUnreadMirror(chats: byThread)
+        guard unreadSave == nil else { return }
+        // one write at a time and the newest last, off the main thread: a catch-up counts several times a second
+        unreadSave = Task {
+            while let mirror = unreadDue {
+                unreadDue = nil
+                let failure = await Task.detached { () -> (any Error)? in
+                    do { try mirror.save() } catch { return error }
+                    return nil
+                }.value
+                if let failure { logger.log("[notify]", .error, "unread mirror save failed", error: failure) }
+                try? await UNUserNotificationCenter.current().setBadgeCount(mirror.total)
+            }
+            unreadSave = nil
         }
-        UNUserNotificationCenter.current().setBadgeCount(mirror.total)
     }
 
     func registerPushToken(_ token: Data) async {
@@ -1357,7 +1557,7 @@ extension AppEnvironment {
         if tokenHex == regularPushTokenHex {
             return
         }
-        logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
+        logger.log("[push]", .trace, "APNs token changed")
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.regular)
         #endif
@@ -1370,7 +1570,7 @@ extension AppEnvironment {
         if tokenHex == voIPPushTokenHex {
             return
         }
-        logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
+        logger.log("[push]", .trace, "VoIP token changed")
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.voIP)
         #endif
@@ -1380,7 +1580,7 @@ extension AppEnvironment {
 
     func invalidateVoIPPushToken() async {
         guard let voIPPushTokenHex else { return }
-        logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
+        logger.log("[push]", .warn, "VoIP token invalidated")
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.voIP)
         #endif
@@ -1389,7 +1589,7 @@ extension AppEnvironment {
     }
 
     func handleIncomingVoIPPush(_ encryptedEnvelope: String?) async {
-        logger.log("[push]", .trace, "VoIP encrypted envelope received", ["envelope": encryptedEnvelope ?? "<nil>"])
+        logger.log("[push]", .trace, "VoIP encrypted envelope received", ["bytes": String(encryptedEnvelope?.utf8.count ?? 0)])
         guard let calls else {
             logger.log("[push]", .error, "VoIP push failed: calls unavailable")
             await reportFailedIncomingVoIPPush()
@@ -1443,7 +1643,7 @@ extension AppEnvironment {
             #if DEBUG
                 AppPushDiagnosticsStore.recordVoIPDecrypt("failed error=\(error)")
             #endif
-            logger.log("[push]", .error, "VoIP push payload decryption or parsing failed", ["error": String(describing: error)])
+            logger.log("[push]", .error, "VoIP push payload decryption or parsing failed", error: error)
             await reportFailedIncomingVoIPPush()
         }
 
@@ -1489,7 +1689,7 @@ extension AppEnvironment {
             try await callKit.reportIncoming(callID: callID, name: name, video: video)
             callKit.reportEnded(callID: callID, reason: reason)
         } catch {
-            logger.log("[push]", .error, "failed VoIP push CallKit report failed", ["call": callID.uuidString, "error": error.localizedDescription])
+            logger.log("[push]", .error, "failed VoIP push CallKit report failed", ["call": callID.uuidString], error: error)
         }
     }
 
@@ -1512,7 +1712,7 @@ extension AppEnvironment {
             do {
                 try await unlockInBackground()
             } catch {
-                logger.log("[push]", .error, "ring: the call tier did not open", ["error": error.localizedDescription])
+                logger.log("[push]", .error, "ring: the call tier did not open", error: error)
             }
             // The ring ended while the tier opened: nothing will lock it.
             await relockAfterBackgroundWake()
@@ -1539,7 +1739,7 @@ extension AppEnvironment {
         do {
             try await unlockInBackground()
         } catch {
-            logger.log("[push]", .error, "answer: unlock failed", ["error": error.localizedDescription])
+            logger.log("[push]", .error, "answer: unlock failed", error: error)
             return false
         }
         await runtime.resumeAccounts()
@@ -1578,7 +1778,7 @@ extension AppEnvironment {
         guard let current else { return }
         let defaults = UserDefaults.standard
         if let previous = defaults.string(forKey: key), previous != current {
-            logger.log("[push]", .trace, "replaced push token removed", ["token": previous])
+            logger.log("[push]", .trace, "replaced push token removed")
             await removePushTarget(previous)
         }
         defaults.set(current, forKey: key)
@@ -1606,7 +1806,7 @@ extension AppEnvironment {
         do {
             publicKey = try AppPushEncryption.publicKeyBase64()
         } catch {
-            logger.log("[push]", .error, "push registration key failed", ["jid": account.rawValue, "error": error.localizedDescription])
+            logger.log("[push]", .error, "push registration key failed", ["jid": account.rawValue], error: error)
             return
         }
 
@@ -1628,8 +1828,7 @@ extension AppEnvironment {
                 [
                     "call_push": registration.isVoIP ? "exclusive" : "<none>",
                     "jid": account.rawValue,
-                    "push_module": AppPushConfiguration.module(voIP: registration.isVoIP),
-                    "token": registration.token
+                    "push_module": AppPushConfiguration.module(voIP: registration.isVoIP)
                 ]
             )
         }
@@ -1733,6 +1932,14 @@ extension AppEnvironment {
         guard runtimeEventTask == nil else { return }
         storageNotices.start(runtime: runtime)
         localNotices.mutes = { [weak self] in self?.muteMirror ?? AppMuteMirror() }
+        localNotices.hides = { [weak self] acc, room, nick, occupantID in
+            guard let api = try? self?.api() else { return false }
+            return await ChatHiddenSenders.hidesSender(api: api, acc: acc, room: room, nick: nick, occupantID: occupantID)
+        }
+        localNotices.blocks = { [weak self] acc, chat, occupantID in
+            guard let self, let api = try? api(), let account = try? BareJID(acc) else { return false }
+            return await PrivateChatBlock.blocks(api: api, acc: acc, chat: chat, occupantID: occupantID, blocked: blockedJIDs[account] ?? [])
+        }
         localNotices.start(runtime: runtime)
         chatLooking.start(runtime: runtime)
         runtimeEventTask = Task { @MainActor [weak self] in
@@ -1756,11 +1963,14 @@ extension AppEnvironment {
         case .omemoNewDevice, .omemoFingerprintChanged, .omemoTrustChanged:
             return true
 
-        case .historyAsked, .historyChanged:
+        case .historyChanged, .verifySession, .verifyUndecided:
             return true
 
-        case .settingChanged(let key, _):
-            return key == MessageStyling.settingKey
+        case .settingChanged(let key, _, _):
+            return key == MessageStyling.settingKey || PrivacyChoice.changes(key)
+
+        case .connectionState(.ready):
+            return true
 
         case .room(.destroyed), .room(.gone), .room(.joined):
             return true
@@ -1770,8 +1980,20 @@ extension AppEnvironment {
         }
     }
 
+    /// The accounts' comings and goings and the questions about their devices, in the order they were told, beside
+    /// the events: an answer that does not come must not keep the lock waiting. A lock drops what is still being asked.
+    private func promptLane(_ work: @escaping @MainActor (AppEnvironment) async -> Void) {
+        let previous = lastPromptWork
+        lastPromptWork = Task { [weak self] in
+            await previous?.value
+            if let self { await work(self) }
+        }
+    }
+
+    /// Waits only for the store's own state, which the lock, the unlock and a start over must follow in order.
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
         if HistorySync.wants(event) { historySync.handle(event) }
+        if OwnVerify.wants(event) { ownVerify.handle(event) }
         switch event.kind {
         case .room(let roomEvent):
             if let account = event.account { destroyedRooms.apply(roomEvent, account: account.rawValue) }
@@ -1789,6 +2011,9 @@ extension AppEnvironment {
             }
             avatars.removeAll()
             blockedJIDs.removeAll()
+            blockingAccounts.removeAll()
+            forgetChatPlaces()
+            dropPrivacyNotice()
             // Asked again by the pull after the next unlock.
             dropOMEMOPrompts()
             await refreshAppState()
@@ -1817,23 +2042,26 @@ extension AppEnvironment {
 
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
             if let account = event.account { blockedJIDs[account] = nil }
-            _ = try? await reloadAccounts()
-            accountsRevision &+= 1
-            let enabled = Set(accounts.filter(\.enabled).map(\.bareJID))
-            dropOMEMOPrompts { enabled.contains($0.account) }
-            // An account switched on asks about what waited while it was off.
-            if case .accountEnabled = event.kind, let account = event.account {
-                await pullOMEMOPrompts([account])
+            promptLane { env in
+                _ = try? await env.reloadAccounts()
+                Task { await env.reloadPrivacyChoices(of: env.accounts.map(\.bareJID)) }
+                let enabled = Set(env.accounts.filter(\.enabled).map(\.bareJID))
+                env.dropOMEMOPrompts { enabled.contains($0.account) }
+                // An account switched on asks about what waited while it was off.
+                if case .accountEnabled = event.kind, let account = event.account {
+                    await env.pullOMEMOPrompts([account])
+                    await env.ownVerify.pull([account])
+                }
             }
 
         case .omemoNewDevice, .omemoFingerprintChanged:
             if let prompt = OMEMOPrompt(event) {
-                await noteOMEMOPrompt(prompt)
+                promptLane { await $0.noteOMEMOPrompt(prompt) }
             }
 
         case .omemoTrustChanged(let jid, _):
             if let account = event.account {
-                await recheckOMEMOPrompt(account: account, jid: jid)
+                promptLane { await $0.recheckOMEMOPrompt(account: account, jid: jid) }
             }
 
         case .chatListItem(let entry):
@@ -1841,8 +2069,20 @@ extension AppEnvironment {
                 noteMute(account: account, entry: entry)
             }
 
-        case .settingChanged(let key, let value) where key == MessageStyling.settingKey && event.account == nil:
+        case .settingChanged(let key, let value, _) where key == MessageStyling.settingKey && event.account == nil:
             MessageStyling.keep(value)
+
+        case .settingChanged(let key, _, let synced) where PrivacyChoice.changes(key):
+            // another device's change comes with the account; a write
+            // without one sets every account's value
+            if let account = event.account, synced, key != PrivacyChoice.localKey {
+                notePrivacySynced(account: account)
+            }
+            Task { await reloadPrivacyChoices(of: event.account.map { [$0] } ?? accounts.map(\.bareJID)) }
+
+        case .connectionState(.ready):
+            // the first read of the synced values comes after a sign-in
+            if let account = event.account { Task { await reloadPrivacyChoices(of: [account]) } }
 
         case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {
@@ -1887,6 +2127,15 @@ extension AppEnvironment {
         localNotices.note(account: account, entries: entries)
     }
 
+    /// where an account's chats were left goes with it; with no account, every chat's
+    func forgetChatPlaces(of account: BareJID? = nil) {
+        guard let account else {
+            chatPlaces.removeAll()
+            return
+        }
+        chatPlaces = chatPlaces.filter { !ChatPlace.isOf(account, key: $0.key) }
+    }
+
     /// The store is gone: the copies kept for it while shut go with it.
     private func forgetMirrors() {
         muteMirror = AppMuteMirror()
@@ -1901,13 +2150,19 @@ extension AppEnvironment {
         do {
             try mirror.save()
         } catch {
-            logger.log("[notify]", .error, "mute mirror save failed", ["error": error.localizedDescription])
+            logger.log("[notify]", .error, "mute mirror save failed", error: error)
         }
     }
 
     /// An account's block list as read or heard (`blockedJIDs`).
-    func noteBlocked(account: BareJID, list: [String]) {
-        blockedJIDs[account] = Set(list.map { $0.lowercased() })
+    func noteBlocked(account: BareJID, list: [String], isHeard: Bool = true) {
+        blockedJIDs[account] = Set(list.map(BlockedEntry.folded))
+        if isHeard { blockingAccounts.insert(account) }
+    }
+
+    /// Whether Block… is offered: the menus' check, asking nothing.
+    func supportsBlocking(_ account: BareJID) -> Bool {
+        blockingAccounts.contains(account)
     }
 
     /// Whether a chat is muted, as the app last saw it.
@@ -2041,6 +2296,8 @@ extension AppEnvironment {
     /// the window, and the server still hears we are not on screen.
     private func cameBack(onScreen: Bool = true) async {
         isForeground = true
+        afterCallSuspend?.cancel()
+        afterCallSuspend = nil
         calls?.setForeground(true)
         if onScreen {
             await autolockIfAway()
@@ -2048,6 +2305,7 @@ extension AppEnvironment {
         }
         await reopenAfterAway()
         await bootstrap()
+        noticeTaps.hold(backgroundedAt != nil)
         await relockAfterBackgroundWake()
         if let runtime, isStoreOpen {
             await runtime.resumeAccounts()
@@ -2065,15 +2323,58 @@ extension AppEnvironment {
         calls?.setForeground(false)
         startAutolockCount()
         scheduleAwayClose()
-        await relockAfterBackgroundWake()
-        await leaveScreen()
-        await suspendAccountsWhileAway()
+        // ios may freeze the app any moment now: a suspend lost to it leaves the session up, and the server sends
+        // the next call into the frozen socket instead of a push
+        await whileLetRun("went-away") {
+            await relockAfterBackgroundWake()
+            await leaveScreen()
+            await suspendAccountsWhileAway()
+        }
+    }
+
+    /// a call that rang or ran while the app was away brought the accounts up (`prepareForIncomingVoIPPush`); once
+    /// no call is live or pending they are suspended again as `wentAway` does, so the server pushes the next call.
+    /// the call's last stanzas are sent first and get `afterCallSuspendGrace` to go out; what the socket had not
+    /// written stays in stream management's queue and goes on the next resume. the Mac keeps its own away (its sleep)
+    private func suspendAfterCall() {
+        #if !targetEnvironment(macCatalyst)
+            guard !isForeground, calls?.hasLiveCall != true, afterCallSuspend == nil else { return }
+            afterCallSuspend = Task { [weak self] in
+                await self?.suspendAfterCallNow()
+            }
+        #endif
+    }
+
+    private func suspendAfterCallNow() async {
+        await whileLetRun("after-call") {
+            try? await Task.sleep(for: afterCallSuspendGrace)
+            defer { afterCallSuspend = nil }
+            guard !Task.isCancelled, !isForeground, calls?.hasLiveCall != true, let runtime,
+                  (try? await runtime.api.storageStatus())?.isReadable == true
+            else { return }
+            await leaveScreen()
+            await suspendAccountsWhileAway()
+        }
+    }
+
+    /// work done inside the time ios gives an app in the background, so it is not frozen halfway
+    private func whileLetRun(_ name: String, _ work: () async -> Void) async {
+        #if targetEnvironment(macCatalyst)
+            await work()
+        #else
+            let task = BackgroundTaskBox()
+            task.id = UIApplication.shared.beginBackgroundTask(withName: name) { MainActor.assumeIsolated { task.end() } }
+            await work()
+            task.end()
+        #endif
     }
 
     /// From the first of the ways away (the background; on the Mac a hidden
     /// window, the lock and the sleep) to the return (`autolockIfAway`).
     private func startAutolockCount() {
-        if pinGatePassed, backgroundedAt == nil { backgroundedAt = .now }
+        guard pinGatePassed else { return }
+        if backgroundedAt == nil { backgroundedAt = .now }
+        noticeTaps.hold(true)
     }
 
     /// Not on screen (XEP-0352) and, while away, our presence says since
@@ -2195,7 +2496,7 @@ extension AppEnvironment {
             }
         } catch {
             closedWhileAway = false
-            logger.log("[storage]", .warn, "the messages did not close while away", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "the messages did not close while away", error: error)
         }
     }
 
@@ -2265,7 +2566,7 @@ extension AppEnvironment {
             // The screens kept read again what came while it was closed.
             NotificationCenter.default.post(name: .appMessagesReopened, object: self)
         } catch {
-            logger.log("[storage]", .warn, "the messages did not open again by themselves", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "the messages did not open again by themselves", error: error)
             mainKeyHold.drop()
             pinGatePassed = false
             closedWhileAway = false
@@ -2280,16 +2581,31 @@ extension AppEnvironment {
     /// back from the background after at least the stored delay, the app is
     /// locked as by *Lock now* -- unless a call is live, which locking would
     /// drop. A suspended app runs no timer, so the check is made on return; an
-    /// app killed in the background starts locked anyway.
+    /// app killed in the background starts locked anyway. no answer about the delay
+    /// locks the app too: it says nothing of being open
     private func autolockIfAway() async {
         guard let since = backgroundedAt else { return }
+        guard pinGatePassed, calls?.hasLiveCall != true, let runtime else {
+            backgroundedAt = nil
+            return
+        }
+        let seconds = try? await runtime.api.storageLockInfo(timeout: Self.autolockAnswerTimeout).autolockSeconds
+        if let seconds, seconds <= 0 || ContinuousClock.now - since < .seconds(seconds) {
+            // gone again while the backend was asked: the count goes on
+            if isForeground { backgroundedAt = nil }
+            return
+        }
         backgroundedAt = nil
-        guard pinGatePassed, calls?.hasLiveCall != true, let runtime,
-              let seconds = try? await runtime.api.storageLockInfo().autolockSeconds,
-              seconds > 0, ContinuousClock.now - since >= .seconds(seconds)
-        else { return }
+        guard pinGatePassed, calls?.hasLiveCall != true else { return }
+        if seconds == nil {
+            logger.log("[storage]", .warn, "no answer about the auto-lock: locked")
+            rootState = .locked
+        }
         await lock()
     }
+
+    /// the launch screen covers the chats while the backend is asked, so not the two minutes of any other request
+    private static let autolockAnswerTimeout: Duration = .seconds(10)
 
     private func handleNetworkPathChange(_ change: NetworkPathChange) async {
         guard isForeground || calls?.hasLiveCall == true, isStoreOpen, let runtime else { return }
@@ -2298,31 +2614,36 @@ extension AppEnvironment {
     }
 }
 
+/// one background task, ended once, by the work's end or by the system's expiry, whichever comes first
+@MainActor
+private final class BackgroundTaskBox {
+    var id = UIBackgroundTaskIdentifier.invalid
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
 // MARK: - Logs
 extension AppEnvironment {
     func logChatError(operation: String, owner: BareJID, dialog: BareJID, error: any Error) {
-        var metadata = [
+        let metadata = [
             "dialog": dialog.rawValue,
             "operation": operation,
             "owner": owner.rawValue
         ]
-        if let error = error as? XMPPError {
-            metadata["kind"] = String(describing: error.kind)
-        }
-        metadata["error"] = error.localizedDescription
-        logger.log("[chat]", .error, "operation failed", metadata, nil)
+        logger.log("[chat]", .error, "operation failed", metadata, error: error)
     }
 
     private static func makeLogger() -> AppLogger {
         AppLogger()
     }
 
-    func exportLogURL() async throws -> URL? {
-        try await logger.exportLogURL()
-    }
-
-    func clearLogs() async throws {
-        try await logger.clearLogs()
+    /// Collect logs, its files, and the share of them (Settings > Debug)
+    var logStore: AppLogStore {
+        logger.store
     }
     // swiftlint:disable:next file_length
 }

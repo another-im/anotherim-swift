@@ -1,6 +1,18 @@
 import Combine
 import Foundation
 
+/// The real bare JIDs a room shows of who is in it now.
+struct RoomRealJIDs: Equatable, Sendable {
+    var byNick: [String: String] = [:]
+    var byOccupantID: [String: String] = [:]
+
+    /// Of who wrote a message: by the occupant id it came with, which whoever takes the nick next does not have; by
+    /// the nick only for one that came without (anotherim-js state/hidden-senders.ts).
+    func author(occupantID: String, nick: String) -> String {
+        (occupantID.isEmpty ? byNick[nick] : byOccupantID[occupantID]) ?? ""
+    }
+}
+
 /// What a history cell needs to draw a room author, kept apart from the
 /// room's state so a presence storm redraws no row (GROUPCHATS-SPEC.md §0,
 /// p. 2-3): the authors' display names, their XEP-0392 colours, the real
@@ -11,8 +23,7 @@ final class RoomAuthorsModel: ObservableObject {
     @Published private(set) var names: [String: String] = [:]
     /// nick → `#rrggbb`.
     @Published private(set) var colors: [String: String] = [:]
-    /// nick → real bare JID, where the room shows it.
-    @Published private(set) var realJIDs: [String: String] = [:]
+    @Published private(set) var realJIDs = RoomRealJIDs()
     /// We may retract others' messages (a moderator, in a room that supports it).
     @Published private(set) var canModerate = false
     let room: String
@@ -44,7 +55,7 @@ final class RoomAuthorsModel: ObservableObject {
     }
 
     func realJID(forNick nick: String) -> BareJID? {
-        realJIDs[nick].flatMap { try? BareJID($0) }
+        realJIDs.byNick[nick].flatMap { try? BareJID($0) }
     }
 
     /// A stable key for a nick's letter avatar when the room hides the JID.
@@ -73,7 +84,7 @@ final class RoomAuthorsModel: ObservableObject {
         if merged != self.colors { self.colors = merged }
     }
 
-    func setRealJIDs(_ jids: [String: String]) {
+    func setRealJIDs(_ jids: RoomRealJIDs) {
         if realJIDs != jids { realJIDs = jids }
     }
 

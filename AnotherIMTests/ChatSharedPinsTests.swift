@@ -42,6 +42,41 @@ final class ChatSharedPinsTests: XCTestCase {
         XCTAssertEqual(model.current?.messageId, "r9")
     }
 
+    /// libtacky says no event when a page shows that a message pinned in the clear came sealed
+    func testHistoryLandedReadsTheSharedPinsAgainAndNothingElse() async throws {
+        let (backend, transport) = try await makeBackend()
+        transport.answerRequests { frame in frame.method == "shared_pins" ? nil : .null }
+        let model = ChatPinsModel(owner: try BareJID(account), chatJID: chat)
+        await model.start(api: TackyAPI(backend: backend), runtime: nil)
+        await waitUntil { transport.calls("chats", "shared_pins").count == 1 }
+        transport.answer(try XCTUnwrap(transport.last("chats", "shared_pins")?.token), [
+            ["at": 5, "by": "ann@example.org", "id": "s1", "message_id": "", "own": false, "timestamp": 0]
+        ])
+        await waitUntil { await MainActor.run { model.shared.count == 1 } }
+        transport.clear()
+
+        for _ in 0 ..< 3 { model.historyLanded() }
+        await waitUntil { transport.calls("chats", "shared_pins").count == 1 }
+        transport.answer(try XCTUnwrap(transport.last("chats", "shared_pins")?.token), [])
+        await waitUntil { await MainActor.run { model.shared.isEmpty } }
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(transport.sentMethods, ["chats shared_pins"], "pages landing together share one read, the own pins left alone")
+        model.historyLanded()
+        await waitUntil { transport.calls("chats", "shared_pins").count == 2 }
+    }
+
+    func testASharedPinsRowThatGoesReadsTheListAgain() async throws {
+        let (backend, transport) = try await makeBackend()
+        transport.answerRequests { frame in
+            frame.method == "shared_pins" ? [["at": 5, "by": "ann@example.org", "id": "s1", "message_id": "r9", "own": false, "timestamp": 9]] : .null
+        }
+        let model = ChatPinsModel(owner: try BareJID(account), chatJID: chat)
+        await model.start(api: TackyAPI(backend: backend), runtime: nil)
+        await waitUntil { await MainActor.run { model.shared.count == 1 } }
+        model.handle(.messageRemoved(jid: chat, timestamp: 9))
+        await waitUntil { transport.calls("chats", "shared_pins").count == 2 }
+    }
+
     func testTheBarsTitleNamesTheNewestThePreviousAndTheOlderByNumber() {
         XCTAssertEqual(ChatPinWords.title(count: 1, position: 0), "Pinned message")
         XCTAssertEqual(ChatPinWords.title(count: 2, position: 0), "Pinned message")

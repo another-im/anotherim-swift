@@ -38,6 +38,25 @@ struct RoomMemberAvatar: View {
     }
 }
 
+/// a private message's picture in the chat's header: the occupant's as the members page draws it, their letter while
+/// the room has not said who is in it
+struct PrivateChatAvatar: View {
+    @ObservedObject var room: RoomViewModel
+    let nick: String
+    let avatars: AvatarService
+
+    var body: some View {
+        if let row = room.memberRows.first(where: { $0.occupant?.nick == nick }) {
+            RoomMemberAvatar(
+                avatars: avatars, row: row, letterKey: room.authors.letterKey(forNick: nick), owner: room.owner,
+                ring: Color(.systemBackground)
+            )
+        } else {
+            SharedAvatarView(iconType: .charCircle(room.authors.letterKey(forNick: nick) ?? room.room), iconSize: .small, letterSource: nick)
+        }
+    }
+}
+
 /// One member (web's muc-details.ts `#occupant`): the picture and its dot, the nick in its XEP-0392 colour with
 /// "(you)" and the rank's mark, under it the real address where the room gives it, else their own status, quoted.
 /// "(you)" and the mark keep their size and the nick gives way. Drawn from values: a presence redraws the rows it
@@ -296,7 +315,7 @@ enum RoomMemberMenu {
 extension RoomPeople.Item {
     var label: (title: String, systemImage: String) {
         switch self {
-        case .message: (String(localized: "Rooms.people.message", defaultValue: "Private message"), "bubble.left")
+        case .privateMessage: (String(localized: "Rooms.people.message", defaultValue: "Private message"), "bubble.left")
         case .mention: (String(localized: "Rooms.message.mention", defaultValue: "Mention"), "at")
         case .action(let action): (action.title, action.systemImage)
         case .copyAddress: (String(localized: "Rooms.people.copyAddress", defaultValue: "Copy address"), "document.on.document")
@@ -305,13 +324,18 @@ extension RoomPeople.Item {
 
     var isTalk: Bool {
         switch self {
-        case .message, .mention: true
+        case .privateMessage, .mention: true
         default: false
         }
     }
 
     var isCopy: Bool {
         if case .copyAddress = self { return true }
+        return false
+    }
+
+    var isPrivateMessage: Bool {
+        if case .privateMessage = self { return true }
         return false
     }
 

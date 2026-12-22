@@ -29,23 +29,45 @@ extension CallsModel {
         }
     }
 
-    /// A `calls list` row's lifecycle word as the app's state (the JS
-    /// client's `seededState`).
-    nonisolated static func seededState(_ row: CallRow) -> CallState {
+    /// a `calls list` row's lifecycle word as the call's phase (the js client's `seededState`)
+    nonisolated static func seededPhase(_ row: CallRow) -> CallPhase {
         let incoming = row.direction == "incoming" || row.direction == "in"
         switch row.state {
         case "proposed":
-            return row.peerRinging ? .ringing : .calling
+            return row.peerRinging ? .ringingOut : .placing
 
         case "ringing":
-            return incoming ? .incoming : .ringing
+            return incoming ? .ringingIn : .ringingOut
 
         case "active":
-            return .connected
+            return .live
 
         default:
-            // proceeded, new, connecting: media is being set up somewhere.
+            // proceeded, new, connecting: media is being set up somewhere
             return .connecting
         }
+    }
+
+    /// a call the backend still has and this model lost, as far as its row says
+    nonisolated static func recovered(_ row: CallRow, peer: BareJID, name: String, account: BareJID, route: CallAudioRoute) -> CallSnapshot {
+        let incoming = row.direction == "incoming" || row.direction == "in"
+        let phase = seededPhase(row)
+        var call = CallSnapshot(
+            id: row.sid, callKitID: UUID(), account: account, peer: peer, name: name,
+            direction: incoming ? .incoming : .outgoing, phase: phase, connectedAt: phase == .live ? Date() : nil, route: route
+        )
+        let encryption = row.raw["encryption"].stringValue
+        call.security = CallSecurity(
+            encryption: encryption,
+            trust: encryption == "omemo" ? row.raw["omemo_trust"].stringValue : "",
+            sas: CallSASEmoji.parse(emoji: row.raw["sas_emoji"], names: row.raw["sas_names"])
+        )
+        call.peerMedia = CallPeerMedia(
+            sendsVideo: row.videoRemote,
+            videoMuted: row.raw["peer_video_muted"].boolValue,
+            audioMuted: row.raw["peer_audio_muted"].boolValue,
+            held: row.raw["peer_held"].boolValue
+        )
+        return call
     }
 }

@@ -59,13 +59,13 @@ final class ComposerLinkPreviews: ObservableObject {
             guard let runtime = try? appEnv.xmppRuntime() else { return }
             // Subscribed before the read, so a change between the two is not lost.
             let changes = await runtime.events { event in
-                if case .settingChanged(let key, _) = event.kind { return key == TackyLinkPreviewSetting.settingKey }
+                if case .settingChanged(let key, _, _) = event.kind { return key == TackyLinkPreviewSetting.settingKey }
                 return false
             }
             let current = await runtime.api.linkPreviewSetting()
             self?.apply(current)
             for await event in changes {
-                if case .settingChanged(_, let value) = event.kind {
+                if case .settingChanged(_, let value, _) = event.kind {
                     self?.apply(TackyLinkPreviewSetting(setting: value))
                 }
             }
@@ -136,16 +136,6 @@ final class ComposerLinkPreviews: ObservableObject {
         entry = nil
         guard isActive, let taken, taken.dismissed, LinkPreviewRules.firstHttpsLink(body) == taken.url else { return nil }
         return false
-    }
-
-    /// The words came back (a scheduling refused): what was done about
-    /// their link comes back with them, so a resend does not attach a
-    /// preview the user removed. A fetch that was out when they went has
-    /// lost its answer: that link is offered afresh.
-    func restore(_ taken: Entry?) {
-        guard let taken, taken.url == link, entry == nil else { return }
-        if taken.asked, taken.preview == nil, !taken.failed { return }
-        entry = taken
     }
 
     private func settle(_ url: String, _ meta: TackyTypes.LinkMetadata?) {

@@ -21,6 +21,10 @@ extension ChatsListScreen {
     }
 
     private func open(_ item: ChatListItem) {
+        if let chat = ChatViewModel(appEnv: env, owner: item.owner, privateChat: item.entry) {
+            router.showChat(in: chatPane, chat)
+            return
+        }
         guard let peer = item.peer else { return }
         router.showChat(in: chatPane, owner: item.owner, peer: peer, ChatViewModel(
             appEnv: env,
@@ -33,7 +37,9 @@ extension ChatsListScreen {
 
     /// a found message: its chat, landed on the message
     func open(_ hit: ChatListMessageHit, entry: ChatEntry?, name: String, isRoom: Bool) {
-        guard let peer = try? BareJID(ChatEntry.stripJoin(hit.chatJID)) else { return }
+        // a room's private message with no row in the list: its own, as one started from the room is
+        let entry = entry ?? ChatEntry.privateMessage(jid: hit.chatJID)
+        guard let peer = entry?.privateRoom ?? (try? BareJID(ChatEntry.stripJoin(hit.chatJID))) else { return }
         let chat = ChatViewModel(appEnv: env, owner: hit.owner, peer: peer, entry: entry, displayName: name, isRoom: isRoom)
         chat.landingTimestamp = hit.message.timestamp
         router.showChat(in: chatPane, chat)
@@ -95,20 +101,15 @@ extension ChatsListScreen {
         }
     }
 
-    /// NOTIFY.md §4: Block is confirmed
     private func confirmBlock(_ item: ChatListItem) {
-        router.showAlert(
-            .alert,
-            title: String(localized: "ChatsList.actions.block"),
-            subtitle: String(localized: "ChatsList.block.message", defaultValue: "The server will refuse messages and calls from this contact")
-        ) {
-            Button(role: .cancel) {} label: {
-                Text(String(localized: .globalCancel))
+        Task {
+            var target: ReportTarget?
+            if !item.entry.isPrivateInRoom, let jid = try? BareJID(item.entry.bareJID) {
+                let open = chatPane?.chat.flatMap { $0.owner == item.owner && $0.peer == jid ? $0.messages : nil }
+                target = await env.reportTarget(jid, name: item.displayName, account: item.owner, messages: open ?? [])
             }
-            Button(role: .destructive) {
-                Task { await viewModel.block(item) }
-            } label: {
-                Text(String(localized: "ChatsList.actions.block"))
+            blockQuestion = BlockQuestion(kind: item.entry.isPrivateInRoom ? .privateChat : .contact, name: item.displayName, report: target) { [viewModel] in
+                await viewModel.block(item)
             }
         }
     }

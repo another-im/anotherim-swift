@@ -143,12 +143,28 @@ private extension SettingsScreen {
     /// every debugging tool in one place, behind a switch that is off by default and kept
     var debugSection: some View {
         KitSection(title: String(localized: "Settings.debug.header", defaultValue: "Debug")) {
-            SettingsToggleRow(icon: .debug, title: String(localized: "Settings.debug.toggle", defaultValue: "Debug tools"), isOn: $showsDebugTools)
+            SettingsToggleRow(icon: .debug, title: String(localized: "Settings.debug.toggle", defaultValue: "Debug tools"), isOn: Binding(
+                get: { showsDebugTools },
+                set: { on in
+                    showsDebugTools = on
+                    if !on { Task { await stopLogs() } }
+                }
+            ))
             if showsDebugTools {
                 category(.debug, icon: .capabilities) {
                     DebugSettingsScreen(accounts: viewModel.accounts.map(\.record))
                 }
             }
+        }
+    }
+
+    /// Collect logs goes off with the tools, its files erased; its page left in the pane would turn it on again
+    func stopLogs() async {
+        if isOpen(.debug) { settingsPane?.close() }
+        do {
+            try await env.logStore.setOn(false)
+        } catch {
+            router.showStatusToast(.warning(title: XMPPError.from(error).message))
         }
     }
 
@@ -201,11 +217,12 @@ private extension SettingsScreen {
 
 /// An account's row (sections and account row note, 2026-11-18): its picture, grey while it is off, with the
 /// presence mark (green there, orange on its way, red failed); the name before @, under it "@domain", or what it is
-/// doing while unsettled, red when it failed; its switch. The row opens the account's page.
+/// doing while unsettled, red when it failed; its switch, or without it the chevron. The row opens the account's page.
 struct SettingsAccountRow: View {
     let account: SettingsAccountState
     @Binding var isEnabled: Bool
     let avatars: AvatarService
+    var hasSwitch = true
     let onOpen: () -> Void
 
     var body: some View {
@@ -234,16 +251,28 @@ struct SettingsAccountRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if !hasSwitch {
+                        Image(systemName: "chevron.right")
+                            .font(SharedStyle.Fonts.footnote.weight(.semibold))
+                            .foregroundStyle(Color(.tertiaryLabel))
+                            .accessibilityHidden(true)
+                    }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
-            Toggle(String(localized: "Settings.Account.enabled", defaultValue: "Enabled"), isOn: $isEnabled)
-                .labelsHidden()
+            if hasSwitch {
+                Toggle(String(localized: "Settings.Account.enabled", defaultValue: "Enabled"), isOn: $isEnabled)
+                    .labelsHidden()
+            }
         }
         .frame(minHeight: SharedStyle.Size.hitTarget)
+        // the words sit inside the button, where the list does not look for them
+        .alignmentGuide(.listRowSeparatorLeading) { _ in
+            SharedStyle.Fonts.element(SharedListRowIconSize.small.size) + SharedStyle.Space.x12
+        }
     }
 
     private var line: Text {

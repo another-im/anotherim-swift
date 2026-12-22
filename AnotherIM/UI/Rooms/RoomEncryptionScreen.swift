@@ -62,7 +62,7 @@ struct RoomEncryptionScreen: View {
             }
             if status?.enabled == true {
                 KitToggleRow(
-                    title: String(localized: "ContactInfo.modernOnly.title", defaultValue: "Only devices with modern encryption"),
+                    title: String(localized: "Omemo.modernOnly.title", defaultValue: "Only devices with modern encryption"),
                     subtitle: String(localized: "Rooms.modernOnly.subtitle", defaultValue: "Older apps won’t read your messages"),
                     systemImage: "lock.shield",
                     tint: Color(.systemGreen),
@@ -155,7 +155,7 @@ struct RoomEncryptionScreen: View {
         } catch {
             mode = old
             let reason = XMPPError.from(error).message
-            room.lastError = String(localized: "ContactInfo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)")
+            room.lastError = String(localized: "Omemo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)")
         }
     }
 

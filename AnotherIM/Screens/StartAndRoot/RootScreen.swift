@@ -1,6 +1,5 @@
 import SwiftfulRouting
 import SwiftUI
-import UIKit
 
 enum RootState: Equatable {
     case loading
@@ -22,39 +21,36 @@ struct RootScreen: View {
     @EnvironmentObject private var env: AppEnvironment
 
     var body: some View {
-        ZStack {
-            content
-                // compact rows by default: the system's 44, not the taller rows ios 26 gives a form
-                .environment(\.defaultMinListRowHeight, SharedStyle.Row.minHeight)
-                // An OMEMO key question waits for the app to be open and
-                // for a certificate question to be answered first. It is
-                // closed by its own buttons only (Later among them): a write
-                // of nil here also comes as one question gives way to the next.
-                .sheet(item: Binding(
-                    get: { env.rootState == .main && env.pendingCertificate == nil ? env.pendingOMEMOPrompt : nil },
-                    set: { _ in }
-                )) { prompt in
-                    OMEMOPromptSheet(prompt: prompt)
-                        .environmentObject(env)
-                }
-            if let calls = env.calls {
-                CallOverlay(calls: calls)
+        content
+            // compact rows by default: the system's 44, not the taller rows ios 26 gives a form
+            .environment(\.defaultMinListRowHeight, SharedStyle.Row.minHeight)
+            // the call in its own window over the app's, sheets too; the app moves down under a call put aside
+            .modifier(CallWindowHost(env: env, calls: env.calls))
+            // An OMEMO key question waits for the app to be open and
+            // for a certificate question to be answered first. It is
+            // closed by its own buttons only (Later among them): a write
+            // of nil here also comes as one question gives way to the next.
+            .sharedSheet(item: Binding(
+                get: { env.rootState == .main && env.pendingCertificate == nil ? env.pendingOMEMOPrompt : nil },
+                set: { _ in }
+            )) { prompt in
+                OMEMOPromptSheet(prompt: prompt)
+                    .environmentObject(env)
             }
-        }
+            .modifier(OwnVerifySheetHost(
+                verify: env.ownVerify,
+                isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil
+            ))
         // Never over the lock screen: a store a background wake opened can
         // connect while the PIN screen is up, and the question (trust, or
         // ignore for a week) is the person's after the PIN. It stays queued.
-        .sheet(item: Binding(
+        .sharedSheet(item: Binding(
             get: { showsCertificatePrompt ? env.pendingCertificate : nil },
             set: { if $0 == nil, showsCertificatePrompt { env.dismissPendingCertificate() } }
         )) { certificate in
             CertificatePromptSheet(certificate: certificate)
                 .environmentObject(env)
         }
-        .modifier(HistoryAskAlert(
-            sync: env.historySync,
-            isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil
-        ))
     }
 
     /// The welcome card (a sign-in's server) and the tabs ask about a certificate; the PIN screens do not.
@@ -88,6 +84,7 @@ struct RootScreen: View {
                 WelcomeScreen(availability: availability)
                     .xmppLinks(.welcome)
             }
+            .xmppLinkAlerts(env.links)
 
         case .main:
             MainScreen(appEnv: env)
@@ -107,27 +104,6 @@ struct RootScreen: View {
                 }
             }
             .padding()
-        }
-    }
-}
-
-private struct CallOverlay: View {
-    @ObservedObject var calls: CallsModel
-
-    var body: some View {
-        if let call = calls.activeCall, call.direction == .outgoing || !call.isIncomingRinging || call.isKnownToCallKit {
-            CallScreen(calls: calls, call: call)
-                .id(call.id)
-                .onAppear {
-                    UIApplication.shared.sendAction(
-                        #selector(UIResponder.resignFirstResponder),
-                        to: nil,
-                        from: nil,
-                        for: nil
-                    )
-                }
-                .transition(.opacity)
-                .zIndex(1000)
         }
     }
 }

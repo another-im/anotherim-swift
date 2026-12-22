@@ -75,6 +75,12 @@ final class ChatHiddenSenders: ObservableObject {
         if now != keys { keys = now }
     }
 
+    /// someone is hidden by the real JID, which only the room's occupants tell of a message
+    var namesByJID: Bool {
+        let named = Self.prefix(room) + "jid:"
+        return keys.contains { $0.hasPrefix(named) }
+    }
+
     // MARK: - What the rows read
 
     /// Whether a message's sender is hidden here.
@@ -111,8 +117,7 @@ final class ChatHiddenSenders: ObservableObject {
         guard let api, let key = Self.keys(room: room, sender: sender).first, !key.hasSuffix("nick:") else { return }
         let acc = owner.rawValue
         guard api.sync.value(acc, key) == nil else { return }
-        let value: [String: Any] = ["nick": sender.nick, "at": Int64(Date().timeIntervalSince1970 * 1000)]
-        let text = (try? JSONSerialization.data(withJSONObject: value)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        let text = Self.value(nick: sender.nick)
         write { try await api.syncSet(acc, key: key, value: text) }
     }
 
@@ -144,6 +149,23 @@ final class ChatHiddenSenders: ObservableObject {
         TackyAPI.hidePrefix + room.lowercased() + "/"
     }
 
+    /// A key's value: `nick` and when (ms), now unless given.
+    nonisolated static func value(nick: String, at: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> String {
+        let value: [String: Any] = ["nick": nick, "at": at]
+        return (try? JSONSerialization.data(withJSONObject: value)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    }
+
+    /// A key's value with another nick, its time kept.
+    nonisolated static func value(_ value: String, nick: String) -> String {
+        let at = (try? JSONValue.parse(value))?["at"].int64Value ?? 0
+        return Self.value(nick: nick, at: at > 0 ? at : Int64(Date().timeIntervalSince1970 * 1000))
+    }
+
+    /// The nick a key's value keeps; "" for none.
+    nonisolated static func nick(ofValue value: String) -> String {
+        (try? JSONValue.parse(value))?["nick"].stringValue ?? ""
+    }
+
     /// The keys that could name `sender` in `room`, the occupant id's first.
     nonisolated static func keys(room: String, sender: Sender) -> [String] {
         let base = prefix(room)
@@ -165,13 +187,24 @@ final class ChatHiddenSenders: ObservableObject {
         return sender.occupantID.isEmpty && !sender.nick.isEmpty && keys.contains(base + "nick:" + sender.nick)
     }
 
-    /// The sender of another's room message: its occupant id and nick, and the real JID the room shows behind the
-    /// nick; none for ours, a notice, a withdrawn or unreadable row.
-    nonisolated static func sender(of message: TackyMessage, realJID: (String) -> String?) -> Sender? {
+    /// Whether a message `nick` sent into `room` is from someone hidden there (anotherim-js `fromHidden`): by the
+    /// occupant id it came with, else whoever holds the nick now, and by the real JID the room shows of them
+    nonisolated static func hidesSender(api: TackyAPI, acc: String, room: String, nick: String, occupantID: String) async -> Bool {
+        let keys = Set(api.sync.entries(acc, prefix: prefix(room)).map(\.key))
+        guard !keys.isEmpty, !nick.isEmpty else { return false }
+        let occupant = try? await api.mucOccupants(acc, jid: RoomAddress.room(room))
+            .first { occupantID.isEmpty ? $0.nick == nick : $0.occupantId == occupantID }
+        let jid = occupant?.jid.map { RoomAddress.room($0) } ?? ""
+        return hidden(keys, room: room, sender: Sender(occupantID: occupant?.occupantId ?? occupantID, jid: jid, nick: nick))
+    }
+
+    /// The sender of another's room message: its occupant id and nick, and their real JID where the room shows it;
+    /// none for ours, a notice, a withdrawn or unreadable row.
+    nonisolated static func sender(of message: TackyMessage, jids: RoomRealJIDs) -> Sender? {
         guard !message.isOutgoing, !message.retracted, message.unreadable.isEmpty, message.call == nil else { return nil }
         let nick = message.nick
         guard !nick.isEmpty || !message.occupantID.isEmpty else { return nil }
-        return Sender(occupantID: message.occupantID, jid: nick.isEmpty ? "" : realJID(nick) ?? "", nick: nick)
+        return Sender(occupantID: message.occupantID, jid: jids.author(occupantID: message.occupantID, nick: nick), nick: nick)
     }
 }
 
@@ -191,15 +224,21 @@ enum ChatHideAct {
 }
 
 /// The rows a room folds (`ChatRowMarks`): its hidden people's keys, the rows shown by Show, and the real JIDs the
-/// room showed behind the nicks when marked
+/// room showed when marked
 struct ChatHidingMark: Equatable {
     let room: String
     let keys: Set<String>
     let shown: Set<TackyMessageKey>
-    let realJIDs: [String: String]
+    let realJIDs: RoomRealJIDs
 
     func veils(_ message: TackyMessage) -> Bool {
-        guard !keys.isEmpty, let sender = ChatHiddenSenders.sender(of: message, realJID: { realJIDs[$0] }) else { return false }
+        guard !keys.isEmpty, let sender = ChatHiddenSenders.sender(of: message, jids: realJIDs) else { return false }
         return ChatHiddenSenders.hidden(keys, room: room, sender: sender) && !(TackyMessageKey(message).map(shown.contains) ?? false)
+    }
+
+    /// Whether a mention is from someone hidden; Show on its row changes nothing.
+    func hides(_ row: ChatMentions.Row) -> Bool {
+        let jid = realJIDs.author(occupantID: row.occupantID, nick: row.nick)
+        return ChatHiddenSenders.hidden(keys, room: room, sender: .init(occupantID: row.occupantID, jid: jid, nick: row.nick))
     }
 }

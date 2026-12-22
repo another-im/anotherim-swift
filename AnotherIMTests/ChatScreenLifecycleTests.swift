@@ -26,11 +26,11 @@ final class ChatScreenLifecycleTests: XCTestCase {
         return ChatEntry(.object(object))
     }
 
-    private func makeEnvironment(rows: [JSONValue]) async throws -> (AppEnvironment, FakeTransport) {
+    private func makeEnvironment(rows: [JSONValue], store: FakeSyncStore? = nil) async throws -> (AppEnvironment, FakeTransport) {
         let transport = FakeTransport()
         let env = AppEnvironment.makeForTesting(transport: transport)
         try await env.xmppRuntime().start()
-        transport.answerRequests { frame in
+        let answer: @Sendable (FakeTransport.SentFrame) -> JSONValue? = { frame in
             switch (frame.module, frame.method) {
             case ("message", "history"):
                 return .array(Array(rows.suffix(frame.args["limit"].intValue)))
@@ -41,6 +41,11 @@ final class ChatScreenLifecycleTests: XCTestCase {
             default:
                 return .null
             }
+        }
+        if let store {
+            transport.answerRequests(store: store, answer)
+        } else {
+            transport.answerRequests(answer)
         }
         return (env, transport)
     }
@@ -220,6 +225,23 @@ final class ChatScreenLifecycleTests: XCTestCase {
         await waitUntil { await MainActor.run { model.entry?.draft == "left here" } }
         await settle()
         XCTAssertEqual(model.draftText, "", "the words sent came back into the field")
+        model.stop()
+    }
+
+    // words sent with a file go as its caption, no message send, which alone deleted the stored draft
+    func testWordsSentWithAFileDeleteTheStoredDraft() async throws {
+        let store = FakeSyncStore(["draft/ann@example.org": #"{"text":"with a picture"}"#])
+        let (env, _) = try await makeEnvironment(rows: [row(base)], store: store)
+        try await env.api().syncLoad("me@example.org")
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry(["draft": "with a picture"]))
+        await model.start()
+        XCTAssertEqual(model.draftText, "with a picture")
+
+        model.tray.add([PickedAttachment(source: .data(Data([1, 2, 3])), name: "a.png", mime: "image/png", size: 3)])
+        let sent = await model.sendTray("with a picture")
+        XCTAssertTrue(sent)
+        XCTAssertEqual(model.draftText, "")
+        await waitUntil { store.value("draft/ann@example.org") == nil }
         model.stop()
     }
 

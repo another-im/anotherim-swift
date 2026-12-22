@@ -30,8 +30,13 @@ extension AttachmentService {
 
     nonisolated static func encrypt(fileAt sourceURL: URL, to destinationURL: URL, secret: AttachmentShareSecret) async throws {
         let plaintext = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
-        let ciphertext = try AttachmentCipher.seal(plaintext, secret: secret)
-        try ciphertext.write(to: destinationURL, options: .atomic)
+        let (ciphertext, tag) = try AttachmentCipher.seal(plaintext, secret: secret)
+        // two writes: joining them in memory first would hold the file twice
+        try ciphertext.write(to: destinationURL)
+        let handle = try FileHandle(forWritingTo: destinationURL)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: tag)
     }
 
     /// The file as it goes up: a picture that says where it was taken is

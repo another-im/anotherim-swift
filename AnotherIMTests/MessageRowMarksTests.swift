@@ -34,7 +34,6 @@ final class MessageRowMarksTests: XCTestCase {
         XCTAssertEqual(MessageDelivery(serverStatus: "sent", remoteStatus: ""), .sent)
         XCTAssertEqual(MessageDelivery(serverStatus: "pending", remoteStatus: ""), .sending)
         XCTAssertEqual(MessageDelivery(serverStatus: "uploading", remoteStatus: ""), .sending)
-        XCTAssertEqual(MessageDelivery(serverStatus: "scheduled", remoteStatus: ""), .sending)
         XCTAssertEqual(MessageDelivery(serverStatus: "failed", remoteStatus: "read"), .failed, "a failed send is never read")
     }
 

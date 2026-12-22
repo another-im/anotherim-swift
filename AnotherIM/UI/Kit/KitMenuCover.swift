@@ -1,50 +1,104 @@
 import SwiftUI
 import UIKit
 
-/// Where the kit's own menus are shown: a hosting controller of their own put over whatever is in front of the window,
-/// the opener's environment handed to it once. A SwiftUI cover from a sheet's row was drawn anew, its menu opening
-/// again, each time the screen under the sheet was drawn; this one is touched by nothing but its own state.
+/// Where the kit's own menus are shown: a window of their own over the opener's, the opener's environment handed to
+/// it once. A SwiftUI cover from a sheet's row was drawn anew, its menu opening again, each time the screen under the
+/// sheet was drawn; this one is touched by nothing but its own state. A controller presented over the app hid the
+/// keyboard of the field under it, the row under the lifted copy going down with it; a window beside it leaves it up.
 @MainActor
 final class KitMenuCover {
-    private weak var host: UIViewController?
+    private var cover: UIWindow?
+    private weak var opener: UIWindow?
     private var onClosed: (() -> Void)?
 
-    var isOpen: Bool {
-        host != nil
+    init() {
+        KitScreenKeyboard.watch()
     }
 
-    /// shown over the front of `window`, or of the key window when the opener has none yet
+    var isOpen: Bool {
+        cover != nil
+    }
+
+    /// shown over `window`, or over the key window when the opener has none yet; with an on-screen keyboard up the
+    /// menu stands clear of it and the keys stay with its field, as taking them would put it down
     func open(_ content: some View, environment: EnvironmentValues, in window: UIWindow?, onClosed: @escaping () -> Void) {
-        guard host == nil, let front = Self.front(of: window) else { return }
+        guard cover == nil, let below = window ?? Self.keyWindow, let scene = below.windowScene else { return }
         let keys = KitMenuKeys()
         let controller = KitMenuHost(rootView: AnyView(content.environment(\.self, environment).environment(keys)), keys: keys)
         controller.view.backgroundColor = .clear
-        controller.modalPresentationStyle = .overFullScreen
+        let typing = KitScreenKeyboard.cover(of: below)
+        controller.additionalSafeAreaInsets.bottom = typing
+        let cover = UIWindow(windowScene: scene)
+        cover.windowLevel = below.windowLevel + 0.5
+        cover.rootViewController = controller
+        self.cover = cover
+        opener = below
         self.onClosed = onClosed
-        host = controller
-        front.present(controller, animated: false)
+        if typing > 0 {
+            cover.isHidden = false
+        } else {
+            cover.makeKeyAndVisible()
+        }
     }
 
     func close() {
-        guard let host else { return }
-        self.host = nil
+        guard let cover else { return }
+        self.cover = nil
         let closed = onClosed
         onClosed = nil
-        guard let presenter = host.presentingViewController else { return closed?() ?? () }
-        presenter.dismiss(animated: false) { closed?() }
+        if cover.isKeyWindow { opener?.makeKey() }
+        cover.isHidden = true
+        cover.windowScene = nil
+        closed?()
+    }
+
+    private static var keyWindow: UIWindow? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)
     }
 
     /// the controller in front of `window`, or of the key window, for what is shown over everything
     static func front(of window: UIWindow?) -> UIViewController? {
-        let window = window ?? UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)
-        var front = window?.rootViewController
+        var front = (window ?? keyWindow)?.rootViewController
         while let next = front?.presentedViewController, !next.isBeingDismissed {
             front = next
         }
         return front
+    }
+}
+
+/// The on-screen keyboard's frame as the system last told it, watched from the first menu on: a window shown over it
+/// later is not told where it stands.
+@MainActor
+enum KitScreenKeyboard {
+    private static var frame = CGRect.zero
+    private static weak var screen: UIScreen?
+    private static var watching: NSObjectProtocol?
+
+    static func watch() {
+        guard watching == nil else { return }
+        watching = NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { note in
+            let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
+            let screen = note.object as? UIScreen
+            MainActor.assumeIsolated {
+                frame = end
+                Self.screen = screen
+            }
+        }
+    }
+
+    /// how much of `window` the keyboard covers above its own safe area's foot
+    static func cover(of window: UIWindow) -> CGFloat {
+        guard let screen = screen ?? window.windowScene?.screen else { return 0 }
+        let keyboard = window.convert(frame, from: screen.coordinateSpace)
+        return overlap(keyboard, window: window.bounds, safeBottom: window.safeAreaInsets.bottom)
+    }
+
+    nonisolated static func overlap(_ keyboard: CGRect, window: CGRect, safeBottom: CGFloat) -> CGFloat {
+        guard keyboard.height > 0, keyboard.minY < window.maxY, keyboard.maxY > window.minY else { return 0 }
+        return max(0, window.maxY - max(keyboard.minY, window.minY) - safeBottom)
     }
 }
 
@@ -89,6 +143,7 @@ private final class KitMenuHost: UIHostingController<AnyView> {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        guard view.window?.isKeyWindow == true else { return }
         becomeFirstResponder()
     }
 

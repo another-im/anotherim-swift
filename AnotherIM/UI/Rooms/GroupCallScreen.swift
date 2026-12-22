@@ -13,7 +13,6 @@ struct GroupCallScreen: View {
     @ObservedObject var room: RoomViewModel
 
     @State private var participants: [TackyTypes.GroupcallParticipant] = []
-    @State private var videoOn = false
     @State private var refreshTask: Task<Void, Never>?
 
     var body: some View {
@@ -59,7 +58,7 @@ struct GroupCallScreen: View {
             .listSectionSpacing(.compact)
 
             if let calls = env.calls {
-                GroupCallControls(calls: calls, videoOn: videoOn, onVideo: toggleVideo, onLeave: leave)
+                GroupCallControls(calls: calls, onVideo: { router.showStatusToast(.normal(iconName: "video.slash", title: Self.noVideo)) }, onLeave: leave)
                     .padding(.bottom, SharedStyle.Space.x24)
             }
         }
@@ -140,20 +139,9 @@ struct GroupCallScreen: View {
         participants = (try? await api.groupcallParticipants(room.owner.rawValue, room: callRoom)) ?? participants
     }
 
-    private func toggleVideo() {
-        let callRoom = room.state.call.room
-        guard !callRoom.isEmpty, let api = try? env.api() else { return }
-        videoOn.toggle()
-        let on = videoOn
-        Task {
-            do {
-                try await api.groupcallSetVideo(room.owner.rawValue, room: callRoom, on: on)
-            } catch {
-                videoOn.toggle()
-                router.showStatusToast(.warning(title: XMPPError.from(error).message))
-            }
-        }
-    }
+    /// the app joins every group call without video, and its media cannot add any to a leg that is up
+    /// (media_host.tcl): `groupcall set_video` would only say the camera is on
+    static let noVideo = String(localized: "Rooms.call.noVideo", defaultValue: "No video in group calls yet")
 
     private func leave() {
         Task {
@@ -165,7 +153,6 @@ struct GroupCallScreen: View {
 
 private struct GroupCallControls: View {
     @ObservedObject var calls: CallsModel
-    let videoOn: Bool
     let onVideo: () -> Void
     let onLeave: () -> Void
 
@@ -183,12 +170,15 @@ private struct GroupCallControls: View {
                 selected: calls.isGroupCallSpeakerOn,
                 action: calls.toggleGroupCallSpeaker
             )
-            control(videoOn ? "video.fill" : "video.slash.fill", String(localized: "Rooms.call.camera", defaultValue: "Camera"), selected: videoOn, action: onVideo)
+            // drawn unusable, the tap says why
+            control("video.slash.fill", String(localized: "Rooms.call.camera", defaultValue: "Camera"), selected: false, action: onVideo)
+                .opacity(0.4)
+                .accessibilityValue(GroupCallScreen.noVideo)
             CallRoundButton(
                 systemImage: "phone.down.fill",
                 title: String(localized: "Rooms.call.leave", defaultValue: "Leave the call"),
                 fill: SharedStyle.Colors.Status.red,
-                ink: .white,
+                ink: SharedStyle.Colors.OverMedia.ink,
                 caption: SharedStyle.Colors.Text.main.opacity(0.7),
                 action: onLeave
             )
@@ -199,7 +189,7 @@ private struct GroupCallControls: View {
         CallRoundButton(
             systemImage: systemImage,
             title: title,
-            fill: Color.white.opacity(0.16),
+            fill: SharedStyle.Colors.Text.main.opacity(0.1),
             ink: SharedStyle.Colors.Text.main.opacity(selected ? 0.9 : 0.55),
             caption: SharedStyle.Colors.Text.main.opacity(0.7),
             isSelected: selected,

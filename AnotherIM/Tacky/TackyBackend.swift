@@ -195,7 +195,7 @@ actor TackyBackend {
         let token = nextToken
         nextToken += 1
         let frame = JSONValue.array([.string(module), .string(method), .object(args), .number(Double(token))]).serialized()
-        logRequest("request", module, method, args, token: token)
+        logRequest("request", module, method, token: token)
         let reply: JSONValue = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<JSONValue, any Error>) in
                 let timeoutTask = Task { [weak self] in
@@ -225,19 +225,14 @@ actor TackyBackend {
     func notify(_ module: String, _ method: String, _ args: TackyArgs = [:]) {
         guard running, deadReason == nil else { return }
         let frame = JSONValue.array([.string(module), .string(method), .object(args)]).serialized()
-        logRequest("notify", module, method, args, token: nil)
+        logRequest("notify", module, method, token: nil)
         transport.send(frame)
     }
 
-    /// A frame going out, as the log has it: its module and method, and the
-    /// whole frame (secrets scrubbed) only when frames are logged at all.
-    private func logRequest(_ kind: String, _ module: String, _ method: String, _ args: TackyArgs, token: Int?) {
+    /// A frame going out, as the log has it: its module, method and token, never what it carries
+    private func logRequest(_ kind: String, _ module: String, _ method: String, token: Int?) {
         guard logger.isEnabled(.trace) else { return }
-        if AppLogger.logsFrames {
-            logger.log("[tacky]", .trace, kind, ["frame": Self.capped(Self.loggable(module, method, args, token: token))])
-        } else {
-            logger.log("[tacky]", .trace, kind, ["method": "\(module) \(method)", "token": token.map(String.init) ?? "-"])
-        }
+        logger.log("[tacky]", .trace, kind, ["method": "\(module).\(method)", "token": token.map(String.init) ?? "-"])
     }
 
     // MARK: Events
@@ -267,28 +262,26 @@ actor TackyBackend {
         do {
             frame = try JSONValue.parse(text)
         } catch {
-            logger.log("[tacky]", .error, "unparsable frame", ["frame": text])
+            logger.log("[tacky]", .error, "unparsable frame", ["bytes": String(text.utf8.count)])
             return
         }
         guard let parts = frame.array, let kind = parts.first?.string else {
-            logger.log("[tacky]", .error, "frame is not an array", ["frame": text])
+            logger.log("[tacky]", .error, "frame is not an array", ["bytes": String(text.utf8.count)])
             return
         }
         switch kind {
         case "result":
             guard let token = parts.count > 1 ? parts[1].int : nil else { return }
-            resolve(token, .success(parts.count > 2 ? parts[2] : .null))
+            resolve(token, kind: kind, .success(parts.count > 2 ? parts[2] : .null))
 
         case "error":
             guard let token = parts.count > 1 ? parts[1].int : nil else { return }
             let message = parts.count > 2 ? (parts[2].string ?? parts[2].serialized()) : "error"
             if let request = pending[token] {
-                logger.log(
-                    "[tacky]", .warn, "request failed",
-                    ["module": request.module, "method": request.method, "error": message]
-                )
+                // its words name the arguments: bodies, addresses
+                logger.log("[tacky]", .warn, "request failed", ["method": "\(request.module).\(request.method)", "token": String(token)])
             }
-            resolve(token, .failure(TackyError.backend(message)))
+            resolve(token, kind: kind, .failure(TackyError.backend(message)))
 
         case "event":
             guard parts.count >= 3 else { return }
@@ -297,96 +290,18 @@ actor TackyBackend {
                 name: parts[2].stringValue,
                 args: parts.count > 3 ? parts[3] : .object([:])
             )
-            handle(event, raw: text)
+            handle(event)
 
         default:
-            logger.log("[tacky]", .warn, "frame of unknown kind", ["frame": text])
+            logger.log("[tacky]", .warn, "frame of unknown kind", ["bytes": String(text.utf8.count)])
         }
     }
 
-    /// Argument names whose values never reach a log: the account password,
-    /// the store's secrets, a registration form's answers, a sign-in URI
-    /// (it carries the credential), and the FAST token and secret an
-    /// account's fields carry (review 2026-09-29, L13: they were logged in
-    /// the clear in a DEBUG trace).
-    static let secretKeys: Set<String> = [
-        "password", "pin", "passphrase", "key", "deviceKey", "values", "uri", "fast_token", "secret"
-    ]
-
-    /// `token` is a secret in the account module only (a device-link or FAST
-    /// token); elsewhere it is the client's own key for a registration or a
-    /// transfer, which the trace needs.
-    static let accountSecretKeys: Set<String> = ["token"]
-
-    /// A sync store entry's `value` is the host's own data (libtacky 1.3: a
-    /// draft's words, the pinned ids, the workspaces): never in a log, in a
-    /// request or in a `sync <Changed>`.
-    static let syncSecretKeys: Set<String> = ["value"]
-
-    static func secretKeys(of module: String) -> Set<String> {
-        switch module {
-        case "account": return secretKeys.union(accountSecretKeys)
-        case "sync": return secretKeys.union(syncSecretKeys)
-        default: return secretKeys
-        }
-    }
-
-    /// The frame as the log shows it, with every secret value replaced, at any depth.
-    static func loggable(_ module: String, _ method: String, _ args: TackyArgs, token: Int?) -> String {
-        let secret = secretKeys(of: module)
-        func scrub(_ value: JSONValue) -> JSONValue {
-            switch value {
-            case .object(let fields):
-                return .object(fields.reduce(into: [:]) { out, pair in
-                    out[pair.key] = secret.contains(pair.key) ? .string("<redacted>") : scrub(pair.value)
-                })
-
-            case .array(let items):
-                return .array(items.map(scrub))
-
-            default:
-                return value
-            }
-        }
-        var parts: [JSONValue] = [.string(module), .string(method), scrub(.object(args))]
-        if let token { parts.append(.number(Double(token))) }
-        return JSONValue.array(parts).serialized()
-    }
-
-    /// A TURN server's URL carries its credentials (`turn:user:pass@host`,
-    /// a call's `createPeer`); the log keeps the server and drops them.
-    static func withoutTurnCredentials(_ text: String) -> String {
-        text.replacingOccurrences(of: #"(turns?:)[^@"\s]*@"#, with: "$1<redacted>@", options: .regularExpression)
-    }
-
-    /// The modules whose events can carry a TURN server's credentials: a
-    /// call's `MediaOpen` (`ice_servers`) and `media HostCommand`
-    /// (`createPeer`'s `iceServers`), a group call's peers the same way.
-    /// Every other frame is logged without the scan: run over each of a
-    /// catch-up's thousands of frames, it was the costliest part of the log.
-    static let turnModules: Set<String> = ["calls", "media", "groupcall"]
-
-    /// How much of a frame the log keeps: a chat list row with its last
-    /// message, a history page or a picture's bytes are cut, with their length said.
-    static let loggedFrameLimit = 4096
-
-    /// An event as the log has it: TURN credentials dropped where they can
-    /// be (`turnModules`), cut at `loggedFrameLimit`.
-    static func loggableEvent(module: String, raw: String) -> String {
-        capped(turnModules.contains(module) ? withoutTurnCredentials(raw) : raw)
-    }
-
-    static func capped(_ text: String) -> String {
-        let size = text.utf8.count
-        guard size > loggedFrameLimit else { return text }
-        return String(text.prefix(loggedFrameLimit)) + "… (\(size) bytes)"
-    }
-
-    private func handle(_ event: TackyEvent, raw: String) {
+    private func handle(_ event: TackyEvent) {
         if event.module == "backend", event.name == "Dead" {
             let reason = event.args["error"].stringValue
             deadReason = reason.isEmpty ? "backend died" : reason
-            logger.log("[tacky]", .error, "backend dead", ["error": deadReason ?? ""])
+            logger.log("[tacky]", .error, "backend dead")
             failAllPending(with: .dead(deadReason ?? ""))
         } else if event.module == "storage", event.name == "FoundPlaintext" {
             // libtacky 1.3.5: accounts.db opened with no key beside its
@@ -396,20 +311,20 @@ actor TackyBackend {
                 "keyrings": String(event.args["keyrings"].arrayValue.count)
             ])
         } else if event.module == "error" {
-            logger.log("[tacky]", .warn, "backend error event", ["frame": raw])
-        } else if AppLogger.logsFrames, event.module != "sync" {
-            logger.log("[tacky]", .trace, "event", ["frame": Self.loggableEvent(module: event.module, raw: raw)])
+            logger.log("[tacky]", .warn, "backend error event", [
+                "method": "\(event.args["module"].stringValue).\(event.args["method"].stringValue)"
+            ])
         } else {
-            logger.log("[tacky]", .trace, "event", ["event": "\(event.module) \(event.name)"])
+            logger.log("[tacky]", .trace, "event", ["event": "\(event.module).\(event.name)"])
         }
         for continuation in subscribers.values {
             continuation.yield(event)
         }
     }
 
-    private func resolve(_ token: Int, _ result: Result<JSONValue, any Error>) {
+    private func resolve(_ token: Int, kind: String, _ result: Result<JSONValue, any Error>) {
         guard let request = take(token) else {
-            logger.log("[tacky]", .warn, "reply to an unknown token", ["token": String(token)])
+            logger.log("[tacky]", .warn, "reply to an unknown token", ["kind": kind, "token": String(token)])
             return
         }
         request.timeoutTask.cancel()
@@ -429,7 +344,7 @@ actor TackyBackend {
 
     private func timeOut(_ token: Int) {
         guard let request = take(token) else { return }
-        logger.log("[tacky]", .error, "request unanswered", ["module": request.module, "method": request.method])
+        logger.log("[tacky]", .error, "request unanswered", ["method": "\(request.module).\(request.method)", "token": String(token)])
         for continuation in request.waiters.values {
             continuation.resume(throwing: TackyError.timeout(module: request.module, method: request.method))
         }
@@ -443,7 +358,7 @@ actor TackyBackend {
         continuation.resume(throwing: CancellationError())
         guard pending[token]?.waiters.isEmpty == true, let request = take(token) else { return }
         // Its reply, should one come, is then "reply to an unknown token".
-        logger.log("[tacky]", .debug, "request cancelled by its task", ["module": request.module, "method": request.method, "token": String(token)])
+        logger.log("[tacky]", .debug, "request cancelled by its task", ["method": "\(request.module).\(request.method)", "token": String(token)])
         request.timeoutTask.cancel()
     }
 

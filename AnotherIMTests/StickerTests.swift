@@ -40,10 +40,10 @@ final class StickerTests: XCTestCase {
         XCTAssertNotNil(frame.token)
         XCTAssertEqual(frame.args, ["acc": "ann@example.org", "jid": "bob@example.org", "pack_id": "P1", "sticker_id": "s1"])
 
-        _ = try await api.stickerSend("ann@example.org", jid: "room@muc.example.org", packID: "P1", stickerID: "s2", at: 42, silent: true)
+        _ = try await api.stickerSend("ann@example.org", jid: "room@muc.example.org", packID: "P1", stickerID: "s2", silent: true)
         XCTAssertEqual(
             transport.last("stickers", "send")?.args,
-            ["acc": "ann@example.org", "jid": "room@muc.example.org", "pack_id": "P1", "sticker_id": "s2", "at": 42, "silent": 1]
+            ["acc": "ann@example.org", "jid": "room@muc.example.org", "pack_id": "P1", "sticker_id": "s2", "silent": 1]
         )
     }
 

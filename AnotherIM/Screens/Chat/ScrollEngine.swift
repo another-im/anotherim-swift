@@ -13,6 +13,8 @@ enum ScrollEngineScrollPosition: Equatable {
     case top
     case center
     case bottom
+    /// the row's top this far under the top edge, as a reader's place keeps it
+    case place(CGFloat)
 }
 
 enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
@@ -138,6 +140,8 @@ extension EnvironmentValues {
     /// Where a list made with its rows opens; nil is the newest row.
     var readerPlace: ScrollEngineReaderPlace<Item.ID>?
     var onReaderPlaceChanged: (ScrollEngineReaderPlace<Item.ID>?) -> Void = { _ in }
+    /// The rows between the bars, when they change: a cell is made before its row is there.
+    var onRowsShown: ([Item.ID]) -> Void = { _ in }
 
     func makeCoordinator() -> ScrollEngineCoordinator<Item, CellContent> {
         .init(parent: self)
@@ -189,6 +193,7 @@ extension EnvironmentValues {
     private var isViewportPublicationScheduled = false
     private var lastPublishedPlace: ScrollEngineReaderPlace<Item.ID>??
     private var isPlacePublicationScheduled = false
+    private var lastPublishedShown: [Item.ID] = []
 
     private let reuseIdentifier = "ScrollEngineHostingCell"
 
@@ -293,12 +298,14 @@ private extension ScrollEngineCoordinator {
         }
         controller.layout.onMeasured = { [weak self] index, height in
             self?.remember(index: index, height: height)
+            self?.publishReaderPlace()
         }
         controller.layout.isPassedOver = { [weak self] index in
             self?.rendered[safe: index]?.isPassedOver ?? false
         }
         controller.didLayoutBlock = { [weak self] in
             self?.remeasureIfWidthChanged()
+            self?.publishReaderPlace()
         }
         controller.anchorAtBirth = { [weak self] in
             guard let self, let place = parent.readerPlace, let index = rendered.firstIndex(where: { $0.id == place.id }) else {
@@ -442,6 +449,9 @@ private extension ScrollEngineCoordinator {
             }
         }
         isApplyingUpdate = false
+        // the rows that came in measured now, with animations off: laid out later, a row gone from the end had
+        // uikit slide the offset to where the estimates put the end, the list busy all the while
+        UIView.performWithoutAnimation { collectionView.layoutIfNeeded() }
 
         // A page that did not fill the room above: the next one.
         if let topRow, let index = items.firstIndex(where: { $0.id == topRow.id }), index > topRow.index,
@@ -633,6 +643,9 @@ private extension ScrollEngineCoordinator {
     func settle(_ wanted: (ScrollEngineLayout) -> CGFloat?) {
         guard let controller else { return }
         let collectionView = controller.collectionView
+        // rows handed over since the last layout are measured where the list stands, else their estimates say
+        // where it goes: the rows under a line taken short put the line under the end, and the list stays there
+        collectionView.layoutIfNeeded()
         for _ in 0 ..< 12 {
             guard let offset = wanted(controller.layout), abs(collectionView.contentOffset.y - offset) > 0.5 else { return }
             collectionView.contentOffset.y = offset
@@ -649,6 +662,7 @@ private extension ScrollEngineCoordinator {
         case .top: frame.minY - viewport.insetTop
         case .center: frame.midY - viewport.insetTop - viewport.visibleHeight / 2
         case .bottom: frame.maxY - viewport.height + viewport.insetBottom
+        case .place(let offset): frame.minY - offset - viewport.insetTop
         }
         return min(max(wanted, viewport.minOffset), layout.rows.bottomOffset(in: viewport))
     }
@@ -690,6 +704,11 @@ private extension ScrollEngineCoordinator {
             isPlacePublicationScheduled = false
             guard let controller, controller.isLaidOut, controller.collectionView.window != nil, !rendered.isEmpty else { return }
             let layout = controller.layout
+            let shown = layout.rows.shown(in: layout.viewport).map { $0.compactMap { rendered[safe: $0]?.id } } ?? []
+            if shown != lastPublishedShown {
+                lastPublishedShown = shown
+                parent.onRowsShown(shown)
+            }
             var place: ScrollEngineReaderPlace<Item.ID>?
             if case .row(let index, let offset) = layout.rows.anchor(in: layout.viewport, passing: layout.isPassedOver),
                let row = rendered[safe: index] {

@@ -19,6 +19,7 @@ struct ContactsListScreen: View {
     @State private var groupName = ""
     /// the row whose swipe is open on its buttons: one at a time
     @State private var swipedRow: KitSwipe.Open?
+    @State private var blockQuestion: BlockQuestion?
 
     private static let topID = "contacts.top"
 
@@ -64,9 +65,10 @@ struct ContactsListScreen: View {
                     .padding(.vertical, SharedStyle.Space.x6)
             }
         )
-        .sheet(isPresented: $showsInvite) {
+        .sharedSheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
         }
+        .blockQuestion($blockQuestion)
         .alert(
             groupPrompt?.title ?? "",
             isPresented: Binding(get: { groupPrompt != nil }, set: { if !$0 { groupPrompt = nil } }),
@@ -280,7 +282,15 @@ struct ContactsListScreen: View {
                 guard item != nil else { return }
                 Task { await viewModel.removeContact(owner: owner, jid: jid) }
             },
-            onBlock: { Task { await viewModel.block(owner: owner, jid: jid) } },
+            onBlock: {
+                let name = viewModel.displayName(for: jid, owner: owner)
+                Task {
+                    let target = await env.reportTarget(jid, name: name, account: owner)
+                    blockQuestion = BlockQuestion(kind: .contact, name: name, report: target) { [viewModel] in
+                        await viewModel.block(owner: owner, jid: jid)
+                    }
+                }
+            },
             onUnblock: { Task { await viewModel.unblock(owner: owner, jid: jid) } },
             groupMenu: item.map { groupMenu(owner: owner, jid: jid, item: $0, section: section) }
         )

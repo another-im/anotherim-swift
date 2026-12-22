@@ -38,13 +38,11 @@ struct ChatRequestBar: View {
     }
 }
 
-/// Settings' "Ask to be a contact before messaging", or a bounce, in the composer's place: why, Send request, and
-/// Report… for a stranger who wrote first.
+/// Settings' "Ask to be a contact before messaging", or a bounce, in the composer's place: why, and Send request.
 struct ChatPresenceGate: View {
     let state: ChatPresenceGateState
     let name: String
     let onAsk: () -> Void
-    var onReport: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
@@ -53,15 +51,9 @@ struct ChatPresenceGate: View {
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.updatesFrequently)
-            HStack(spacing: SharedStyle.Space.x8) {
-                if state != .waiting {
-                    Button(String(localized: "Chat.presenceGate.send", defaultValue: "Send request"), action: onAsk)
-                        .buttonStyle(.kitChip)
-                }
-                if let onReport {
-                    Button(String(localized: "Report.action", defaultValue: "Report…"), action: onReport)
-                        .buttonStyle(.kitChipDestructive)
-                }
+            if state != .waiting {
+                Button(String(localized: "Chat.presenceGate.send", defaultValue: "Send request"), action: onAsk)
+                    .buttonStyle(.kitChip)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

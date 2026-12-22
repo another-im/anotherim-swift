@@ -11,6 +11,9 @@ struct JoinRoomSheet: View {
     /// a link's: its password, and the account it acts from
     var initialPassword: String?
     var initialOwner: BareJID?
+    /// the link's room is none of the account's: the sheet says who will see our address, and nothing is asked of
+    /// the room before Join
+    var isUnknownLink = false
     let onJoined: (BareJID, BareJID) -> Void
 
     @State private var accounts: [BareJID] = []
@@ -76,11 +79,18 @@ struct JoinRoomSheet: View {
     }
 
     private var addressSection: some View {
-        Section {
-            TextField(String(localized: "Rooms.join.address", defaultValue: "room@conference.example.org or xmpp: link"), text: $address)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.emailAddress)
+        KitSection(note: warning) {
+            if asksNothing {
+                Text(verbatim: initialAddress)
+                    // no language: a word broken over the line gets no hyphen, which would read as part of the address
+                    .typesettingLanguage(Locale.Language(identifier: "zxx"))
+                    .textSelection(.enabled)
+            } else {
+                TextField(String(localized: "Rooms.join.address", defaultValue: "room@conference.example.org or xmpp: link"), text: $address)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.emailAddress)
+            }
             if !address.isEmpty, parsed == nil {
                 Text(String(localized: "Rooms.join.invalid", defaultValue: "That is not a group address"))
                     .font(SharedStyle.Fonts.footnote)
@@ -125,6 +135,19 @@ struct JoinRoomSheet: View {
         }
     }
 
+    private var asksNothing: Bool {
+        // empty until `load`
+        isUnknownLink && (address.isEmpty || parsed?.room == RoomAddress.room(initialAddress))
+    }
+
+    private var warning: String? {
+        guard asksNothing else { return nil }
+        return String(
+            localized: "Links.ask.join.message",
+            defaultValue: "Joining shows your address to the room and everyone in it. Join only if you know who runs it"
+        )
+    }
+
     private var parsed: RoomAddress.Parsed? {
         RoomAddress.parse(address)
     }
@@ -152,6 +175,7 @@ struct JoinRoomSheet: View {
         refusal = nil
         guard let room = parsed?.room, let owner, let api = try? env.api() else { return }
         if let password = parsed?.password { self.password = password }
+        guard !asksNothing else { return }
         previewTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }

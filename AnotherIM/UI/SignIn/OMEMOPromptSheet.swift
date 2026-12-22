@@ -17,17 +17,17 @@ struct OMEMOPromptSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                KitSection(note: String(
-                    localized: "OmemoPrompt.compare",
-                    defaultValue: "Compare it with the fingerprint the device itself shows, side by side or over a call"
-                )) {
+                KitSection(note: prompt.isOwnDevice
+                    ? String(localized: "OmemoPrompt.compare.own", defaultValue: "Verify opens a comparison on both devices. Only verify a device that is in your hands")
+                    : String(localized: "OmemoPrompt.compare", defaultValue: "Compare it with the fingerprint the device itself shows, side by side or over a call")
+                ) {
                     if env.accounts.count > 1 {
                         KitValueRow(title: String(localized: "OmemoPrompt.account", defaultValue: "Account"), value: prompt.account.rawValue)
                     }
                     if !prompt.isOwnDevice {
                         KitValueRow(title: String(localized: "OmemoPrompt.contact", defaultValue: "Contact"), value: prompt.jid)
                     }
-                    KitValueRow(title: String(localized: "OmemoPrompt.device", defaultValue: "Device"), value: "#\(String(prompt.device))")
+                    KitValueRow(title: prompt.name.isEmpty ? String(localized: "OmemoPrompt.device", defaultValue: "Device") : prompt.name, value: "#\(String(prompt.device))")
                     VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                         Text(String(localized: "Omemo.fingerprint.caption", defaultValue: "OMEMO fingerprint"))
                             .font(SharedStyle.Fonts.body)
@@ -44,6 +44,16 @@ struct OMEMOPromptSheet: View {
 
                 Section {
                     switch prompt.kind {
+                    case _ where prompt.isOwnDevice:
+                        KitActionRow(title: String(localized: "OwnVerify.verify", defaultValue: "Verify"), isWorking: busy) {
+                            verifyOwn()
+                        }
+                        .disabled(busy)
+                        KitActionRow(title: String(localized: "OwnVerify.decline", defaultValue: "Decline"), role: .destructive) {
+                            answer(.declined)
+                        }
+                        .disabled(busy)
+
                     case .newDevice:
                         KitActionRow(title: String(localized: "OmemoPrompt.verified", defaultValue: "Fingerprints match, trust"), isWorking: busy) {
                             answer(.verified)
@@ -89,7 +99,13 @@ struct OMEMOPromptSheet: View {
         case .newDevice(own: true):
             return String(
                 localized: "OmemoPrompt.lead.own",
-                defaultValue: "A new device has signed in to \(jid). Your messages are not encrypted to it, and it cannot read them, until you trust it. If you did not sign in anywhere new, do not trust it"
+                defaultValue: "A new device has signed in to \(jid). Your messages are not encrypted to it, and it cannot read them, until you verify it. If you did not sign in anywhere new, decline it"
+            )
+
+        case .keyChanged where prompt.isOwnDevice:
+            return String(
+                localized: "OmemoPrompt.lead.keyChanged.own",
+                defaultValue: "A device of yours on \(jid) now has a different key. A reinstalled app looks like this, and so does someone else posing as the device. Verify it again, or decline it"
             )
 
         case .newDevice:
@@ -100,6 +116,21 @@ struct OMEMOPromptSheet: View {
                 localized: "OmemoPrompt.lead.keyChanged",
                 defaultValue: "A device of \(jid) now has a different key. A reinstalled app looks like this, and so does someone else posing as the device. Until you accept the new key, the old one is kept"
             )
+        }
+    }
+
+    /// Our own device: the comparison starts, and this question gives way to its sheet.
+    private func verifyOwn() {
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do {
+                try await env.ownVerify.start(prompt.account, device: prompt.device)
+                try await env.answerOMEMOPrompt(.later)
+            } catch {
+                self.error = XMPPError.from(error).message
+            }
         }
     }
 

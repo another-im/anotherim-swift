@@ -282,69 +282,18 @@ final class TackyBackendTests: XCTestCase {
 
     // MARK: - The log
 
-    func testTheLoggedFrameHidesSecretsAtAnyDepth() {
-        let line = TackyBackend.loggable("register", "submit", [
-            "token": "t1",
-            "password": "hunter2",
-            "values": ["username": "ann", "password": "hunter2"],
-            "nested": ["pin": "1234", "keep": "yes"]
-        ], token: 7)
-        XCTAssertFalse(line.contains("hunter2"))
-        XCTAssertFalse(line.contains("1234"))
-        XCTAssertTrue(line.contains(#""keep":"yes""#))
-        XCTAssertTrue(line.contains(#""token":"t1""#))
-        XCTAssertTrue(line.hasSuffix(",7]"))
-    }
-
-    // Review 2026-09-29, L13: an account's FAST token and secret, and its
-    // device-link token, reached the DEBUG trace in the clear.
-    func testTheLoggedFrameHidesAnAccountsTokensAndSecret() {
-        let line = TackyBackend.loggable("account", "set", [
-            "acc": "ann@example.org",
-            "token": "link-token",
-            "fast_token": "fast-token",
-            "secret": "s3cret"
-        ], token: nil)
-        XCTAssertFalse(line.contains("link-token"))
-        XCTAssertFalse(line.contains("fast-token"))
-        XCTAssertFalse(line.contains("s3cret"))
-        XCTAssertTrue(line.contains("ann@example.org"))
-    }
-
-    // libtacky 1.3: a sync store value is the host's data (a draft's words).
-    func testTheLoggedFrameHidesASyncStoreValue() {
-        let line = TackyBackend.loggable("sync", "set", [
-            "acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org", "value": #"{"text":"meet at eight"}"#
-        ], token: 4)
-        XCTAssertFalse(line.contains("meet at eight"))
-        XCTAssertTrue(line.contains("shared"), "the rest of the frame stays")
-        // `value` is no secret elsewhere (a setting's).
-        XCTAssertTrue(TackyBackend.loggable("setting", "set", ["key": "k", "value": "v1"], token: nil).contains("v1"))
-    }
-
-    // The TURN scan runs only where credentials can be, and a long frame is cut.
-    func testOnlyACallsEventsAreScannedAndALongFrameIsCut() {
-        let turn = #"["event","media","HostCommand",{"iceServers":["turn:u:p@198.51.100.4"]}]"#
-        XCTAssertFalse(TackyBackend.loggableEvent(module: "media", raw: turn).contains("u:p@"))
-        XCTAssertFalse(TackyBackend.loggableEvent(module: "calls", raw: turn).contains("u:p@"))
-        let chat = #"["event","chatlist","Item",{"item":{"name":"turn:me@example.org"}}]"#
-        XCTAssertEqual(TackyBackend.loggableEvent(module: "chatlist", raw: chat), chat)
-
-        let long = String(repeating: "x", count: TackyBackend.loggedFrameLimit * 3)
-        let cut = TackyBackend.loggableEvent(module: "message", raw: long)
-        XCTAssertLessThan(cut.utf8.count, TackyBackend.loggedFrameLimit + 40)
-        XCTAssertTrue(cut.hasSuffix("(\(long.utf8.count) bytes)"))
-    }
-
-    // BUG_84: a call's createPeer put the TURN login and password in every
-    // diagnostics export.
-    func testTheLoggedEventHidesTurnCredentials() {
-        let line = TackyBackend.withoutTurnCredentials(
-            #"["event","media","HostCommand",{"op":"createPeer","iceServers":["stun:198.51.100.4:5478","turn:1791503589%3Ad78c:clfnJUO2%3D@198.51.100.4:5478?transport=udp"]}]"#
+    // anotherim-js AUD-J B-3, N-3
+    func testAnAddressIsLoggedByItsSchemeAndHostOnly() {
+        let logged = AppLogger.withoutAddressDetails
+        XCTAssertEqual(logged("failed https://up.example.org:5443/a/b.jpg?sig=1 twice"), "failed https://up.example.org:5443 twice")
+        XCTAssertEqual(logged("aesgcm://up.example.org/b.jpg#00ff"), "aesgcm://up.example.org")
+        XCTAssertEqual(logged("wss://ann:secret@example.org/ws"), "wss://example.org")
+        XCTAssertEqual(
+            logged(#"["stun:198.51.100.4:5478","turn:1791503589%3Ad78c:clfnJUO2%3D@198.51.100.4:5478?transport=udp"]"#),
+            #"["stun:198.51.100.4","turn:198.51.100.4"]"#
         )
-        XCTAssertFalse(line.contains("clfnJUO2"))
-        XCTAssertTrue(line.contains(#""turn:<redacted>@198.51.100.4:5478?transport=udp""#))
-        XCTAssertTrue(line.contains(#""stun:198.51.100.4:5478""#))
+        XCTAssertEqual(logged("xmpp:ann@example.org?login;token=t"), "xmpp:…")
+        XCTAssertEqual(logged("state: ready, call 5: ann@example.org"), "state: ready, call 5: ann@example.org")
     }
 }
 

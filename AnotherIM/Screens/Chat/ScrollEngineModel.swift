@@ -197,6 +197,13 @@ struct ScrollEngineRows {
         return firstShown ..< max(firstShown, lastShown)
     }
 
+    /// The rows between the bars, once each is measured: an estimate puts a row where it is not.
+    mutating func shown(in viewport: ScrollEngineViewport) -> Range<Int>? {
+        let band = CGRect(x: 0, y: viewport.visibleTop, width: 1, height: viewport.visibleHeight)
+        let range = indices(in: band, viewport: viewport)
+        return range.allSatisfy { measured[$0] } ? range : nil
+    }
+
     /// The offset of the newest row's end, never above the content's top.
     mutating func bottomOffset(in viewport: ScrollEngineViewport) -> CGFloat {
         max(viewport.minOffset, contentHeight(in: viewport) - viewport.height + viewport.insetBottom)

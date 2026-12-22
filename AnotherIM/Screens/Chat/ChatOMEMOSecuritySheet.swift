@@ -71,11 +71,11 @@ extension SharedModalSize {
 
 /// A contact's OMEMO keys (anotherim-js encryption-info.ts, the "OMEMO
 /// keys" window): the state card, saying how the next message goes out and
-/// why (`omemo chat_state`); "<name>'s keys" with the QR check beside it,
-/// the hint, and each key with its trust (`SharedOMEMOTrustList`); and our
-/// own devices that wait for a decision. Neither the switch nor the OMEMO
-/// versions are here: the switch is the padlock's long press, the versions
-/// the contact page's "Only devices with modern encryption".
+/// why (`omemo chat_state`); "Only devices with modern encryption" while the
+/// chat is encrypted (views/modern-only.ts); "<name>'s keys" with the QR
+/// check beside it, the hint, and each key with its trust
+/// (`SharedOMEMOTrustList`); and our own devices that wait for a decision.
+/// Encryption's own on/off switch is not here: it is the padlock's long press.
 ///
 /// Read through the pair's shared `OMEMODevicesModel`, attached while on
 /// screen; closing changes nothing.
@@ -97,6 +97,7 @@ struct OMEMOKeysScreen: View {
     var body: some View {
         List {
             stateSection
+            modernOnlySection
             keysSection
             ownSection
         }
@@ -150,6 +151,24 @@ struct OMEMOKeysScreen: View {
         }
     }
 
+    /// The chat's OMEMO mode as one switch: on `modern`, off `auto`; greyed offline or while the mode is read; a
+    /// refusal is said and the switch goes back.
+    @ViewBuilder private var modernOnlySection: some View {
+        if model.chatState?.enabled == true {
+            SharedSection {
+                KitToggleRow(
+                    title: String(localized: "Omemo.modernOnly.title", defaultValue: "Only devices with modern encryption"),
+                    subtitle: String(localized: "Omemo.modernOnly.subtitle", defaultValue: "Older apps won’t read your messages"),
+                    systemImage: "lock.shield",
+                    tint: Color(.systemGreen),
+                    isOn: Binding(get: { model.mode == .modern }, set: { on in Task { await setModernOnly(on) } })
+                )
+                .disabled(!model.connection.permitsOnlineActions || model.mode == nil)
+                .accessibilityIdentifier("omemo.keys.modernOnly")
+            }
+        }
+    }
+
     private var keysSection: some View {
         SharedSection {
             SharedOMEMOTrustList(model: model) { message in
@@ -196,6 +215,15 @@ struct OMEMOKeysScreen: View {
         guard let rows = try? await env.api().rosterGet(model.owner.rawValue) else { return }
         let named = rows.first { $0.jid.lowercased() == model.peer.rawValue }?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !named.isEmpty { name = named }
+    }
+
+    private func setModernOnly(_ on: Bool) async {
+        do {
+            try await model.setModernOnly(on)
+        } catch {
+            let reason = XMPPError.from(error).message
+            router.showStatusToast(.warning(title: String(localized: "Omemo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)")))
+        }
     }
 
     /// The QR check (verify-keys.ts), the next page of the keys' modal.

@@ -109,31 +109,6 @@ final class ComposerLinkPreviewTests: XCTestCase {
         XCTAssertNil(model.take("https://example.org/b and https://example.org/a"))
     }
 
-    func testARefusedSchedulingPutsTheCrossBackWithTheWords() async {
-        let model = makeModel()
-        let text = "see https://example.org/a"
-        model.dismiss(for: text)
-        let taken = model.entry
-        XCTAssertEqual(model.take(text), false)
-        model.typed("")
-        // The words come back, and the cross with them.
-        model.typed(text)
-        model.restore(taken)
-        XCTAssertNil(model.chip)
-        XCTAssertEqual(model.take(text), false)
-
-        // A fetch out when they went lost its answer: offered afresh, not stuck loading.
-        let fetching = makeModel()
-        fetching.show(for: text)
-        let asked = fetching.entry
-        XCTAssertNil(fetching.take(text))
-        fetching.typed("")
-        await settle()
-        fetching.typed(text)
-        fetching.restore(asked)
-        XCTAssertEqual(fetching.chip, .offer(url: "https://example.org/a", host: "example.org", loading: false))
-    }
-
     // MARK: - Frames
 
     func testTheSendAndThePreviewFrames() async throws {

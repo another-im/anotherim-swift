@@ -73,16 +73,16 @@ struct RoomInfoScreen: View {
                 avatarItem = nil
             }
         }
-        .sheet(isPresented: $showsHats) {
+        .sharedSheet(isPresented: $showsHats) {
             RoomHatsSheet(api: try? env.api(), owner: room.owner, room: room.roomJID)
         }
         .sheet(isPresented: Binding(get: { sharing != nil }, set: { if !$0 { sharing = nil } })) {
             KitActivitySheet(items: [sharing ?? ""])
         }
-        .sheet(isPresented: $showsQRCode) {
+        .sharedSheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: room.title, jid: room.roomJID, uri: RoomAddress.shareURI(room.roomJID))
         }
-        .sheet(isPresented: $showsInvite) {
+        .sharedSheet(isPresented: $showsInvite) {
             ContactPickerSheet(
                 owner: room.owner,
                 title: String(localized: "Rooms.invite.action", defaultValue: "Invite"),
@@ -306,7 +306,7 @@ private extension RoomInfoScreen {
         } header: {
             KitSectionHeader(
                 title: String(localized: "Rooms.members.title", defaultValue: "Members"),
-                count: max(room.state.members?.count ?? 0, room.state.occupants.count)
+                count: room.peopleCount
             )
         }
     }
@@ -469,12 +469,12 @@ private extension RoomInfoScreen {
     func showMembers() {
         if modal == nil {
             router.showScreen(.push) { [room, env, onMention] _ in
-                RoomMembersScreen(room: room, env: env, onMention: onMention)
+                RoomMembersScreen(room: room, onMention: onMention)
             }
             return
         }
         router.showModal(in: modal, size: .list) { [room, env, onMention] in
-            RoomMembersScreen(room: room, env: env, onMention: onMention)
+            RoomMembersScreen(room: room, onMention: onMention)
         }
     }
 

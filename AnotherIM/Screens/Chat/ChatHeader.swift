@@ -37,6 +37,11 @@ struct ChatHeaderLine: Equatable {
         return ChatHeaderLine(text: presence.text, style: .plain, dotTone: dot)
     }
 
+    /// a room's private message's: the room it came through (js `#pmLine`)
+    static func privateMessage(room: String) -> ChatHeaderLine {
+        ChatHeaderLine(text: String(localized: "Chat.privateMessage.line", defaultValue: "Private message in \(room)"), style: .plain, dotTone: nil)
+    }
+
     /// A room's: its subtitle, which names the typists while anyone types
     /// (`RoomPresentation.subtitle`), in the accent then.
     static func room(subtitle: String, typists: [String]) -> ChatHeaderLine {

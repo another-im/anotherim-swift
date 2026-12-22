@@ -1,6 +1,21 @@
 import SwiftfulRouting
 import SwiftUI
 
+/// The tabs' models, held and not observed: a row landing in one list redraws that list, not the window.
+@MainActor private final class MainModels: ObservableObject {
+    let contacts: ContactsListViewModel
+    let chats: ChatsListViewModel
+    let calls: CallsListViewModel
+    let settings: SettingsViewModel
+
+    init(appEnv: AppEnvironment) {
+        contacts = ContactsListViewModel(appEnv: appEnv)
+        chats = ChatsListViewModel(appEnv: appEnv)
+        calls = CallsListViewModel(appEnv: appEnv)
+        settings = SettingsViewModel(appEnv: appEnv)
+    }
+}
+
 /// The window. Below `wideWidth` -- a phone, a narrow Mac or iPad window --
 /// there is room for one pane: the tabs on the system's bar, a chat pushed
 /// over them. A wide one is laid out as Telegram for macOS lays out its
@@ -25,10 +40,7 @@ struct MainScreen: View {
     /// Not observed: the screens read the environment themselves, and only
     /// the accounts revision is acted on here (`onReceive`).
     private let appEnv: AppEnvironment
-    @StateObject private var contactsViewModel: ContactsListViewModel
-    @StateObject private var chatsListViewModel: ChatsListViewModel
-    @StateObject private var callsListViewModel: CallsListViewModel
-    @StateObject private var settingsViewModel: SettingsViewModel
+    @StateObject private var models: MainModels
     @State private var selectedTab: MainTab = .chats
     @State private var pane = ChatPane()
     @State private var settingsPane = SettingsPane()
@@ -36,13 +48,11 @@ struct MainScreen: View {
     @State private var searchRequests = 0
     /// The rail's or the tab bar's selected item clicked again so far, per tab, for its list (`listTopRequests`).
     @State private var listTopRequests: [MainTab: Int] = [:]
+    @Environment(\.callBarShown) private var callBarShown
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
-        _contactsViewModel = StateObject(wrappedValue: ContactsListViewModel(appEnv: appEnv))
-        _chatsListViewModel = StateObject(wrappedValue: ChatsListViewModel(appEnv: appEnv))
-        _callsListViewModel = StateObject(wrappedValue: CallsListViewModel(appEnv: appEnv))
-        _settingsViewModel = StateObject(wrappedValue: SettingsViewModel(appEnv: appEnv))
+        _models = StateObject(wrappedValue: MainModels(appEnv: appEnv))
     }
 
     var body: some View {
@@ -55,14 +65,17 @@ struct MainScreen: View {
             // traffic lights: the title bar's height, which the window gives
             // as its top safe area (none in full screen). Read from the
             // window alone, never from a bar, so no bar can move it
-            // (MacWindowChrome). A narrow window keeps its panes below.
-            let titlebarRoom = isWide && MacWindowChrome.drawsUnderTitlebar ? geometry.safeAreaInsets.top : 0
+            // (MacWindowChrome). A narrow window keeps its panes below, and
+            // so does a wide one under a call's bar, which takes the title
+            // bar's place under the traffic lights: the top inset is then the
+            // title bar's and the bar's, counted once.
+            let titlebarRoom = isWide && MacWindowChrome.drawsUnderTitlebar && !callBarShown ? geometry.safeAreaInsets.top : 0
             HStack(spacing: 0) {
                 if isWide {
                     MainRail(
                         selectedTab: $selectedTab,
-                        chats: chatsListViewModel,
-                        calls: callsListViewModel,
+                        chats: models.chats,
+                        calls: models.calls,
                         topRoom: titlebarRoom,
                         onReselect: reselect
                     )
@@ -72,14 +85,16 @@ struct MainScreen: View {
                 RouterView { _ in
                     MainTabScreen(
                         selectedTab: $selectedTab,
-                        contacts: contactsViewModel,
-                        chats: chatsListViewModel,
-                        calls: callsListViewModel,
-                        settings: settingsViewModel,
+                        contacts: models.contacts,
+                        chats: models.chats,
+                        calls: models.calls,
+                        settings: models.settings,
                         listTopRequests: listTopRequests,
                         onReselect: reselect
                     )
                     .xmppLinks(.main)
+                    .noticeTaps()
+                    .privacySyncedToast()
                 }
                 // The tabs drawn as on a phone, their bar at the bottom of
                 // the column, not the iPad's bar over the window's top.
@@ -96,11 +111,11 @@ struct MainScreen: View {
                             ChatPaneView(pane: pane)
                                 .frame(maxWidth: .infinity)
                                 .overlay(alignment: .trailing) {
-                                    if !infoFits, pane.isInfoOpen, pane.chat != nil {
+                                    if !infoFits, pane.showsInfo {
                                         InfoDrawer(pane: pane)
                                     }
                                 }
-                            if infoFits, pane.isInfoOpen, pane.chat != nil {
+                            if infoFits, pane.showsInfo {
                                 PaneSeparator()
                                 ChatInfoPaneView(pane: pane)
                                     .frame(width: Self.infoWidth)
@@ -123,7 +138,8 @@ struct MainScreen: View {
             .environment(\.titlebarLift, titlebarRoom)
             .environment(\.chatSearchRequests, searchRequests)
             .environment(\.stepChat, isWide ? stepChat : nil)
-            .onChange(of: isWide && pane.isInfoOpen && pane.chat != nil, initial: true) { _, isOpen in
+            .xmppLinkAlerts(appEnv.links)
+            .onChange(of: isWide && pane.showsInfo, initial: true) { _, isOpen in
                 Self.fitMacWindow(toInfo: isOpen)
             }
             // The lock or the welcome in its place: the window's least
@@ -154,57 +170,62 @@ struct MainScreen: View {
         // on: both badges count while another tab is up.
         .task {
             // A chat opened from elsewhere finds its row in the list's.
-            appEnv.heldChatRow = { [weak chats = chatsListViewModel] owner, jid in
+            appEnv.heldChatRow = { [weak chats = models.chats] owner, jid in
                 chats?.entry(owner: owner, jid: jid)
             }
-            await chatsListViewModel.activate()
+            await models.chats.activate()
         }
         .task {
-            await callsListViewModel.activate()
+            await models.calls.activate()
         }
-        .onChange(of: chatsListViewModel.hasLoaded ? chatsListViewModel.unreadByThread : nil) { _, byThread in
-            if let byThread {
+        .onReceive(models.chats.$unreadByThread.combineLatest(models.chats.$hasLoaded)) { byThread, hasLoaded in
+            if hasLoaded {
                 appEnv.showUnread(byThread)
             }
         }
-        .onChange(of: chatsListViewModel.hasMenuBarUnread) { _, value in
+        // the extension and the read push write the badge too: back in front, it is the list's again
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if models.chats.hasLoaded {
+                appEnv.showUnread(models.chats.unreadByThread)
+            }
+        }
+        .onReceive(models.chats.$hasMenuBarUnread.removeDuplicates().dropFirst()) { value in
             appEnv.menuBar.setUnread(value)
         }
         .task(id: selectedTab) {
             if selectedTab == .contacts {
-                await contactsViewModel.activate()
+                await models.contacts.activate()
             }
         }
         .onChange(of: selectedTab) { old, _ in
             if old == .contacts {
-                contactsViewModel.deactivate()
+                models.contacts.deactivate()
             }
         }
         // The messages opened again after a stay away, the screens kept:
         // the lists read again what came meanwhile.
         .onReceive(NotificationCenter.default.publisher(for: .appMessagesReopened)) { _ in
             Task {
-                await chatsListViewModel.refresh()
+                await models.chats.refresh()
             }
             Task {
-                await callsListViewModel.refresh()
+                await models.calls.refresh()
             }
-            if selectedTab == .contacts {
-                Task {
-                    await contactsViewModel.refresh()
-                }
+            Task {
+                await models.contacts.refresh()
             }
         }
         .onReceive(appEnv.$accountsRevision.removeDuplicates().dropFirst()) { _ in
             settingsPane.forget(accountsBut: appEnv.accounts.map(\.bareJID))
+            pane.closeUnlessEnabled(in: appEnv.accounts)
             Task {
-                await chatsListViewModel.accountsDidChange()
+                await models.chats.accountsDidChange()
             }
             Task {
-                await contactsViewModel.accountsDidChange()
+                await models.contacts.accountsDidChange()
             }
             Task {
-                await callsListViewModel.accountsDidChange()
+                await models.calls.accountsDidChange()
             }
         }
     }
@@ -224,7 +245,7 @@ extension MainScreen {
         // would take down what it hangs on (the chat's Esc has the same guard).
         guard !ChatScreen.isWindowCovered else { return }
         let current = pane.chat.map { (owner: $0.owner, peer: $0.peer) }
-        guard let item = ChatsListViewModel.step(chatsListViewModel.listedItems, from: current, by: delta),
+        guard let item = ChatsListViewModel.step(models.chats.listedItems, from: current, by: delta),
               let peer = item.peer
         else { return }
         selectedTab = .chats

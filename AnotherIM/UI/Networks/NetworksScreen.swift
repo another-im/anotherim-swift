@@ -8,7 +8,7 @@ struct GatewayMark: View {
 
     var body: some View {
         Image(systemName: network.symbol)
-            .font(.system(size: side * 0.45, weight: .semibold))
+            .font(SharedStyle.Fonts.shapeGlyph(side * 0.45, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: side, height: side)
             .background(network.color, in: Circle())
@@ -156,10 +156,10 @@ struct GatewayScreen: View {
                 await list.readRegistration(entry, api: api)
             }
         }
-        .sheet(item: $linking) { entry in
+        .sharedSheet(item: $linking) { entry in
             GatewayLinkSheet(entry: entry, api: api)
         }
-        .sheet(item: $running) { run in
+        .sharedSheet(item: $running) { run in
             GatewayCommandSheet(command: run.command, account: run.account, api: api)
         }
         .confirmationDialog(unlinkQuestion, isPresented: $asksUnlink, titleVisibility: .visible) {

@@ -33,8 +33,10 @@ final class OMEMODevicesModel: ObservableObject {
     /// The peer is a chat of its own, whose state and mode are read: off
     /// for a room's member, whose keys alone the room's window lists.
     private(set) var isChat = true
-    /// "Trust new devices automatically" (BTBV), per account.
+    /// "Blind trust new devices automatically" (BTBV), per account.
     @Published private(set) var blindTrust = false
+    /// XEP-0450 automatic trust, per account; libtacky's default is on.
+    @Published private(set) var autoTrust = true
     /// This device's key, hex; `""` until the account has an OMEMO identity
     /// (a new account's comes after its first connect: `omemo IdentityReady`).
     @Published private(set) var ownFingerprint = ""
@@ -50,6 +52,10 @@ final class OMEMODevicesModel: ObservableObject {
     private let env: AppEnvironment
     /// Every row the backend sent, this device included.
     private var all: [OMEMODevice] = []
+    private var rows: [OmemoTrustRow] = []
+    /// the clients of the resources the devices wrote from, by bare jid then resource; one gone offline keeps its
+    private var clients: [String: [String: DeviceClient]] = [:]
+    private var readingClients = false
     private var attachedViews = 0
     private var eventsTask: Task<Void, Never>?
     /// Bumped by every refresh, so a reply to an older one is dropped.
@@ -106,16 +112,6 @@ final class OMEMODevicesModel: ObservableObject {
         ownLabelRaw.isEmpty ? TackyConfiguration.clientName : ownLabelRaw
     }
 
-    /// How many rows a "Set all" would change; it is offered from two.
-    var settableCount: Int {
-        devices.settable.count
-    }
-
-    /// The choice every changeable row shares, or `nil` when they differ.
-    var commonTrust: OMEMOTrustChoice? {
-        devices.commonTrust
-    }
-
     // MARK: - Lifecycle
 
     /// A view is on screen: listen, read everything, and ask the backend to
@@ -164,6 +160,9 @@ final class OMEMODevicesModel: ObservableObject {
         if let blind = try? await api.omemoBlindTrust(owner.rawValue), current == epoch {
             blindTrust = blind
         }
+        if isOwn, let auto = try? await api.omemoAutoTrust(owner.rawValue), current == epoch {
+            autoTrust = auto
+        }
         if let fingerprint = try? await api.omemoOwnFingerprint(owner.rawValue), current == epoch {
             ownFingerprint = fingerprint
         }
@@ -191,18 +190,11 @@ final class OMEMODevicesModel: ObservableObject {
 
     // MARK: - Writes
 
-    /// `omemo trust`, a notify; the new list arrives as `omemo TrustList`.
-    func setTrust(_ device: Int, _ choice: OMEMOTrustChoice) async {
+    /// Automatic trust, per account: optimistic here; libtacky keeps it and tells nothing back.
+    func setAutoTrust(_ enabled: Bool) async {
         guard let api = self.api() else { return }
-        await api.omemoTrust(owner.rawValue, jid: peer.rawValue, device: device, state: choice.rawValue)
-    }
-
-    /// One `trust` per changeable row not already there (`setAllTrust`);
-    /// a device whose key is not in is left out of Trust.
-    func setAllTrust(_ choice: OMEMOTrustChoice) async {
-        for device in devices where device.isSettable && device.choices.contains(choice) && device.trust.choice != choice {
-            await setTrust(device.id, choice)
-        }
+        autoTrust = enabled
+        await api.omemoSetAutoTrust(owner.rawValue, enabled: enabled)
     }
 
     /// Blind trust, per account: optimistic here, `omemo BlindTrust` confirms it.
@@ -261,6 +253,9 @@ final class OMEMODevicesModel: ObservableObject {
         case .omemoTrustList(let jid, _), .omemoEnabled(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
             return isPeer(jid)
 
+        case .presenceChanged(let jid):
+            return isPeer(String(jid.prefix { $0 != "/" }))
+
         case .omemoBlindTrust, .omemoIdentityReady, .connectionState:
             return true
 
@@ -283,6 +278,9 @@ final class OMEMODevicesModel: ObservableObject {
                 isEnabled = enabled
                 if isChat { await readChatState(epoch: epoch) }
             }
+
+        case .presenceChanged:
+            await readClients()
 
         case .omemoBlindTrust(let enabled):
             blindTrust = enabled
@@ -328,9 +326,36 @@ final class OMEMODevicesModel: ObservableObject {
     }
 
     private func applyList(_ rows: [OmemoTrustRow]) {
-        all = rows.map(OMEMODevice.init).sortedForDisplay()
-        devices = visible(all)
+        self.rows = rows
+        nameRows()
         readOwnLabel()
+        Task { await readClients() }
+    }
+
+    private func nameRows() {
+        all = rows.map { OMEMODevice($0, client: clients[owner(of: $0)]?[$0.resource]) }.sortedForDisplay()
+        devices = visible(all)
+    }
+
+    /// a room's list names each device's member
+    private func owner(of row: OmemoTrustRow) -> String {
+        row.jid.isEmpty ? peer.rawValue : row.jid
+    }
+
+    /// The clients of the people whose unnamed devices were seen on a resource; the rows are named again when
+    /// one is new.
+    private func readClients() async {
+        guard !readingClients, let api = self.api() else { return }
+        readingClients = true
+        defer { readingClients = false }
+        let people = Set(rows.filter { $0.label.isEmpty && !$0.resource.isEmpty }.map(owner))
+        var known = clients
+        for jid in people {
+            known[jid, default: [:]].merge(await DeviceName.clients(api, account: owner.rawValue, jid: jid)) { $1 }
+        }
+        guard known != clients else { return }
+        clients = known
+        nameRows()
     }
 
     /// Our own row is dropped from the rows, but its label is ours to show:

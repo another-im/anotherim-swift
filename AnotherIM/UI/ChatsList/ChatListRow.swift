@@ -4,7 +4,11 @@ import SwiftUI
 /// redraws only the rows that changed.
 struct ChatListRowModel: Equatable {
     let item: ChatListItem
+    /// the start of today, for the time's label: a new day draws the row again
+    let today: Date
     var isBlocked = false
+    /// the account's server blocks: the menu offers it
+    var canBlock = false
     /// the chat open in the wide window's pane: filled with the accent
     var isOpen = false
     /// drawn lifted over the dimmed list for its menu: no rule, no tint
@@ -44,6 +48,7 @@ struct ChatListRow: View {
 
     /// where the row stands in the window, read only when it is held
     @State private var place = KitWindowFrame()
+    @State private var press: CGFloat = 1
 
     /// not a scaled metric: the row reads nothing from the environment it draws by, so `==` alone decides
     /// whether it is drawn again
@@ -67,8 +72,8 @@ struct ChatListRow: View {
                 content
             }
             .buttonStyle(KitRowButtonStyle())
-            .background(KitWindowFrameProbe(frame: place))
             #if targetEnvironment(macCatalyst)
+                .background(KitWindowFrameProbe(frame: place))
                 .contextMenu {
                     if let status = RoomPresentation.rowStatusLine(entry) {
                         Section(status) {}
@@ -76,9 +81,11 @@ struct ChatListRow: View {
                     KitSystemMenu(entries: menuEntries)
                 }
             #else
-                .simultaneousGesture(LongPressGesture(minimumDuration: SharedStyle.Motion.hold).onEnded { _ in
-                    onAction(.menu(place.rect))
-                })
+                .kitHoldPress(press)
+                .background(KitHoldAnchor(
+                    frame: place, onHold: { onAction(.menu(place.rect)) },
+                    onPress: { press = $0 ? KitHoldPress.scale(width: place.rect.width) : 1 }
+                ))
             #endif
         }
         .accessibilityActions {
@@ -169,7 +176,7 @@ struct ChatListRow: View {
                 )
             }
             if let date = entry.lastActivityDate {
-                Text(date.chatListDateString())
+                Text(date.chatListDateString(referenceDate: model.today))
                     .font(SharedStyle.Fonts.rowDate)
                     .foregroundStyle(dateColor)
                     .fixedSize()
@@ -209,7 +216,11 @@ struct ChatListRow: View {
             } else {
                 ChatRowNotifyMark(entry: entry, color: subColor)
             }
-            if entry.unreadMentions > 0 {
+            // libtacky counts a message unread again among the mentions: the pencil is its own mark
+            if entry.unreadAgain > 0 {
+                KitEditedBadge(isMuted: isSilenced)
+            }
+            if entry.unreadMentions > entry.unreadAgain {
                 KitMentionBadge(isMuted: isSilenced)
             }
             if entry.unread > 0 {

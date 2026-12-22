@@ -164,7 +164,7 @@ final class CallRingTests: XCTestCase {
         // is declined on the user's behalf.
         transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
         try await Task.sleep(for: .milliseconds(300))
-        XCTAssertNil(model.activeCall)
+        XCTAssertNil(model.call)
         XCTAssertFalse(transport.sentMethods.contains("calls reject"), "\(transport.sentMethods)")
 
         // The same push for it again is stale: it never rings.
@@ -205,9 +205,9 @@ final class CallRingTests: XCTestCase {
         // Rung (CallKit took it) or, where CallKit refuses a report, turned
         // away as busy: either way handled, not skipped as over.
         await waitUntil(timeout: .seconds(15)) {
-            await MainActor.run { model.activeCall?.id == "tk-2" } || transport.sentMethods.contains("calls reject")
+            await MainActor.run { model.call?.id == "tk-2" } || transport.sentMethods.contains("calls reject")
         }
-        XCTAssertTrue(model.activeCall?.id == "tk-2" || transport.sentMethods.contains("calls reject"))
+        XCTAssertTrue(model.call?.id == "tk-2" || transport.sentMethods.contains("calls reject"))
     }
 
     func testTheRingCapIsReadFromTheBackend() async throws {
@@ -254,18 +254,18 @@ final class CallRingTests: XCTestCase {
 
     func testAContactRingsWhenTheRosterIsNotServed() async throws {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue])
-        model.setCallsFromUnknownEnabled(false)
+        model.setCallsFromStrangers([account.rawValue: false])
         transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
-        await waitUntil(timeout: .seconds(15)) { await MainActor.run { model.activeCall?.id == "tk-1" } || transport.sentMethods.contains("calls reject") }
+        await waitUntil(timeout: .seconds(15)) { await MainActor.run { model.call?.id == "tk-1" } || transport.sentMethods.contains("calls reject") }
         XCTAssertFalse(Self.declines(transport), "a contact was declined: \(transport.sentMethods)")
     }
 
     func testAStrangerIsDeclinedWhenTheRosterIsNotServed() async throws {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue])
-        model.setCallsFromUnknownEnabled(false)
+        model.setCallsFromStrangers([account.rawValue: false])
         transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(stranger.rawValue), "video": false])
         await waitUntil(timeout: .seconds(15)) { Self.declines(transport) }
-        XCTAssertNil(model.activeCall)
+        XCTAssertNil(model.call)
     }
 
     func testAPushIsAStrangersOnlyWhenNeitherTheServerNorTheMirrorNamesTheCaller() async throws {
@@ -273,11 +273,23 @@ final class CallRingTests: XCTestCase {
         let fromStranger = AppCallPush(sender: stranger.rawValue, sessionID: "tk-1", media: [.audio], name: nil, account: account.rawValue)
         let fromContact = AppCallPush(sender: contact.rawValue, sessionID: "tk-2", media: [.audio], name: nil, account: account.rawValue)
         let named = AppCallPush(sender: stranger.rawValue, sessionID: "tk-3", media: [.audio], name: "Eve", account: account.rawValue)
+        XCTAssertTrue(model.isStrangerPush(fromStranger, peer: stranger), "an account not read yet is private")
+        model.setCallsFromStrangers([account.rawValue: true, "other@example.org": false])
         XCTAssertFalse(model.isStrangerPush(fromStranger, peer: stranger), "the rule is off")
-        model.setCallsFromUnknownEnabled(false)
+        let unnamed = AppCallPush(sender: stranger.rawValue, sessionID: "tk-4", media: [.audio], name: nil, account: "")
+        XCTAssertTrue(model.isStrangerPush(unnamed, peer: stranger), "no account named: one refusing refuses")
+        model.setCallsFromStrangers([account.rawValue: false])
         XCTAssertTrue(model.isStrangerPush(fromStranger, peer: stranger))
         XCTAssertFalse(model.isStrangerPush(fromContact, peer: contact))
         XCTAssertFalse(model.isStrangerPush(named, peer: stranger), "the server's roster names the caller")
+    }
+
+    func testTheStrangerRuleIsTheCalledAccounts() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue])
+        model.setCallsFromStrangers([account.rawValue: true, "other@example.org": false])
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(stranger.rawValue), "video": false])
+        await waitUntil(timeout: .seconds(15)) { await MainActor.run { model.call?.id == "tk-1" } || transport.sentMethods.contains("calls reject") }
+        XCTAssertFalse(Self.declines(transport), "the called account lets strangers ring: \(transport.sentMethods)")
     }
 
     // MARK: - One call placed at a time
@@ -286,38 +298,37 @@ final class CallRingTests: XCTestCase {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue], startSid: "tk-out")
         let peer = contact
         let owner = account
-        let first = Task { await model.startCall(to: peer, account: owner, video: false) }
-        let second = Task { await model.startCall(to: peer, account: owner, video: false) }
-        await first.value
-        await second.value
+        let first = Task { await model.startCall(to: peer, account: owner) }
+        let second = Task { await model.startCall(to: peer, account: owner) }
+        let refusals = await [first.value, second.value].compactMap(\.self)
         XCTAssertEqual(transport.sentMethods.filter { $0 == "calls start" }.count, 1)
-        XCTAssertNotNil(model.notice, "the second tap is told a call is on")
-        XCTAssertEqual(model.activeCall?.id, "tk-out")
+        XCTAssertEqual(refusals.count, 1, "the second tap is told a call is on")
+        XCTAssertEqual(model.call?.id, "tk-out")
     }
 
     /// the account called is on this device too and is answered on another: its end is not our call's
     func testAnotherAccountsEndOfTheSameCallLeavesOursOn() async throws {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue], startSid: "tk-out")
-        await model.startCall(to: contact, account: account, video: false)
-        XCTAssertEqual(model.activeCall?.id, "tk-out")
+        await model.startCall(to: contact, account: account)
+        XCTAssertEqual(model.call?.id, "tk-out")
         transport.emit("calls", "Ended", ["acc": .string(contact.rawValue), "sid": "tk-out", "outcome": "other_device", "reason": ""])
         // events come in order: once ours is heard, the other account's was
         transport.emit("calls", "Ringing", ["acc": .string(account.rawValue), "sid": "tk-out"])
-        await waitUntil { await MainActor.run { model.activeCall?.state == .ringing } }
-        XCTAssertEqual(model.activeCall?.state, .ringing)
-        XCTAssertNil(model.activeCall?.outcome)
+        await waitUntil { await MainActor.run { model.call?.phase == .ringingOut } }
+        XCTAssertEqual(model.call?.phase, .ringingOut)
+        XCTAssertNil(model.call?.outcome)
         transport.emit("calls", "Ended", ["acc": .string(account.rawValue), "sid": "tk-out", "outcome": "ended", "reason": ""])
-        await waitUntil { await MainActor.run { model.activeCall?.outcome == .ended } }
-        XCTAssertEqual(model.activeCall?.outcome, .ended)
+        await waitUntil { await MainActor.run { model.call?.outcome == .ended } }
+        XCTAssertEqual(model.call?.outcome, .ended)
     }
 
     func testARefusedPermissionFreesTheSlot() async throws {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue], startSid: "tk-out")
-        model.checkPermissions = { _ in CallPermissionResult(microphone: false, camera: true) }
-        await model.startCall(to: contact, account: account, video: false)
+        model.microphonePermission = { false }
+        await model.startCall(to: contact, account: account)
         XCTAssertFalse(model.hasLiveCall)
-        model.checkPermissions = { _ in CallPermissionResult(microphone: true, camera: true) }
-        await model.startCall(to: contact, account: account, video: false)
+        model.microphonePermission = { true }
+        await model.startCall(to: contact, account: account)
         XCTAssertEqual(transport.sentMethods.filter { $0 == "calls start" }.count, 1)
     }
 
@@ -330,8 +341,8 @@ final class CallRingTests: XCTestCase {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue])
         model.setForeground(false)
         transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
-        await waitUntil(timeout: .seconds(15)) { await MainActor.run { model.activeCall?.id == "tk-1" } || transport.sentMethods.contains("calls reject") }
-        XCTAssertEqual(model.activeCall?.id, "tk-1", "turned away: \(transport.sentMethods)")
+        await waitUntil(timeout: .seconds(15)) { await MainActor.run { model.call?.id == "tk-1" } || transport.sentMethods.contains("calls reject") }
+        XCTAssertEqual(model.call?.id, "tk-1", "turned away: \(transport.sentMethods)")
     }
 
     private func makeModel(mirror: [String], startSid: String = "tk-out", offerTimeout: String = "", callKit: FakeCallKit = FakeCallKit()) async throws -> (CallsModel, FakeTransport) {
@@ -361,7 +372,7 @@ final class CallRingTests: XCTestCase {
             }
         }
         let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: callKit, callersURL: url)
-        model.checkPermissions = { _ in CallPermissionResult(microphone: true, camera: true) }
+        model.microphonePermission = { true }
         await model.start()
         addTeardownBlock { await model.stop() }
         return (model, transport)
@@ -380,7 +391,7 @@ extension CallRingTests {
     /// anotherim-js `tellMuted`: the peer hears of our mute once the call has its session, one made while it rang at `Active`
     func testThePeerIsToldOfOurMute() async throws {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue], startSid: "tk-out")
-        await model.startCall(to: contact, account: account, video: false)
+        await model.startCall(to: contact, account: account)
         model.toggleMute()
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertFalse(transport.sentMethods.contains("calls set_mute"), "a call still ringing has no session to tell")
@@ -430,7 +441,7 @@ extension CallRingTests {
         await waitUntil { await MainActor.run { !model.hasCallKitCall } }
         incoming(transport, "tk-e")
         await waitUntil(timeout: .seconds(15)) { transport.sentMethods.contains("calls reject") }
-        XCTAssertNil(model.activeCall)
+        XCTAssertNil(model.call)
         XCTAssertFalse(transport.sentMethods.contains("calls accept"))
     }
 
@@ -441,13 +452,13 @@ extension CallRingTests {
         let propose: TackyArgs = ["acc": .string(account.rawValue), "sid": "tk-i", "from": .string(contact.rawValue), "video": false]
         callKit.whileReporting = {
             transport.emit("calls", "Incoming", propose)
-            await waitUntil { await MainActor.run { model.activeCall?.id == "tk-i" } }
+            await waitUntil { await MainActor.run { model.call?.id == "tk-i" } }
         }
         let rang = await model.reportIncomingVoIPPush(push("tk-i"))
         callKit.whileReporting = nil
         XCTAssertTrue(rang)
-        let callID = try XCTUnwrap(model.activeCall?.callKitID)
-        XCTAssertEqual(model.activeCall?.id, "tk-i")
+        let callID = try XCTUnwrap(model.call?.callKitID)
+        XCTAssertEqual(model.call?.id, "tk-i")
         callKit.deliver(.action(.answer, callID, UUID()))
         await waitUntil { transport.sentMethods.contains("calls accept") }
     }
@@ -496,7 +507,7 @@ extension CallRingTests {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
         transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
         await waitUntil { await MainActor.run { model.hasCallKitCall } }
-        let callID = try XCTUnwrap(model.activeCall?.callKitID)
+        let callID = try XCTUnwrap(model.call?.callKitID)
         let locked = Flag()
         model.onCallOver = {
             try? await Task.sleep(for: .milliseconds(500))
@@ -507,7 +518,7 @@ extension CallRingTests {
         XCTAssertFalse(held)
         XCTAssertTrue(callKit.reports.contains(.ended(callID, .answeredElsewhere)), "\(callKit.reports)")
         XCTAssertFalse(locked.isSet, "the report waited for the store's lock")
-        await waitUntil { await MainActor.run { model.activeCall == nil } }
+        await waitUntil { await MainActor.run { model.call == nil } }
         let ends = callKit.reports.filter { $0 == .ended(callID, .answeredElsewhere) || $0 == .ended(callID, .failed) }
         XCTAssertEqual(ends.count, 1, "told once: \(callKit.reports)")
     }
@@ -546,5 +557,74 @@ extension CallRingTests {
         await waitUntil { transport.sentMethods.filter { $0 == "roster get" }.count == 2 }
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(transport.sentMethods.filter { $0 == "roster get" }.count, 2)
+    }
+}
+
+// MARK: - The stranger rule kept for a cold start
+extension CallRingTests {
+    func testTheStrangerRuleIsKeptForAPushBeforeTheNextRead() async throws {
+        let (model, _) = try await makeModel(mirror: [contact.rawValue])
+        let push = AppCallPush(sender: stranger.rawValue, sessionID: "tk-1", media: [.audio], name: nil, account: account.rawValue)
+        XCTAssertTrue(model.isStrangerPush(push, peer: stranger), "nothing read yet: the private value")
+        model.setCallsFromStrangers(["Me@Example.org": true])
+        model.setCallsFromStrangers([:])
+        XCTAssertFalse(model.isStrangerPush(push, peer: stranger), "an account not in a read keeps its value")
+        let (runtime, _) = try await makeRuntime()
+        let next = CallsModel(runtime: runtime, logger: AppLogger(), callKit: FakeCallKit(), callersURL: model.callersURL)
+        XCTAssertFalse(next.isStrangerPush(push, peer: stranger), "a cold start from a push rings by the last read")
+        next.setCallsFromStrangers([account.rawValue: false])
+        XCTAssertEqual(CallerMirror.load(from: model.callersURL).callsFromStrangers, [account.rawValue: false], "a later read rules")
+    }
+
+    func testTheStrangerRuleGoesWithItsAccount() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue])
+        model.setCallsFromStrangers([account.rawValue: true, "other@example.org": true])
+        let removed = account.rawValue
+        transport.emit("account", "Removed", ["acc": .string(removed)])
+        await waitUntil { await MainActor.run { model.callers.callsFromStrangers[removed] == nil } }
+        XCTAssertEqual(CallerMirror.load(from: model.callersURL).callsFromStrangers, ["other@example.org": true])
+        model.forgetCallers()
+        XCTAssertEqual(CallerMirror.load(from: model.callersURL), CallerMirror())
+    }
+
+    func testAMirrorFromBeforeTheStrangerRuleKeepsItsRoster() throws {
+        let data = Data(#"{"accounts":{"me@example.org":{"ann@example.org":"Ann"}}}"#.utf8)
+        let mirror = try JSONDecoder().decode(CallerMirror.self, from: data)
+        XCTAssertEqual(mirror.name(contact.rawValue, account: account.rawValue), "Ann")
+        XCTAssertTrue(mirror.callsFromStrangers.isEmpty)
+        XCTAssertFalse(mirror.letsStrangersRing(account: account.rawValue))
+        XCTAssertFalse(mirror.letsStrangersRing(account: ""), "no account read: none lets one ring")
+    }
+}
+
+extension CallSnapshot {
+    /// how the call ended, once it has
+    var outcome: CallOutcome? {
+        if case .ended(let end) = phase { return end.outcome }
+        return nil
+    }
+}
+
+extension CallRingTests {
+    /// `calls list` asked at a sign-in and never answered holds no call back, neither its ring nor its end
+    func testAnUnansweredCallsListHoldsNoRing() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue])
+        let answers = transport.onSend
+        transport.onSend = { frame in
+            if frame.module != "calls" || frame.method != "list" { answers?(frame) }
+        }
+        transport.emit("conn", "State", ["acc": .string(account.rawValue), "state": "connected"])
+        await waitUntil { !transport.calls("calls", "list").isEmpty }
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
+        await waitUntil { await MainActor.run { model.call?.id == "tk-1" } }
+        transport.emit("calls", "Ended", ["acc": .string(account.rawValue), "sid": "tk-1", "outcome": "missed"])
+        await waitUntil { await MainActor.run { !model.hasLiveCall } }
+
+        // the late answer still has the call ringing: it is over
+        transport.answer(try XCTUnwrap(transport.last("calls", "list")?.token), [
+            ["sid": "tk-1", "peer": .string(contact.rawValue), "direction": "incoming", "state": "ringing"]
+        ])
+        await settle()
+        XCTAssertFalse(model.hasLiveCall)
     }
 }

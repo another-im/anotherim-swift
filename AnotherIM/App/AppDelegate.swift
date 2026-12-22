@@ -16,24 +16,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
-        logger.log(
-            "[push]",
-            .trace,
-            "APNs token received",
-            ["token": token.lowerHexString]
-        )
+        logger.log("[push]", .trace, "APNs token received")
         Task {
             await env.registerPushToken(token)
         }
     }
 
     func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        logger.log(
-            "[push]",
-            .error,
-            "APNs registration failed",
-            ["error": error.localizedDescription]
-        )
+        logger.log("[push]", .error, "APNs registration failed", error: error)
     }
 
     /// A background push. Acted on are a read push (apushd sends it as a
@@ -77,12 +67,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
     func pushRegistry(_: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
         guard type == .voIP else { return }
-        logger.log(
-            "[push]",
-            .trace,
-            "VoIP token received",
-            ["token": pushCredentials.token.lowerHexString]
-        )
+        logger.log("[push]", .trace, "VoIP token received")
         Task {
             await env.registerVoIPPushToken(pushCredentials.token)
         }
@@ -105,12 +90,7 @@ extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
         #if DEBUG
             AppPushDiagnosticsStore.recordVoIPPushReceived()
         #endif
-        logger.log(
-            "[push]",
-            .trace,
-            "VoIP push received",
-            ["payload": String(describing: payload.dictionaryPayload)]
-        )
+        logger.log("[push]", .trace, "VoIP push received")
         await env.handleIncomingVoIPPush(
             payload.dictionaryPayload["apushEncrypted"] as? String
         )
@@ -133,6 +113,20 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             completionHandler(env.chatLooking.isLooking(thread: thread) ? [] : options)
         }
     }
+
+    /// a notice tapped on the lock screen, in the list or as a banner opens its chat (NoticeTapPresenter)
+    nonisolated func userNotificationCenter(
+        _: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
+        let thread = response.notification.request.content.threadIdentifier
+        let tapped = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+        Task { @MainActor in
+            if tapped { env.noticeTaps.receive(thread: thread) }
+            completionHandler()
+        }
+    }
 }
 
 /// Takes a chat's delivered notices off the lock screen on a read push, by
@@ -142,7 +136,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 /// and the icon with them.
 enum AppPushReadWithdrawal {
     static func withdraw(account: String, chat: String) async {
-        let thread = AppPushThread.identifier(account: account, chat: chat)
+        let thread = AppPushThread.identifier(account: account, chat: chat, isPrivate: AppPushThread.isPrivate(chat, isRoom: AppMuteMirror.load().isRoom))
         let center = UNUserNotificationCenter.current()
         var unread = AppUnreadMirror.load()
         if unread.chats[thread] != nil {

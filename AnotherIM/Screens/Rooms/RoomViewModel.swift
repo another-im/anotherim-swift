@@ -1,28 +1,6 @@
 import Combine
 import Foundation
 
-/// What a room's model needs from the app, injected so the model runs (and
-/// is tested) over any runtime: the app builds it from `AppEnvironment`
-/// (`RoomViewModel+App.swift`), the tests from a fake transport.
-struct RoomEnvironment {
-    let api: @MainActor () -> TackyAPI?
-    let runtime: @MainActor () -> XMPPRuntime?
-    /// The call model, asked whether another call holds the line.
-    let audio: @MainActor () -> GroupCallAudio?
-    let log: @MainActor (_ operation: String, _ owner: BareJID, _ room: BareJID, _ error: any Error) -> Void
-    /// The rooms that ended this session, app-wide: a room destroyed while
-    /// its chat was closed is still not offered a Join.
-    var destroyedRooms: @MainActor () -> DestroyedRooms? = { nil }
-}
-
-/// What a group call needs to know of the calls on the device: a live 1:1
-/// call holds the audio session, so a group call is refused meanwhile. The
-/// group call's own session follows its `groupcall` events (`CallsModel`).
-@MainActor
-protocol GroupCallAudio: AnyObject {
-    var hasLiveOneToOneCall: Bool { get }
-}
-
 /// One open group chat: the `RoomState` folded from the backend's events,
 /// and the room's actions through `RoomService` (GROUPCHATS-SPEC.md §2, §3).
 /// The chat screen, the group info page, the member list and the settings
@@ -45,6 +23,8 @@ final class RoomViewModel: ObservableObject {
     /// views/room-gate.ts) instead of the swipe cancelling the join.
     @Published private(set) var isCaptchaHidden = false
     @Published private(set) var isWorking = false
+    /// Whom of the room this account blocks or has hidden here.
+    @Published private(set) var ignored: RoomIgnored
     @Published private(set) var didForget = false
     /// A refusal, in the server's words; the screen shows it once and clears it.
     @Published var lastError: String?
@@ -59,7 +39,7 @@ final class RoomViewModel: ObservableObject {
     let room: BareJID
     let authors: RoomAuthorsModel
 
-    private let environment: RoomEnvironment
+    let environment: RoomEnvironment
     private var eventsTask: Task<Void, Never>?
     /// A reconnect's re-read, apart from the events so they keep being read (into `buffered`) meanwhile.
     private var reloadTask: Task<Void, Never>?
@@ -83,17 +63,12 @@ final class RoomViewModel: ObservableObject {
     private var mentionNicksCache: RoomMentions.Nicks?
     /// How many times `mentionNicks` was worked out rather than reused.
     private(set) var mentionNickBuilds = 0
-    private struct SectionsKey: Hashable {
-        let query: String
-        let blocked: Set<String>
-    }
-
-    /// The member list's sections per query and block list, worked out
+    /// The member list's sections per query, worked out
     /// once per drawn state: the members page, the card and the info page
-    /// each ask on every redraw (`memberSections(query:blocked:)`). Cleared
+    /// each ask on every redraw (`memberSections(query:)`). Cleared
     /// when the state is drawn, not when it changes, so an authors' change
     /// mid-burst redraws the page from the list it holds.
-    private var sectionsCache: [SectionsKey: [RoomPresentation.MemberGroup]] = [:]
+    private var sectionsCache: [String: [RoomPresentation.MemberGroup]] = [:]
     /// How many times the sections were worked out rather than reused.
     private(set) var sectionBuilds = 0
     /// The nicks whose colours were asked for, so a presence asks for the newcomers' alone.
@@ -110,6 +85,7 @@ final class RoomViewModel: ObservableObject {
         self.entry = entry
         state = RoomState(room: room.rawValue, account: owner.rawValue)
         authors = RoomAuthorsModel(room: room.rawValue)
+        ignored = RoomIgnored(room: room.rawValue.lowercased())
         if let entry { state.apply(entry: entry) }
     }
 
@@ -147,6 +123,7 @@ final class RoomViewModel: ObservableObject {
                 await self?.handle(event)
             }
         }
+        Task { [weak self] in await self?.readIgnored() }
         await reload()
     }
 
@@ -223,7 +200,6 @@ final class RoomViewModel: ObservableObject {
         }
     }
 
-    static let prepareLimit = 20
     private var prepared = Set<String>()
 
     /// Whether the list came; a refusal is said in `lastError`.
@@ -258,11 +234,13 @@ final class RoomViewModel: ObservableObject {
     }
 
     /// The real JIDs the room shows, once per flush.
-    private func refreshRealJIDs() {
-        var jids: [String: String] = [:]
-        for occupant in state.occupants.values {
+    func refreshRealJIDs(of occupants: [TackyTypes.Occupant]? = nil) {
+        var jids = RoomRealJIDs()
+        for occupant in occupants ?? Array(state.occupants.values) {
             if let jid = occupant.jid, !jid.isEmpty {
-                jids[occupant.nick] = String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+                let bare = String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+                jids.byNick[occupant.nick] = bare
+                if let id = occupant.occupantId, !id.isEmpty { jids.byOccupantID[id] = bare }
             }
         }
         authors.setRealJIDs(jids)
@@ -328,6 +306,12 @@ final class RoomViewModel: ObservableObject {
         case .captchaChallenge(let challenge) where RoomAddress.room(challenge.from) == roomJID:
             captcha = challenge
             isCaptchaHidden = false
+
+        case .blockingChanged(let list):
+            setIgnored(blocked: Set(list.map(BlockedEntry.folded)))
+
+        case .hiddenSenders:
+            setIgnored()
 
         case .connectionState(let connection):
             let wasOnline = isOnline
@@ -455,20 +439,35 @@ extension RoomViewModel {
 // MARK: - The member list, and the redraws a presence burst makes
 
 extension RoomViewModel {
+    static let prepareLimit = 20
+
     /// The member list as the members page draws it (§5.6), worked out once
-    /// per state, query and block list.
-    func memberSections(query: String = "", blocked: Set<String> = []) -> [RoomPresentation.MemberGroup] {
-        let key = SectionsKey(query: query, blocked: blocked)
-        if let sections = sectionsCache[key] { return sections }
+    /// per state, query and the ignored.
+    func memberSections(query: String = "") -> [RoomPresentation.MemberGroup] {
+        if let sections = sectionsCache[query] { return sections }
         sectionBuilds += 1
-        let sections = RoomPresentation.memberSections(state, query: query, blocked: blocked)
-        sectionsCache[key] = sections
+        let sections = RoomPresentation.memberSections(state, query: query, ignored: ignored)
+        sectionsCache[query] = sections
         return sections
     }
 
-    /// Every row of the member list, in its order.
-    var memberRows: [RoomPresentation.MemberRow] {
-        memberSections().flatMap(\.rows)
+    private func readIgnored() async {
+        guard let api = environment.api() else { return }
+        await api.syncEnsureLoaded(owner.rawValue)
+        var blocked = environment.blocked(owner)
+        if blocked == nil { blocked = (try? await api.blockingList(owner.rawValue)).map { Set($0.map(BlockedEntry.folded)) } }
+        setIgnored(blocked: blocked ?? [])
+    }
+
+    /// Nil keeps the block list as it is; the hide keys are read as they stand.
+    private func setIgnored(blocked: Set<String>? = nil) {
+        guard let api = environment.api() else { return }
+        var next = ignored
+        if let blocked { next.blocked = blocked }
+        next.hidden = Set(api.sync.entries(owner.rawValue, prefix: ChatHiddenSenders.prefix(next.room)).map(\.key))
+        guard next != ignored else { return }
+        sectionsCache = [:]
+        ignored = next
     }
 
     private func flushSoon() {

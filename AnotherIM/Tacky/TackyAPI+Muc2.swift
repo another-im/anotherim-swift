@@ -18,11 +18,6 @@ extension TackyAPI {
         try await backend.call(TackyWire.Mux.services(acc: acc))
     }
 
-    /// A service's public rooms.
-    func muc2Rooms(_ acc: String, service: String) async throws -> [TackyTypes.MuxRoomItem] {
-        try await backend.call(TackyWire.Mux.rooms(acc: acc, service: service))
-    }
-
     /// A room's (or a channel's) facts and our standing there.
     func muc2Room(_ acc: String, jid: String) async throws -> TackyTypes.MuxRoom {
         try await backend.call(TackyWire.Mux.room(acc: acc, jid: jid))
@@ -104,15 +99,6 @@ extension TackyAPI {
         ))
     }
 
-    func muc2DeleteChannel(_ acc: String, jid: String) async throws {
-        _ = try await backend.request(TackyWire.Mux.deleteChannel(acc: acc, jid: jid))
-    }
-
-    /// Our room-wide nick.
-    func muc2SetNick(_ acc: String, room: String, nick: String) async throws {
-        _ = try await backend.request(TackyWire.Mux.setNick(acc: acc, nick: nick, room: room))
-    }
-
     // MARK: - Invites
 
     /// Make an invite link (`expire` seconds and `uses`, 0 for the service's most).
@@ -186,24 +172,11 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Groupcall.setMute(acc: acc, enabled: muted, jid: room))
     }
 
-    /// Share our screen, or stop (the host's capture, TODO HANDBOOK §groupcall set_screen_share).
-    func groupcallSetScreenShare(_ acc: String, room: String, on: Bool) async throws {
-        _ = try await backend.request(TackyWire.Groupcall.setScreenShare(acc: acc, enabled: on, jid: room))
-    }
-
     /// Watch another member's shared screen in a voice channel's call, or
     /// stop: named by their occupant id (the `<State>` row's), which wins
     /// over a nick two members may share. `<StreamWatch>` says when it plays.
     func groupcallWatchStream(_ acc: String, room: String, occupantID: String, on: Bool) async throws {
         _ = try await backend.request(TackyWire.Groupcall.watchStream(acc: acc, enabled: on, jid: room, occupantId: occupantID))
-    }
-
-    // MARK: - The library
-
-    /// `library version`: the version and the commit the backend was built
-    /// from, for "libtacky version: <version> (<hash>)".
-    func libraryVersion() async throws -> TackyTypes.LibraryVersion {
-        try await backend.call(TackyWire.Library.version())
     }
 }
 

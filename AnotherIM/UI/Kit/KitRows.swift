@@ -9,7 +9,7 @@ struct KitIconTile: View {
     var body: some View {
         let side = SharedStyle.Fonts.element(SharedStyle.Size.tile)
         Image(systemName: systemImage)
-            .font(.system(size: side * 0.56, weight: .medium))
+            .font(SharedStyle.Fonts.shapeGlyph(side * 0.56, weight: .medium))
             .foregroundStyle(tint.opacity(0.75))
             .frame(width: side, height: side)
             .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
@@ -25,6 +25,8 @@ struct KitRow<Leading: View, Trailing: View>: View {
     var value: String?
     var titleColor: Color = SharedStyle.Colors.Text.main
     var showsChevron = false
+    /// title and value share the width: the shorter of the two whole, the title wrapping
+    var sharesWidth = false
     @ViewBuilder var leading: () -> Leading
     @ViewBuilder var trailing: () -> Trailing
 
@@ -49,6 +51,7 @@ struct KitRow<Leading: View, Trailing: View>: View {
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .layoutPriority(sharesWidth ? 1 : 0)
             }
             trailing()
             if showsChevron {

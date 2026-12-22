@@ -17,24 +17,20 @@ struct RoomMembersScreen: View {
     /// "@nick" into the chat's field; nil where the page was not opened from the chat
     var onMention: ((String) -> Void)?
 
-    @StateObject private var blocking: BlockingStore
     @State private var query = ""
     @State private var pending: PendingOccupantAction?
     @State private var showsInvite = false
     @State private var inviteFailures: [String: String] = [:]
 
-    init(room: RoomViewModel, env: AppEnvironment, onMention: ((String) -> Void)? = nil) {
+    init(room: RoomViewModel, onMention: ((String) -> Void)? = nil) {
         self.room = room
         _authors = ObservedObject(wrappedValue: room.authors)
         self.onMention = onMention
-        _blocking = StateObject(wrappedValue: BlockingStore(appEnv: env))
     }
 
     var body: some View {
-        let blocked = Set(blocking.blocked(account: room.owner).map { $0.rawValue.lowercased() })
-        let sections = room.memberSections(query: query, blocked: blocked)
-        let everyone = room.memberSections(blocked: blocked)
-        let total = everyone.reduce(0) { $0 + ($1.section == .ignored ? 0 : $1.rows.count) }
+        let sections = room.memberSections(query: query)
+        let total = room.peopleCount
         let shown = sections.reduce(0) { $0 + $1.rows.count }
         KitList {
             if room.abilities.canInvite, query.isEmpty {
@@ -81,11 +77,8 @@ struct RoomMembersScreen: View {
             await room.start()
             await room.loadMembers()
         }
-        .task {
-            await blocking.load(account: room.owner)
-        }
         .onDisappear { room.stop() }
-        .sheet(isPresented: $showsInvite) {
+        .sharedSheet(isPresented: $showsInvite) {
             ContactPickerSheet(
                 owner: room.owner,
                 title: String(localized: "Rooms.invite.action", defaultValue: "Invite"),
@@ -149,8 +142,8 @@ struct RoomMembersScreen: View {
 
     private func select(_ item: RoomPeople.Item, on row: RoomPresentation.MemberRow) {
         switch item {
-        case .message(let jid):
-            if let peer = try? BareJID(jid) { openChat(peer) }
+        case .privateMessage(let nick):
+            router.showPrivateMessage(nick: nick, room: room, env: env, in: modal, pane: chatPane)
 
         case .mention(let nick):
             mention(nick)
@@ -166,13 +159,6 @@ struct RoomMembersScreen: View {
         case .copyAddress(let jid):
             UIPasteboard.general.string = jid
             router.showStatusToast(.normal(iconName: "document.on.document", title: String(localized: "Rooms.people.copied", defaultValue: "Address copied")))
-        }
-    }
-
-    /// a chat on the window: the modal goes first
-    private func openChat(_ jid: BareJID) {
-        router.leaveModal(modal) { [env, room, chatPane] router in
-            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
         }
     }
 

@@ -31,6 +31,20 @@ struct KitMentionBadge: View {
     }
 }
 
+/// A read message in the chat was changed since: the mention badge's circle with a pencil.
+struct KitEditedBadge: View {
+    var isMuted = false
+
+    var body: some View {
+        Image(systemName: "pencil")
+            .font(SharedStyle.Fonts.badge)
+            .foregroundStyle(.white)
+            .frame(width: SharedStyle.Fonts.element(SharedStyle.Size.badge), height: SharedStyle.Fonts.element(SharedStyle.Size.badge))
+            .background(isMuted ? SharedStyle.Colors.Elements.inactive : SharedStyle.Colors.Elements.activeFill, in: Circle())
+            .accessibilityLabel(String(localized: "Kit.badge.edited", defaultValue: "A read message was edited"))
+    }
+}
+
 /// The presence dot over an avatar's corner, ringed with the ground it sits on.
 struct KitPresenceDot: View {
     /// an xmpp show: chat, away, xa, dnd; anything else is plain available

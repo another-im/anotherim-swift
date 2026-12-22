@@ -43,7 +43,7 @@ struct KitPickerRow<Value: Hashable, Leading: View, Options: View>: View {
             Picker(title, selection: $selection, content: options)
                 .pickerStyle(.inline)
         } label: {
-            KitRow(title: title, value: value, leading: leading) {
+            KitRow(title: title, value: value, sharesWidth: true, leading: leading) {
                 Image(systemName: "chevron.up.chevron.down")
                     .font(SharedStyle.Fonts.footnote.weight(.semibold))
                     .foregroundStyle(Color(.tertiaryLabel))

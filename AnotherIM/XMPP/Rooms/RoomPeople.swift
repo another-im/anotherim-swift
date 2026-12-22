@@ -94,8 +94,8 @@ enum RoomPeople {
 
     /// One entry of a member's menu, in its order.
     enum Item: Hashable, Sendable {
-        /// A 1:1 chat with their real JID.
-        case message(String)
+        /// a private message with them through the room, by their nick (XEP-0045 §7.5)
+        case privateMessage(String)
         /// "@nick" into the chat's field.
         case mention(String)
         case action(OccupantAction)
@@ -107,13 +107,12 @@ enum RoomPeople {
     /// moderation the room grants us on them (`OccupantAction`, from the
     /// caps libtacky stamped and our own affiliation), then their address.
     /// A mention only of someone in the room, and only where the page was
-    /// opened from the chat (`canMention`); a private message only where the
-    /// room shows who they really are (we write to their JID, not through
-    /// the room).
+    /// opened from the chat (`canMention`); a private message to anyone in the
+    /// room, through the room, whether or not it shows who they really are.
     static func menu(for row: RoomPresentation.MemberRow, in state: RoomState, canMention: Bool) -> [Item] {
         var out: [Item] = []
-        if !row.isSelf, !row.jid.isEmpty, row.jid != state.account.lowercased() {
-            out.append(.message(row.jid))
+        if !row.isSelf, let occupant = row.occupant, !occupant.nick.isEmpty {
+            out.append(.privateMessage(occupant.nick))
         }
         if !row.isSelf, canMention, let occupant = row.occupant, !occupant.nick.isEmpty {
             out.append(.mention(occupant.nick))

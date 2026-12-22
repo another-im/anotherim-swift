@@ -9,6 +9,7 @@ struct ChatListMessageHitRow: View {
     let chatName: String
     let isRoom: Bool
     let query: String
+    let today: Date
     let onOpen: () -> Void
 
     var body: some View {
@@ -22,7 +23,7 @@ struct ChatListMessageHitRow: View {
                             .foregroundStyle(SharedStyle.Colors.Text.main)
                             .lineLimit(1)
                         Spacer(minLength: SharedStyle.Space.x8)
-                        Text(dateFromMicroseconds(hit.message.timestamp).chatListDateString())
+                        Text(dateFromMicroseconds(hit.message.timestamp).chatListDateString(referenceDate: today))
                             .font(SharedStyle.Fonts.rowDate)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .fixedSize()

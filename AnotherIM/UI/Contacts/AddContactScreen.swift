@@ -49,7 +49,7 @@ struct AddContactScreen: View {
                 .disabled(viewModel.addPhase == .inProgress)
             }
         )
-        .sheet(item: $linking, onDismiss: viewModel.translate) { entry in
+        .sharedSheet(item: $linking, onDismiss: viewModel.translate) { entry in
             GatewayLinkSheet(entry: entry, api: try? env.api())
         }
         .task {
@@ -206,10 +206,9 @@ struct AddContactScreen: View {
     private func join(_ room: BareJID) {
         viewModel.resetPhase()
         router.dismissScreen()
-        guard let url = URL(string: "xmpp:\(room.rawValue)?join") else { return }
         Task { @MainActor [links = env.links] in
             try? await Task.sleep(for: .milliseconds(600))
-            links.receive(url)
+            links.receive(text: RoomAddress.shareURI(room.rawValue), asked: true)
         }
     }
 }

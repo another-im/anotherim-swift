@@ -104,7 +104,14 @@ struct ChatBubbleRow {
         let bodyText: AttributedString
         /// the XEP-0393 tree in pieces (`MessageStyling`), nil where the row has none
         let styledBody: [StyledPiece]?
+        /// some of the words are a spoiler's, not shown until tapped
+        let isVeiled: Bool
         let forwardWhen: String?
+
+        /// the words with their spoilers shown
+        var unveiled: (plain: AttributedString, styled: [StyledPiece]?) {
+            (BodyLinks.unveiled(bodyText), styledBody?.map(\.unveiled))
+        }
     }
 
     let wrappedValue: ChatMessageContainerItem
@@ -116,11 +123,11 @@ struct ChatBubbleRow {
         // our own bubble is the accent in the dark: a mention on it in the bubble's words' colour
         let mentionTint = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active
         let words = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
-        let ink = StyledInk(marker: words.opacity(0.55), mention: mentionTint, underlinesLinks: message.isOutgoing)
+        let ink = StyledInk(marker: words.opacity(0.55), mention: mentionTint, underlinesLinks: message.isOutgoing, veil: words.opacity(0.3))
         let mentions = message.mentions + wrappedValue.config.nickMentions
         // a search hit's words are marked on its plain text, as the styled pieces carry no ranges
         let matches = wrappedValue.config.searchMatches
-        let plain = BodyLinks.plain(message.body, mentions: mentions, ink: ink)
+        let plain = BodyLinks.plain(message.body, mentions: mentions, spans: message.spans, ink: ink)
         projectedValue = Derived(
             isSticker: !message.retracted && message.attachments.contains(where: \.isSticker),
             reactionKinds: message.retracted ? [] : ChatReactionKind.kinds(message.reactions),
@@ -129,10 +136,12 @@ struct ChatBubbleRow {
                 MessageStyling.pieces(
                     blocks,
                     mentions: MessageStyling.mentionWords(message.body, mentions: mentions),
+                    spans: StyledSpans(message.spans, in: message.body),
                     ink: ink,
                     lead: message.raw["me"].boolValue ? "/me " : ""
                 )
             } : nil,
+            isVeiled: BodyLinks.isVeiled(plain),
             forwardWhen: message.isForward && message.forwardDate > 0
                 ? Date(timeIntervalSince1970: TimeInterval(message.forwardDate)).formatted(date: .abbreviated, time: .shortened)
                 : nil

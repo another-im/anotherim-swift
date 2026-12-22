@@ -6,8 +6,6 @@ struct AnotherIMApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @AppStorage(AppAppearance.defaultsKey) private var appearance: AppAppearance = .system
-    @AppStorage(AppAccent.defaultsKey) private var accent: AppAccent = .blue
 
     init() {
         UINavigationBar.appearance().prefersLargeTitles = true
@@ -17,14 +15,7 @@ struct AnotherIMApp: App {
     var body: some Scene {
         WindowGroup {
             RootScreen()
-                .environmentObject(appDelegate.env)
-                .environmentObject(appDelegate.env.avatars)
-                .preferredColorScheme(appearance.colorScheme)
-                // the accent is a trait (AppAccent), so every colour drawn from it follows a new pick at once
-                .environment(\.appAccent, accent)
-                .tint(SharedStyle.Colors.Elements.active)
-                .modifier(MacIdiomControls())
-                .modifier(TextScaleBody())
+                .modifier(AppLook(env: appDelegate.env))
                 .onChange(of: scenePhase) { _, phase in
                     // At once, not in the task: the switcher's picture is
                     // taken as the app goes to the background.
@@ -56,5 +47,24 @@ struct AnotherIMApp: App {
         .commands {
             MainCommands()
         }
+    }
+}
+
+/// What each window of the app is drawn with, the scene's and the call's (`CallWindow`).
+struct AppLook: ViewModifier {
+    let env: AppEnvironment
+    @AppStorage(AppAppearance.defaultsKey) private var appearance: AppAppearance = .system
+    @AppStorage(AppAccent.defaultsKey) private var accent: AppAccent = .blue
+
+    func body(content: Content) -> some View {
+        content
+            .environmentObject(env)
+            .environmentObject(env.avatars)
+            .preferredColorScheme(appearance.colorScheme)
+            // the accent is a trait (AppAccent), so every colour drawn from it follows a new pick at once
+            .environment(\.appAccent, accent)
+            .tint(SharedStyle.Colors.Elements.active)
+            .modifier(MacIdiomControls())
+            .modifier(TextScaleBody())
     }
 }

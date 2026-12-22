@@ -182,14 +182,12 @@ private extension StickerPackView {
             .frame(height: 72)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
-            .contextMenu {
-                if editable {
-                    Button(role: .destructive) {
-                        removeSticker(sticker, from: pack)
-                    } label: {
-                        Label(String(localized: "Stickers.sticker.remove", defaultValue: "Remove sticker"), systemImage: "trash")
-                    }
-                }
+            .kitHoldMenu {
+                guard editable else { return [] }
+                return [.item(KitMenuItem(
+                    id: "sticker.remove", title: String(localized: "Stickers.sticker.remove", defaultValue: "Remove sticker"), systemImage: "trash",
+                    role: .destructive
+                ) { removeSticker(sticker, from: pack) })]
             }
     }
 

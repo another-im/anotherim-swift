@@ -146,6 +146,15 @@ final class AvatarService: ObservableObject {
         await unhold(key)
     }
 
+    /// Pictures are shown again (`profile_styles` back on): libtacky forgot the marks with the pictures, so every
+    /// pair drawn or kept is marked afresh.
+    func markAgain() async {
+        visible.removeAll()
+        for key in Set(holds.keys).union(kept) {
+            await mark(key)
+        }
+    }
+
     /// The pair's slot, to observe it alone (`PeerAvatarView`).
     func slot(for jid: BareJID, account: BareJID) -> AvatarSlot {
         let key = Key(account: account, jid: jid)
@@ -248,7 +257,7 @@ final class AvatarService: ObservableObject {
 
     /// The bytes a photo picker hands over; the same as `publishAvatar`.
     func publish(_ sourceData: Data, account: BareJID) async throws {
-        guard let image = Self.sourceImage(sourceData) else {
+        guard let image = await Task.detached(operation: { Self.sourceImage(sourceData) }).value else {
             throw XMPPError.invalidArgument("The picture could not be read.")
         }
         try await publishAvatar(image, account: account)
@@ -387,7 +396,7 @@ private extension AvatarService {
                     Self.writeCache(hash: hash, data: fetched)
                     data = fetched
                 } catch {
-                    logger.log("[avatar]", .warn, "avatar data failed", ["hash": hash, "error": error.localizedDescription])
+                    logger.log("[avatar]", .warn, "avatar data failed", ["hash": hash], error: error)
                     return nil
                 }
             }

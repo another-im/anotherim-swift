@@ -94,7 +94,7 @@ final class RoomViewModelTests: XCTestCase {
         XCTAssertEqual(model.state.members?.count, 2, "a members-only room's list is read at once")
         XCTAssertEqual(model.authors.names["team@conf.example.org/ann"], "Ann A.")
         XCTAssertEqual(model.authors.colors["ann"], "#112233")
-        XCTAssertEqual(model.authors.realJIDs["ann"], "ann@example.org")
+        XCTAssertEqual(model.authors.realJIDs.byNick["ann"], "ann@example.org")
         XCTAssertEqual(model.notificationMode, .all, "the row's level: not muted")
         XCTAssertTrue(model.mucsubSupported)
         XCTAssertNil(transport.last("omemo", "prepare_chat"), "encryption off: nothing to prepare")

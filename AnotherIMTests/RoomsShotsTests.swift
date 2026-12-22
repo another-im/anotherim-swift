@@ -27,7 +27,7 @@ final class RoomsShotsTests: XCTestCase {
 
     func testMembers() async throws {
         let (env, room) = try await makeRoom()
-        try await shootAll("members", env: env) { NavigationStack { RoomMembersScreen(room: room, env: env, onMention: { _ in }) } }
+        try await shootAll("members", env: env) { NavigationStack { RoomMembersScreen(room: room, onMention: { _ in }) } }
         try await shootAll("banned", env: env, large: false) { NavigationStack { RoomBanListScreen(room: room) } }
         try await shootAll("subscribers", env: env, large: false) { NavigationStack { RoomSubscribersScreen(room: room) } }
     }
@@ -414,6 +414,24 @@ private struct ShotTypeSize: ViewModifier {
             content.dynamicTypeSize(size)
         } else {
             content
+        }
+    }
+}
+
+// MARK: - A private message
+
+extension RoomsShotsTests {
+    /// a private message's header and its info, the occupant's card without Private message
+    func testPrivateMessage() async throws {
+        let (env, room) = try await makeRoom()
+        try await shootAll("private-card", env: env, large: false) {
+            NavigationStack { RoomMemberCard(room: room, nick: "tlasol", offersPrivateMessage: false) }
+        }
+        try await shootAll("private-header", env: env, height: 160) {
+            ChatHeaderIdentity(name: "tlasol", line: .privateMessage(room: "discuss"), infoLabel: "Member", action: {}, avatar: {
+                PrivateChatAvatar(room: room, nick: "tlasol", avatars: env.avatars)
+            })
+            .padding()
         }
     }
 }

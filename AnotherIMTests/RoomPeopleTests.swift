@@ -38,12 +38,26 @@ final class RoomPeopleTests: XCTestCase {
     func testTheBlockedGoUnderIgnoredLast() {
         var state = room([occupant("spam", jid: "Spam@Bad.example/x"), occupant("ann", jid: "ann@x/1"), occupant("anon")])
         state.members = [TackyTypes.MucMember(affiliation: "member", jid: "gone@bad.example", nick: nil)]
-        let sections = RoomPresentation.memberSections(state, query: "", blocked: ["spam@bad.example", "gone@bad.example", "me@x"])
+        let sections = RoomPresentation.memberSections(state, query: "", ignored: RoomIgnored(room: roomJID, blocked: ["spam@bad.example", "gone@bad.example", "me@x"]))
         XCTAssertEqual(sections.map(\.section), [.owners, .participants, .ignored])
         XCTAssertEqual(sections.last?.rows.map(\.displayName), ["gone", "spam"], "present or out, by name")
         XCTAssertEqual(sections[0].rows.map(\.nick), ["me"], "we are never ignored")
         XCTAssertEqual(sections[1].rows.map(\.nick), ["ann", "anon"], "an occupant whose JID is hidden cannot be matched")
-        XCTAssertEqual(RoomPresentation.memberSections(state, query: "spam", blocked: ["spam@bad.example"]).map(\.section), [.ignored])
+        XCTAssertEqual(RoomPresentation.memberSections(state, query: "spam", ignored: RoomIgnored(blocked: ["spam@bad.example"])).map(\.section), [.ignored])
+    }
+
+    func testSomeoneBlockedAsRoomAndNickOrHiddenIsIgnoredAndNotCounted() throws {
+        var state = room([occupant("Bob"), occupant("bob"), occupant("ann", jid: "ann@x/1"), occupant("eve")])
+        state.presence = .joined
+        let eve = try XCTUnwrap(state.occupants["eve"])
+        var ignored = RoomIgnored(room: roomJID, blocked: ["\(roomJID)/Bob", "ann@x", "me@x"])
+        XCTAssertEqual(RoomPresentation.memberSections(state, query: "", ignored: ignored).last?.rows.map(\.nick), ["ann", "Bob"], "bob is someone else")
+        XCTAssertEqual(RoomPresentation.subtitle(state, now: Date(), isOnline: true, ignored: ignored), "3 online")
+
+        ignored.hidden = Set(ChatHiddenSenders.keys(room: roomJID, sender: .init(occupantID: eve.occupantId ?? "", nick: "eve")))
+        XCTAssertTrue(ignored.contains(jid: "", nick: "eve", occupantID: eve.occupantId ?? ""))
+        XCTAssertEqual(RoomPresentation.subtitle(state, now: Date(), isOnline: true, ignored: ignored), "2 online")
+        XCTAssertEqual(RoomPresentation.subtitle(state, now: Date(), isOnline: true), "5 online")
     }
 
     // MARK: Marks and words
@@ -96,7 +110,7 @@ final class RoomPeopleTests: XCTestCase {
         let state = room([occupant("lena", affiliation: "member", jid: "Lena@x/pc", caps: all)])
         let items = RoomPeople.menu(for: try row(state, nick: "lena"), in: state, canMention: true)
         XCTAssertEqual(items, [
-            .message("lena@x"), .mention("lena"),
+            .privateMessage("lena"), .mention("lena"),
             .action(.revokeVoice), .action(.makeModerator), .action(.makeAdmin), .action(.makeOwner),
             .action(.revokeMembership), .action(.kick), .action(.ban),
             .copyAddress("lena@x")
@@ -110,15 +124,15 @@ final class RoomPeopleTests: XCTestCase {
 
     func testAParticipantMayOnlyWriteAndMention() throws {
         let state = room(role: "participant", affiliation: "member", [occupant("boss", role: "moderator", affiliation: "owner", jid: "boss@x/1")])
-        XCTAssertEqual(RoomPeople.menu(for: try row(state, nick: "boss"), in: state, canMention: true), [.message("boss@x"), .mention("boss"), .copyAddress("boss@x")])
-        XCTAssertEqual(RoomPeople.menu(for: try row(state, nick: "boss"), in: state, canMention: false), [.message("boss@x"), .copyAddress("boss@x")], "no mention away from the chat")
+        XCTAssertEqual(RoomPeople.menu(for: try row(state, nick: "boss"), in: state, canMention: true), [.privateMessage("boss"), .mention("boss"), .copyAddress("boss@x")])
+        XCTAssertEqual(RoomPeople.menu(for: try row(state, nick: "boss"), in: state, canMention: false), [.privateMessage("boss"), .copyAddress("boss@x")], "no mention away from the chat")
     }
 
     func testAHiddenJIDLeavesOnlyWhatGoesByNick() throws {
         let state = room([occupant("anon", caps: all)])
         XCTAssertEqual(RoomPeople.menu(for: try row(state, nick: "anon"), in: state, canMention: true), [
-            .mention("anon"), .action(.revokeVoice), .action(.makeModerator), .action(.kick)
-        ], "no private message, ban, membership or address without the real JID")
+            .privateMessage("anon"), .mention("anon"), .action(.revokeVoice), .action(.makeModerator), .action(.kick)
+        ], "a private message through the room; no ban, membership or address without the real JID")
     }
 
     func testAnAdminOnTheOwnerHasNoModeration() throws {
@@ -136,8 +150,8 @@ final class RoomPeopleTests: XCTestCase {
         state.members = [TackyTypes.MucMember(affiliation: "member", jid: "mira@x", nick: "Mira")]
         let mira = try XCTUnwrap(RoomPresentation.memberSections(state, query: "").flatMap(\.rows).first { $0.jid == "mira@x" })
         XCTAssertEqual(RoomPeople.menu(for: mira, in: state, canMention: true), [
-            .message("mira@x"), .action(.makeAdmin), .action(.makeOwner), .action(.revokeMembership), .action(.ban), .copyAddress("mira@x")
-        ], "no mention of someone who is not in")
+            .action(.makeAdmin), .action(.makeOwner), .action(.revokeMembership), .action(.ban), .copyAddress("mira@x")
+        ], "no private message or mention of someone who is not in")
         state.me = RoomSelf(nick: "me", role: "participant", affiliation: "member")
         XCTAssertEqual(RoomPeople.actions(for: mira, in: state), [])
     }

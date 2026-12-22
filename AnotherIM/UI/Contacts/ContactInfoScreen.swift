@@ -3,9 +3,9 @@ import SwiftUI
 import UIKit
 
 /// A contact's card (web's contact-info.ts `#personPage`) on the kit: the picture, the name with the presence dot and
-/// the chat header's line; the actions Open chat, Call, Encryption and More; Only devices with modern encryption while
-/// the chat is encrypted; the facts (the address with copy and QR, the card, their local time, their devices, the
-/// account); what each side sees of the other's status; Remove, Block, Report…; the chat's media at the foot.
+/// the chat header's line; the actions Open chat, Call, Encryption and More; the facts (the address with copy and QR,
+/// the card, their local time, their devices, the account); what each side sees of the other's status; Remove, Block;
+/// the chat's media at the foot.
 /// The bar takes their name once the head has scrolled away.
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
@@ -17,27 +17,28 @@ struct ContactInfoScreen: View {
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: ContactInfoViewModel
     @State private var showsRemoveAlert = false
-    @State private var showsBlockAlert = false
-    @State private var showsUnblockAlert = false
+    @State private var blockQuestion: BlockQuestion?
     @State private var showsClearAlert = false
     @State private var showsStopSharingAlert = false
     @State private var showsStopSeeingAlert = false
     @State private var showsRename = false
+    @State private var showsOfflineCall = false
     @State private var showsQRCode = false
-    @State private var reportRequest: ReportRequest?
     @State private var nameDraft = ""
     @State private var sharing: AttachmentFileItem?
     @State private var media = ContactMediaShown()
+    /// what the open chat holds, for a report's ids
+    private let messages: () -> [TackyMessage]
 
     /// made once, with the page: a parent drawn again passes the expression, not a new model
-    init(viewModel: @escaping @autoclosure () -> ContactInfoViewModel) {
+    init(viewModel: @escaping @autoclosure () -> ContactInfoViewModel, messages: @escaping () -> [TackyMessage] = { [] }) {
+        self.messages = messages
         _viewModel = StateObject(wrappedValue: viewModel())
     }
 
     var body: some View {
         KitForm {
             headSection
-            modernOnlySection
             factsSection
             sharingSection
             lastSection
@@ -69,18 +70,16 @@ struct ContactInfoScreen: View {
                 router.dismissScreen()
             }
         }
-        .sheet(isPresented: $showsQRCode) {
+        .sharedSheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: viewModel.displayName, jid: viewModel.peerJID.rawValue)
         }
-        .reportSheet($reportRequest)
+        .blockQuestion($blockQuestion)
         .sheet(item: $sharing) { item in
             KitActivitySheet(items: [item.url])
         }
         .modifier(ContactInfoAlerts(
             viewModel: viewModel,
             showsRemoveAlert: $showsRemoveAlert,
-            showsBlockAlert: $showsBlockAlert,
-            showsUnblockAlert: $showsUnblockAlert,
             showsClearAlert: $showsClearAlert,
             showsStopSharingAlert: $showsStopSharingAlert,
             showsStopSeeingAlert: $showsStopSeeingAlert,
@@ -88,6 +87,12 @@ struct ContactInfoScreen: View {
             nameDraft: $nameDraft,
             keepsHistory: env.privacySettings.isOn(.preserveHistory)
         ))
+        .alert(CallReach.offlineQuestion(viewModel.displayName), isPresented: $showsOfflineCall) {
+            Button(.globalCancel, role: .cancel) {}
+            Button(String(localized: "ContactInfo.tile.call")) {
+                startCall()
+            }
+        }
     }
 }
 
@@ -155,10 +160,11 @@ private extension ContactInfoScreen {
             KitActionButton(systemImage: "message", title: String(localized: "ContactInfo.tile.openChat", defaultValue: "Open chat"), action: openChat)
             if env.calls != nil, !viewModel.isSelf {
                 KitActionButton(systemImage: "phone", title: String(localized: "ContactInfo.tile.call", defaultValue: "Call")) {
-                    startCall(video: false)
+                    call()
                 }
-                .disabled(!viewModel.canCall)
-                .opacity(viewModel.canCall ? 1 : SharedStyle.Dim.muted)
+                .disabled(viewModel.isBlocked)
+                .opacity(viewModel.callReach == .ready && !viewModel.isBlocked ? 1 : SharedStyle.Dim.muted)
+                .accessibilityHint(callHint)
             }
             if let omemo = viewModel.omemo {
                 ContactEncryptionAction(model: omemo, action: showEncryption)
@@ -169,18 +175,6 @@ private extension ContactInfoScreen {
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// the chat's OMEMO mode as one switch while it is encrypted (web's views/modern-only.ts)
-    @ViewBuilder
-    var modernOnlySection: some View {
-        if let omemo = viewModel.omemo, omemo.chatState?.enabled == true {
-            Section {
-                ContactModernOnlyRow(model: omemo, isOnline: viewModel.connection.permitsOnlineActions) { message in
-                    router.showStatusToast(.warning(title: message))
-                }
-            }
-        }
     }
 
     var factsSection: some View {
@@ -289,7 +283,7 @@ private extension ContactInfoScreen {
         .disabled(!viewModel.canWrite)
     }
 
-    /// Remove contact, Block or Unblock and Report…, red (web's `#lastCard`)
+    /// Remove contact, Block or Unblock, red (web's `#lastCard`)
     @ViewBuilder
     var lastSection: some View {
         let blocks = viewModel.blockingSupported && !viewModel.isSelf
@@ -303,21 +297,16 @@ private extension ContactInfoScreen {
                 }
                 if blocks {
                     if viewModel.isBlocked {
-                        KitActionRow(title: String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
-                            showsUnblockAlert = true
+                        KitActionRow(title: BlockQuestion.unblock, systemImage: "hand.raised.slash") {
+                            Task { await viewModel.unblock() }
                         }
                         .disabled(!viewModel.canWrite)
                     } else {
-                        KitActionRow(title: String(localized: "ContactInfo.action.block", defaultValue: "Block…"), systemImage: "hand.raised", role: .destructive) {
-                            showsBlockAlert = true
+                        KitActionRow(title: BlockQuestion.action, systemImage: "hand.raised", role: .destructive) {
+                            Task { await askBlock() }
                         }
                         .disabled(!viewModel.canWrite)
                     }
-                    KitActionRow(title: String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", role: .destructive) {
-                        reportRequest = ReportTarget.person(viewModel.peerJID, name: viewModel.displayName, account: viewModel.owner)
-                            .map(ReportRequest.report)
-                    }
-                    .disabled(!viewModel.canWrite)
                 }
             }
         }
@@ -329,11 +318,6 @@ private extension ContactInfoScreen {
             entries.append(.item(KitMenuItem(id: "rename", title: String(localized: "Edit name"), systemImage: "pencil") {
                 nameDraft = viewModel.rosterName
                 showsRename = true
-            }))
-        }
-        if env.calls != nil, !viewModel.isSelf {
-            entries.append(.item(KitMenuItem(id: "video", title: String(localized: .contactInfoActionVideoCall), systemImage: "video", isEnabled: viewModel.canCall) {
-                startCall(video: true)
             }))
         }
         if let address = URL(string: "xmpp:\(viewModel.peerJID.rawValue)") {
@@ -384,18 +368,45 @@ private extension ContactInfoScreen {
         router.showEncryption(.contact(owner: viewModel.owner, peer: viewModel.peerJID), env: env, from: modal, isWideWindow: isWideWindow)
     }
 
-    func startCall(video: Bool) {
+    /// rings at once where they can take a call, asks first where they appear offline, says why not otherwise
+    func call() {
+        switch viewModel.callReach {
+        case .ready:
+            startCall()
+
+        case .offline:
+            showsOfflineCall = true
+
+        case .unreachable:
+            router.showStatusToast(.warning(title: CallReach.cannotCall))
+        }
+    }
+
+    var callHint: String {
+        switch viewModel.callReach {
+        case .ready: ""
+        case .offline: CallReach.offlineHint(viewModel.displayName)
+        case .unreachable: CallReach.cannotCall
+        }
+    }
+
+    func askBlock() async {
+        let target = await env.reportTarget(viewModel.peerJID, name: viewModel.displayName, account: viewModel.owner, messages: messages())
+        blockQuestion = BlockQuestion(kind: .contact, name: viewModel.displayName, report: target) { [viewModel] in
+            await viewModel.block()
+        }
+    }
+
+    func startCall() {
         let (peer, owner) = (viewModel.peerJID, viewModel.owner)
-        Task { await env.calls?.startCall(to: peer, account: owner, video: video) }
+        Task { await env.calls?.startCall(to: peer, account: owner) }
     }
 }
 
-/// The card's questions: rename, remove, block, unblock, clear the history, stop sharing, stop seeing, and an error.
+/// The card's questions: rename, remove, clear the history, stop sharing, stop seeing, and an error.
 private struct ContactInfoAlerts: ViewModifier {
     @ObservedObject var viewModel: ContactInfoViewModel
     @Binding var showsRemoveAlert: Bool
-    @Binding var showsBlockAlert: Bool
-    @Binding var showsUnblockAlert: Bool
     @Binding var showsClearAlert: Bool
     @Binding var showsStopSharingAlert: Bool
     @Binding var showsStopSeeingAlert: Bool
@@ -423,20 +434,6 @@ private struct ContactInfoAlerts: ViewModifier {
                 Button(.globalCancel, role: .cancel) {}
                 Button(String(localized: .contactInfoRemoveTitle), role: .destructive) {
                     Task { await viewModel.removeContact() }
-                }
-            }
-            .alert(String(localized: "Contacts.Action.block"), isPresented: $showsBlockAlert) {
-                Button(.globalCancel, role: .cancel) {}
-                Button(String(localized: "Contacts.Action.block"), role: .destructive) {
-                    Task { await viewModel.block() }
-                }
-            } message: {
-                Text(String(localized: "Contacts.Block.message", defaultValue: "\(viewModel.displayName) will not be able to message or call you"))
-            }
-            .alert(String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), isPresented: $showsUnblockAlert) {
-                Button(.globalCancel, role: .cancel) {}
-                Button(String(localized: .settingsAccountBlockingUnblock)) {
-                    Task { await viewModel.unblock() }
                 }
             }
             .alert(ClearHistory.question, isPresented: $showsClearAlert) {
@@ -478,38 +475,6 @@ struct ContactEncryptionAction: View {
             action: action
         )
         .accessibilityIdentifier("contact.tile.encryption")
-    }
-}
-
-/// Only devices with modern encryption (web's views/modern-only.ts): on `modern`, off `auto`; greyed offline or while
-/// the mode is read; a refusal is said and the switch goes back.
-struct ContactModernOnlyRow: View {
-    @ObservedObject var model: OMEMODevicesModel
-    let isOnline: Bool
-    let onError: (String) -> Void
-
-    var body: some View {
-        KitToggleRow(
-            title: String(localized: "ContactInfo.modernOnly.title", defaultValue: "Only devices with modern encryption"),
-            subtitle: String(localized: "ContactInfo.modernOnly.subtitle", defaultValue: "Older apps won’t read your messages"),
-            systemImage: "lock.shield",
-            tint: Color(.systemGreen),
-            isOn: Binding(
-                get: { model.mode == .modern },
-                set: { on in
-                    Task {
-                        do {
-                            try await model.setModernOnly(on)
-                        } catch {
-                            let reason = XMPPError.from(error).message
-                            onError(String(localized: "ContactInfo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)"))
-                        }
-                    }
-                }
-            )
-        )
-        .disabled(!isOnline || model.mode == nil)
-        .accessibilityIdentifier("contact.modernOnly")
     }
 }
 

@@ -324,10 +324,15 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
 
     @State private var place = KitWindowFrame()
     @State private var cover = KitMenuCover()
+    @State private var press: CGFloat = 1
 
     func body(content: Content) -> some View {
         content
-            .background(KitHoldAnchor(frame: place, isEnabled: isEnabled, onHold: { open() }, onSecondaryClick: { open(at: $0) }))
+            .kitHoldPress(press)
+            .background(KitHoldAnchor(
+                frame: place, isEnabled: isEnabled, onHold: { open() }, onSecondaryClick: { open(at: $0) },
+                onPress: { press = $0 ? KitHoldPress.scale(width: place.rect.width) : 1 }
+            ))
             .onDisappear {
                 cover.close()
                 place.hidesDrawing(false)

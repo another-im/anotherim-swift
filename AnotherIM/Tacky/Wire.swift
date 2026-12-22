@@ -191,6 +191,9 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let lastActivity: Int64
     let unread: Int
     let unreadMentions: Int
+    /// How many of `unread` are read messages a correction made unread again (libtacky 1.4); each is in
+    /// `unreadMentions` too.
+    let unreadAgain: Int
     /// Marked unread by the person (`chatlist mark_unread`, libtacky 1.2.5),
     /// synced to the account's other devices; `unread` keeps the real count.
     let markedUnread: Bool
@@ -262,6 +265,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         lastActivity = value["last_activity"].int64Value
         unread = value["unread"].intValue
         unreadMentions = value["unread_mentions"].intValue
+        unreadAgain = value["unread_again"].intValue
         markedUnread = value["marked_unread"].boolValue
         source = value["source"].stringValue
         nameSource = value["name_source"].stringValue
@@ -333,6 +337,54 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     /// A XEP-0045 room's row (its `jid` ends in `?join`).
     var isRoom: Bool {
         kind == "muc" || groupchat
+    }
+
+    /// a room's private message, `room@service/nick` (anotherim-js `isPm`): the row's flag, else a
+    /// resource on a jid that is no room's, but not a secret chat's, whose jid has one too
+    var isPrivateInRoom: Bool {
+        if kind == "secret" || kind == "mtproto" { return false }
+        return raw["pm"].boolValue || (!groupchat && jid.contains("/") && !jid.hasSuffix("?join"))
+    }
+
+    /// the occupant id the last message came with; "" when it is ours or came without one
+    var lastOccupantID: String {
+        lastMessage.map { $0.isOutgoing ? "" : $0.occupantID } ?? ""
+    }
+
+    /// a private message's room, bare; nil on any other row
+    var privateRoom: BareJID? {
+        guard isPrivateInRoom else { return nil }
+        let room = raw["room"].stringValue
+        return try? BareJID(chat: room.isEmpty ? JIDText.bare(jid) : room)
+    }
+
+    /// the occupant's nick in a private message: the row's, else the address's resource (js `pmNick`)
+    var privateNick: String {
+        let nick = raw["nick"].stringValue
+        return nick.isEmpty ? RoomAddress.nick(ofOccupant: jid) ?? "" : nick
+    }
+
+    /// a private message with `nick` in `room` before it has a row (js `pmEntry`)
+    static func privateMessage(room: BareJID, nick: String, roomName: String) -> ChatEntry {
+        ChatEntry(.object([
+            "jid": .string(RoomAddress.occupant(room: room.rawValue, nick: nick)),
+            "name": .string(nick),
+            "kind": "chat",
+            "pm": true,
+            "room": .string(RoomAddress.chat(room.rawValue)),
+            "nick": .string(nick),
+            "room_name": .string(roomName),
+            "approved": true,
+            "source": "free"
+        ]))
+    }
+
+    /// the row of a private message known by its address alone, `room@service/nick`; nil for any other address
+    static func privateMessage(jid: String) -> ChatEntry? {
+        guard !jid.hasSuffix("?join"), let nick = RoomAddress.nick(ofOccupant: jid),
+              let room = try? BareJID(JIDText.bare(jid)), room.localpart != nil
+        else { return nil }
+        return privateMessage(room: room, nick: nick, roomName: "")
     }
 
     /// The bare JID without a room's `?join` suffix.
@@ -445,10 +497,19 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     let occupantID: String
     /// XEP-0372 references, offsets in code points into `body`.
     let mentions: [TackyTypes.Mention]
+    /// hidden links and spoilers over the words (https://ns.another.im/spans/0), offsets in code points into `body`
+    let spans: [TackyTypes.Span]
     /// Whether the row names us, as libtacky decided when it arrived: the
     /// rules notifications and `unread_mentions` follow (noping, a role
     /// mention only from a moderator, our nick in the text).
     let mentionsMe: Bool
+    /// Read already, and unread again since a correction came late or changed much of it (libtacky 1.4
+    /// `unread_again`); `message mark_own_read` naming the row reads it.
+    let unreadAgain: Bool
+    /// A XEP-0382 spoiler (libtacky 1.3.10): the whole message, words and files, stays hidden until the reader
+    /// asks for it; `spoilerHint` is what the sender said about it, "" for nothing.
+    let spoiler: Bool
+    let spoilerHint: String
     /// The link previews the sender attached (XEP-0511), as the cards under
     /// the words draw them (`LinkPreviewRules.shown`); none on a tombstone.
     let linkPreviews: [TackyLinkPreview]
@@ -508,7 +569,11 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         forwardFrom = value["forward_from"].stringValue
         occupantID = value["occupant_id"].stringValue
         mentions = value["mentions"].arrayValue.map(TackyTypes.Mention.init(fromWire:))
+        spans = value["spans"].arrayValue.map(TackyTypes.Span.init(fromWire:))
         mentionsMe = value["mentions_me"].boolValue
+        unreadAgain = !value["unread_again"].stringValue.isEmpty
+        spoiler = value["spoiler"].boolValue && !retracted
+        spoilerHint = value["spoiler_hint"].stringValue
         linkPreviews = retracted || value["link_metadata"].isNull ? [] : LinkPreviewRules.shown(
             body: content.map { $0.type == .media ? $0.caption : $0.body } ?? "", list: value["link_metadata"]
         )
@@ -642,6 +707,11 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         serverStatus == "failed"
     }
 
+    /// our server refused it: we block them (XEP-0191 3.5)
+    var isRefusedByBlock: Bool {
+        isFailed && failReason == "blocked"
+    }
+
     var isEncrypted: Bool {
         encryption == "omemo"
     }
@@ -671,6 +741,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         if lhs.revision == rhs.revision { return true }
         return lhs.timestamp == rhs.timestamp && lhs.newTimestamp == rhs.newTimestamp && lhs.isOutgoing == rhs.isOutgoing
             && lhs.edited == rhs.edited && lhs.editedTimestamp == rhs.editedTimestamp && lhs.retracted == rhs.retracted
+            && lhs.unreadAgain == rhs.unreadAgain && lhs.spoiler == rhs.spoiler && lhs.spoilerHint == rhs.spoilerHint
             && lhs.hasHistory == rhs.hasHistory && lhs.replyToTimestamp == rhs.replyToTimestamp
             && lhs.serverStatus == rhs.serverStatus && lhs.remoteStatus == rhs.remoteStatus && lhs.failReason == rhs.failReason
             && lhs.error == rhs.error && lhs.encryption == rhs.encryption && lhs.unreadable == rhs.unreadable
@@ -1133,6 +1204,15 @@ struct TackyPresence: Equatable, Sendable {
         raw = value
     }
 
+    /// the client behind the resource; nil when its caps said nothing
+    var client: DeviceClient? {
+        let trimmed = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let client = DeviceClient(
+            name: trimmed(clientName), software: trimmed(raw["client"]["software"].stringValue), system: trimmed(raw["client"]["os"].stringValue)
+        )
+        return client == DeviceClient() ? nil : client
+    }
+
     /// Online only on a show an available resource has: libtacky stores a
     /// bare `<presence/>` as `available`, so no show, an empty one or
     /// anything else (the offline shape, a backend without the module) is
@@ -1186,6 +1266,8 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
     /// meanwhile). Empty otherwise.
     let pending: String
     let label: String
+    /// The resource the device last wrote from; `""` when none was seen. Display only.
+    let resource: String
     /// The member the device belongs to, in a room's list (`trust_list` with the room's JID).
     let jid: String
     /// A `trusted` key the user checked, rather than one trusted blindly.
@@ -1206,6 +1288,7 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
         trust = value["trust"].stringValue
         pending = value["pending"].stringValue
         label = value["label"].stringValue
+        resource = value["resource"].stringValue
         verified = value["verified"].boolValue
         profiles = value["profiles"].stringArray
         lastActive = value["last_active"].int64Value

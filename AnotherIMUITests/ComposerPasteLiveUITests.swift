@@ -1,8 +1,8 @@
 import UIKit
 import XCTest
 
-/// A picture pasted into the composer with Cmd-V, on the live server, on an
-/// iPad (the composer the Mac has, ChatComposerField): it waits in the tray
+/// A picture pasted into the composer (ChatComposerField) with Cmd-V, on the
+/// live server, on an iPad standing for the Mac's keys: it waits in the tray
 /// over the field (ComposerTray.swift) and the composer keeps the keys --
 /// it takes typing at once, Return sends the picture with the words as its
 /// caption, and it takes typing again once the upload's row has come and
@@ -22,7 +22,7 @@ final class ComposerPasteLiveUITests: XCTestCase {
 
     func testPastedPictureKeepsTheKeys() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["ANOTHERIM_LIVE_PASTE"] == "1", "set ANOTHERIM_LIVE_PASTE=1")
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the keyboard composer is the iPad's and the Mac's")
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "a hardware keyboard's Cmd-V and Return, which the iPad stands for")
         let app = XCUIApplication()
         app.launch()
         allowSystemAlerts()

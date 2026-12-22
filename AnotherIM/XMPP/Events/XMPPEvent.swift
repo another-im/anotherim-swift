@@ -23,7 +23,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case storageUpgrading(done: Int, total: Int, step: String)
     /// `storage Upgraded {acc, step}`: that work is over
     case storageUpgraded
-    case settingChanged(key: String, value: String)
+    /// `synced`: another device of the account made the change
+    case settingChanged(key: String, value: String, synced: Bool)
 
     // -- accounts and connection --
     case accountAdded
@@ -121,8 +122,6 @@ enum XMPPEventKind: Equatable, Sendable {
     case messageBlocked(from: String, reason: String)
     /// `file Update` for a transfer the backend carries (unused by this app, which does its own HTTP).
     case fileUpdate(JSONValue)
-    /// `schedule Changed {chat, count}`: the chat's scheduled messages changed, here or elsewhere.
-    case scheduleChanged(chat: String, count: Int)
     /// A chat's disappearing-messages timer, set here, on another of our devices, by the peer or a room's moderator.
     case ephemeralTimerChanged(jid: String, seconds: Int)
 
@@ -161,8 +160,11 @@ enum XMPPEventKind: Equatable, Sendable {
     /// encrypt to until the user decides (blind trust off, or a device of
     /// that JID verified); `own` for one of our own account's.
     case omemoNewDevice(TackyTypes.OmemoNewDeviceEvent)
-    /// A verified device of the account asks to fetch encrypted history from this one (libtacky `history`).
-    case historyAsked(TackyTypes.HistoryAskedEvent)
+    /// A comparison with another device of the account began or moved on (libtacky `verify`); one this device
+    /// did not start (`role` responder) is the cue to open its window.
+    case verifySession(TackyTypes.VerifySession)
+    /// Devices of the account nobody decided about, seen online now.
+    case verifyUndecided([TackyTypes.OmemoTrust])
     /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Waiting`, `Received`.
     case historyChanged(name: String, done: Int, total: Int)
     /// A message OMEMO could not open. The event's `reason` is a code word
@@ -273,7 +275,7 @@ struct XMPPEvent: Equatable, Sendable {
             return .storageUpgraded
 
         case ("setting", "Changed"):
-            return .settingChanged(key: args["key"].stringValue, value: args["value"].stringValue)
+            return .settingChanged(key: args["key"].stringValue, value: args["value"].stringValue, synced: args["synced"].boolValue)
 
         case ("account", "Added"): return .accountAdded
         case ("account", "Removed"): return .accountRemoved
@@ -366,7 +368,6 @@ struct XMPPEvent: Equatable, Sendable {
         case ("message", "Cleared"): return .messageCleared(jid: jid)
         case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)
         case ("file", "Update"): return .fileUpdate(args)
-        case ("schedule", "Changed"): return .scheduleChanged(chat: args["chat"].stringValue, count: args["count"].intValue)
         case ("ephemeral", "TimerChanged"): return .ephemeralTimerChanged(jid: jid, seconds: max(0, args["seconds"].intValue))
 
         case ("roster", "Changed"): return .rosterChanged(action: args["action"].stringValue, jid: jid)
@@ -415,8 +416,8 @@ struct XMPPEvent: Equatable, Sendable {
         case ("omemo", "NewDevice"):
             return event.decode(TackyTypes.OmemoNewDeviceEvent.self).map(XMPPEventKind.omemoNewDevice) ?? .other
 
-        case ("history", "Asked"):
-            return event.decode(TackyTypes.HistoryAskedEvent.self).map(XMPPEventKind.historyAsked) ?? .other
+        case ("verify", "Session"): return .verifySession(TackyTypes.VerifySession(fromWire: args))
+        case ("verify", "Undecided"): return .verifyUndecided(args["devices"].arrayValue.map(TackyTypes.OmemoTrust.init(fromWire:)))
 
         case ("history", "Progress"), ("history", "Pulled"), ("history", "Waiting"), ("history", "Received"):
             return .historyChanged(name: event.name.trimmingCharacters(in: CharacterSet(charactersIn: "<>")),

@@ -22,4 +22,18 @@ final class SettingsPaneTests: XCTestCase {
         pane.forget(accountsBut: [])
         XCTAssertEqual(pane.page, .appearance)
     }
+
+    func testTheChatPaneClosesAChatOfAnAccountSwitchedOffOrRemoved() {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let pane = ChatPane()
+        pane.show(ChatViewModel(appEnv: env, owner: ann, peer: bob))
+        pane.closeUnlessEnabled(in: [AccountRecord(bareJID: ann, enabled: true), AccountRecord(bareJID: bob, enabled: false)])
+        XCTAssertEqual(pane.chat?.owner, ann)
+        pane.closeUnlessEnabled(in: [AccountRecord(bareJID: ann, enabled: false), AccountRecord(bareJID: bob, enabled: true)])
+        XCTAssertNil(pane.chat)
+
+        pane.show(ChatViewModel(appEnv: env, owner: ann, peer: bob))
+        pane.closeUnlessEnabled(in: [AccountRecord(bareJID: bob, enabled: true)])
+        XCTAssertNil(pane.chat)
+    }
 }

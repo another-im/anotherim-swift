@@ -8,10 +8,13 @@ import UIKit
 struct MainTabScreen: View {
     @Environment(\.isWideWindow) private var isWideWindow
     @Binding var selectedTab: MainTab
-    @ObservedObject var contacts: ContactsListViewModel
-    @ObservedObject var chats: ChatsListViewModel
-    @ObservedObject var calls: CallsListViewModel
+    let contacts: ContactsListViewModel
+    let chats: ChatsListViewModel
+    let calls: CallsListViewModel
     let settings: SettingsViewModel
+    /// the badges alone are watched here: each list redraws itself
+    @State private var unread = 0
+    @State private var missed = 0
     /// the selected tab tapped again so far, per tab: each list hears its own alone
     var listTopRequests: [MainTab: Int] = [:]
     var onReselect: (MainTab) -> Void = { _ in }
@@ -24,6 +27,8 @@ struct MainTabScreen: View {
             wideTabs
         } else {
             tabBar
+                .onReceive(chats.$totalUnreadCount) { unread = Int(clamping: $0) }
+                .onReceive(calls.$totalUnseenMissedCount) { missed = Int(clamping: $0) }
         }
     }
 
@@ -58,12 +63,12 @@ struct MainTabScreen: View {
             Tab(MainTab.calls.title, systemImage: MainTab.calls.icon, value: MainTab.calls) {
                 screen(for: .calls)
             }
-            .badge(Int(clamping: calls.totalUnseenMissedCount))
+            .badge(missed)
 
             Tab(MainTab.chats.title, systemImage: MainTab.chats.icon, value: MainTab.chats) {
                 screen(for: .chats)
             }
-            .badge(Int(clamping: chats.totalUnreadCount))
+            .badge(unread)
 
             Tab(MainTab.settings.title, systemImage: MainTab.settings.icon, value: MainTab.settings) {
                 screen(for: .settings)

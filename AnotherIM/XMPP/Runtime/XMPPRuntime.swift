@@ -235,12 +235,10 @@ actor XMPPRuntime {
         states.keys.sorted()
     }
 
-    /// Ask every known account to repeat its `State` and `ConnError`, as a
-    /// rail does when it attaches.
-    func pullStates(_ accounts: [BareJID]) async {
-        for account in accounts {
+    /// Have the accounts that are ready now say so again.
+    func repeatReady(_ accounts: [BareJID]) async {
+        for account in accounts where states[account] == .ready {
             await api.connPull(account.rawValue, event: "State")
-            await api.connPull(account.rawValue, event: "ConnError")
         }
     }
 

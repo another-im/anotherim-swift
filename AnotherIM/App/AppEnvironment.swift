@@ -40,7 +40,7 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var attachmentSettings: AppAttachmentSettings
     @Published private(set) var avatars: AvatarService
     /// The backend's storage state, once read.
-    @Published private(set) var storageStatus: StorageStatus?
+    private(set) var storageStatus: StorageStatus?
     /// What the lock screen may offer, read while locked.
     @Published private(set) var lockInfo: StorageLockInfo?
     /// Every configured account, as last read from the backend.
@@ -415,7 +415,9 @@ extension AppEnvironment {
         guard isStoreOpen, let runtime,
               let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key) + [TackyLinkPreviewSetting.settingKey])
         else { return }
-        privacySettings.read(values)
+        var settings = privacySettings
+        settings.read(values)
+        if settings != privacySettings { privacySettings = settings }
     }
 
     /// `setting privacy_status` of each account, asked at once, with this
@@ -667,16 +669,29 @@ extension AppEnvironment {
     func refreshAppState() async {
         let wasOpen = isStoreOpen
         let wasWhole = storageStatus == .unlocked
+        let next: RootState
         do {
-            rootState = try await resolveRootState()
+            next = try await resolveRootState(rereadingAccounts: !wasOpen)
         } catch {
-            rootState = .failed(error.localizedDescription)
+            next = .failed(error.localizedDescription)
         }
+        if rootState != next { rootState = next }
         // Again from `call` to `unlocked`: libtacky built the accounts'
         // full sessions beside the call's, and they want the same.
         if (!wasOpen && isStoreOpen) || (!wasWhole && storageStatus == .unlocked) {
             await storeOpened()
         }
+    }
+
+    private func takeLockInfo(_ read: StorageLockInfo?) {
+        if lockInfo != read { lockInfo = read }
+    }
+
+    /// The accounts read again: the lists hear only of a change, once, whoever read it first.
+    private func takeAccounts(_ read: [AccountRecord]) {
+        guard accounts != read else { return }
+        accounts = read
+        accountsRevision &+= 1
     }
 
     /// The backend builds its log, setting, account and conn modules when the
@@ -728,7 +743,8 @@ extension AppEnvironment {
         }
     }
 
-    private func resolveRootState() async throws -> RootState {
+    /// The accounts are read as the store opens; from then on their events keep them.
+    private func resolveRootState(rereadingAccounts: Bool) async throws -> RootState {
         let runtime = try xmppRuntime()
         var status = try await runtime.api.storageStatus()
         // The gate's migrations are the desktop clients' (Preferences asks for
@@ -745,14 +761,14 @@ extension AppEnvironment {
             // keys first (`setupDeviceLock`), behind the system's own lock.
             // A store found plaintext beside its keyrings goes the same way,
             // the person told (`StorageNotices`).
-            lockInfo = nil
+            takeLockInfo(nil)
             if let info = try? await runtime.api.storageLockInfo() {
                 storageNotices.take(info)
             }
             return .setupLock
 
         case .locked:
-            lockInfo = try? await runtime.api.storageLockInfo()
+            takeLockInfo(try? await runtime.api.storageLockInfo())
             return .locked
 
         case .call where closedWhileAway && mainKeyHold.isHeld:
@@ -760,7 +776,7 @@ extension AppEnvironment {
             // screens stay as they are (the open chat, the scroll, the tab)
             // and the messages open again by themselves as the app comes
             // back (`reopenAfterAway`).
-            lockInfo = nil
+            takeLockInfo(nil)
             return rootState
 
         case .call:
@@ -768,19 +784,18 @@ extension AppEnvironment {
             // call answered on the lock screen: the messages are not open,
             // and nobody has passed the lock screen. The UI never shows in
             // `call`; the PIN or Face ID opens the main tier beside the call.
-            lockInfo = try? await runtime.api.storageLockInfo()
+            takeLockInfo(try? await runtime.api.storageLockInfo())
             return .locked
 
         case .unlocked:
             // Opened by a background wake, not by the person (an unsplit
             // store, which the wake opens whole): the lock screen stays (H2).
             guard pinGatePassed else {
-                lockInfo = try? await runtime.api.storageLockInfo()
+                takeLockInfo(try? await runtime.api.storageLockInfo())
                 return .locked
             }
-            lockInfo = nil
-            let accounts = try await runtime.accounts()
-            self.accounts = accounts
+            takeLockInfo(nil)
+            if rereadingAccounts || accounts.isEmpty { takeAccounts(try await runtime.accounts()) }
             let availability = AccountsAvailability(accounts: accounts)
             return availability == .someEnabled ? .main : .welcome(availability)
 
@@ -1149,7 +1164,7 @@ extension AppEnvironment {
             throw XMPPError(.notFound, "No device key for a background unlock.")
         }
         try await runtime.api.storageUnlock(deviceKey: deviceKey)
-        accounts = try await runtime.accounts()
+        takeAccounts(try await runtime.accounts())
     }
 
     /// `rebuildingScreens` false for the silent reopen after a stay away:
@@ -1160,7 +1175,9 @@ extension AppEnvironment {
         }
         await refreshAppState()
         if let runtime {
-            await runtime.pullStates(accounts.filter(\.enabled).map(\.bareJID))
+            // a session kept up through the lock says nothing of itself, and the screens read again what came
+            // meanwhile when it does; one that signs in now says so by itself
+            await runtime.repeatReady(accounts.filter(\.enabled).map(\.bareJID))
         }
         // The devices that waited for the user's word while the app was not
         // listening: libtacky tells each once as it comes, and again only
@@ -1373,9 +1390,9 @@ extension AppEnvironment {
     /// Every configured account, re-read from the backend.
     func reloadAccounts() async throws -> [AccountRecord] {
         let runtime = try xmppRuntime()
-        let accounts = try await runtime.accounts()
-        self.accounts = accounts
-        return accounts
+        let read = try await runtime.accounts()
+        takeAccounts(read)
+        return read
     }
 
     /// Every configured account, as last read (`reloadAccounts` for a fresh copy).
@@ -1492,7 +1509,6 @@ extension AppEnvironment {
 
     private func publishAccountsChange() async {
         _ = try? await reloadAccounts()
-        accountsRevision &+= 1
         await refreshAppState()
     }
 }
@@ -2002,7 +2018,6 @@ extension AppEnvironment {
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
             if let account = event.account { blockedJIDs[account] = nil }
             _ = try? await reloadAccounts()
-            accountsRevision &+= 1
             await reloadPrivacyChoices(of: accounts.map(\.bareJID))
             let enabled = Set(accounts.filter(\.enabled).map(\.bareJID))
             dropOMEMOPrompts { enabled.contains($0.account) }

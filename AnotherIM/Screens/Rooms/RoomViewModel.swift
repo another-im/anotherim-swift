@@ -39,7 +39,7 @@ final class RoomViewModel: ObservableObject {
     let room: BareJID
     let authors: RoomAuthorsModel
 
-    private let environment: RoomEnvironment
+    let environment: RoomEnvironment
     private var eventsTask: Task<Void, Never>?
     /// A reconnect's re-read, apart from the events so they keep being read (into `buffered`) meanwhile.
     private var reloadTask: Task<Void, Never>?
@@ -234,9 +234,9 @@ final class RoomViewModel: ObservableObject {
     }
 
     /// The real JIDs the room shows, once per flush.
-    private func refreshRealJIDs() {
+    func refreshRealJIDs(of occupants: [TackyTypes.Occupant]? = nil) {
         var jids = RoomRealJIDs()
-        for occupant in state.occupants.values {
+        for occupant in occupants ?? Array(state.occupants.values) {
             if let jid = occupant.jid, !jid.isEmpty {
                 let bare = String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
                 jids.byNick[occupant.nick] = bare

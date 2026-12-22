@@ -75,6 +75,12 @@ final class ChatHiddenSenders: ObservableObject {
         if now != keys { keys = now }
     }
 
+    /// someone is hidden by the real JID, which only the room's occupants tell of a message
+    var namesByJID: Bool {
+        let named = Self.prefix(room) + "jid:"
+        return keys.contains { $0.hasPrefix(named) }
+    }
+
     // MARK: - What the rows read
 
     /// Whether a message's sender is hidden here.

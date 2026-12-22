@@ -92,6 +92,29 @@ final class TackySyncCache: Sendable {
         }
     }
 
+    /// The account's first read begins, unless it was read or a read is out: asked and begun in one step, as two may
+    /// come at once.
+    func beginFirstRead(_ acc: String) -> (read: Int, seq: Int)? {
+        state.withLock { state in
+            guard !state.loaded.contains(acc), state.reads[acc] == nil else { return nil }
+            state.readCount += 1
+            state.reads[acc] = state.readCount
+            return (state.readCount, state.seq)
+        }
+    }
+
+    /// A whole read is out.
+    func isReading(_ acc: String) -> Bool {
+        state.withLock { $0.reads[acc] != nil }
+    }
+
+    /// A whole read got no answer.
+    func failRead(_ acc: String, read: Int) {
+        state.withLock { state in
+            if state.reads[acc] == read { state.reads[acc] = nil }
+        }
+    }
+
     /// A whole read's answer: taken when it is the newest read of the
     /// account, every key changed since the read began kept as it is.
     /// Answers the keys whose value changed, `nil` for a stale read.
@@ -172,7 +195,10 @@ extension TackyAPI {
     /// read (locked, the account gone) or a newer read overtook this one.
     @discardableResult
     func syncLoad(_ acc: String) async -> Set<String>? {
-        let begun = sync.beginRead(acc)
+        await syncRead(acc, begun: sync.beginRead(acc))
+    }
+
+    private func syncRead(_ acc: String, begun: (read: Int, seq: Int)) async -> Set<String>? {
         var got: [String: TackySyncCache.Value] = [:]
         var after: String?
         do {
@@ -186,15 +212,19 @@ extension TackyAPI {
                 after = last
             }
         } catch {
+            sync.failRead(acc, read: begun.read)
             return nil
         }
         return sync.finishRead(acc, read: begun.read, startedAt: begun.seq, entries: got)
     }
 
-    /// The cache read once for `acc`, reading it now when it was not.
+    /// The cache read once for `acc`, reading it now when it was not. A read already out is waited for, not doubled:
+    /// the older of two is dropped, and its caller went on with an empty store.
     func syncEnsureLoaded(_ acc: String) async {
-        guard !sync.isLoaded(acc) else { return }
-        await syncLoad(acc)
+        if let begun = sync.beginFirstRead(acc) { _ = await syncRead(acc, begun: begun) }
+        while !sync.isLoaded(acc), sync.isReading(acc), !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     /// Write a key: kept here at once, then sent; the answer's stamp is kept.

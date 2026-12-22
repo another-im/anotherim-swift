@@ -43,3 +43,15 @@ extension RoomViewModel {
         state.info?.membersOnly ?? true
     }
 }
+
+extension RoomViewModel {
+    /// The real JIDs the room shows, ahead of the whole read (`reload`): the rows of those hidden by one wait for them.
+    func readRealJIDs() async {
+        var read: [TackyTypes.Occupant]?
+        if state.occupants.isEmpty {
+            read = try? await environment.api()?.mucOccupants(owner.rawValue, jid: roomJID)
+        }
+        // the room's own read may have landed first, its names not taken yet
+        refreshRealJIDs(of: state.occupants.isEmpty ? read : nil)
+    }
+}

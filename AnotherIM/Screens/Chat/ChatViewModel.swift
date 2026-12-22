@@ -182,6 +182,9 @@ final class ChatViewModel: ObservableObject {
     /// the entry leaves. A failed one stays for Retry or Remove.
     @Published private(set) var pendingUploads: [PendingUpload] = []
     private var uploadsTask: Task<Void, Never>?
+    /// who is hidden here, and whether the chat is blocked: read beside the first page, never before it
+    private var hidingRead: Task<Void, Never>?
+    private var blockingRead: Task<Void, Never>?
     private var inflight: [HistoryDirection: UInt64] = [:]
     /// The task awaiting each direction's page. `message cancel` makes the
     /// backend skip the reply, never send one, so the waiting request is
@@ -565,14 +568,6 @@ final class ChatViewModel: ObservableObject {
         do {
             let runtime = try appEnv.xmppRuntime()
             self.runtime = runtime
-            isOnline = await runtime.state(for: owner).permitsOnlineActions
-            updateCanSend()
-            if !isGroupChat { peerPresence.start(api: runtime.api, connected: isOnline) }
-            if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
-                Task { [weak self] in await self?.contactRequest.start(runtime: runtime) }
-            }
-            Task { [weak self] in await self?.sendAs.start(runtime: runtime) }
-
             let owner = owner
             let chatJID = chatJID
             let events = await runtime.events { ChatViewModel.wants($0, owner: owner, chatJID: chatJID) }
@@ -589,11 +584,40 @@ final class ChatViewModel: ObservableObject {
             }
             eventsTask = task
             observeLifecycle()
+            // read once the events are heard: a change in between comes as one
+            let online = await runtime.state(for: owner).permitsOnlineActions
+            guard eventsTask == task else { return }
+            if isOnline != online { isOnline = online }
+            updateCanSend()
+
+            // the page is asked for before anything else: the backend answers one request at a time
+            open()
+            let hiding = Task { [weak self] in
+                guard let self else { return }
+                await readHiding(runtime)
+            }
+            hidingRead = hiding
+            let blocking = Task { [weak self] in
+                await hiding.value
+                await self?.refreshBlocking()
+            }
+            blockingRead = blocking
+            if landingTimestamp > 0 {
+                goto(timestamp: landingTimestamp, newestOnMiss: true)
+                landingTimestamp = 0
+            } else {
+                keptPlace = appEnv.chatPlaces[placeKey]
+            }
+
+            if !isGroupChat { peerPresence.start(api: runtime.api, connected: isOnline) }
+            if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
+                Task { [weak self] in await self?.contactRequest.start(runtime: runtime) }
+            }
+            Task { [weak self] in await self?.sendAs.start(runtime: runtime) }
             await observeUploads()
             pins.isSecret = { [weak self] in self?.isSecretChat ?? false }
             pins.canShare = { [weak self] in self?.canPinShared ?? false }
             await pins.start(api: runtime.api, runtime: runtime)
-            await hidden?.start(api: runtime.api, runtime: runtime)
             await readers.start(api: runtime.api, runtime: runtime)
             if let room = room ?? privateRoom {
                 // Not once the screen went, nor twice for one stay: a start
@@ -610,14 +634,6 @@ final class ChatViewModel: ObservableObject {
                 await disappearing.start(runtime: runtime)
             }
 
-            await refreshBlocking()
-            open()
-            if landingTimestamp > 0 {
-                goto(timestamp: landingTimestamp, newestOnMiss: true)
-                landingTimestamp = 0
-            } else {
-                keptPlace = appEnv.chatPlaces[placeKey]
-            }
             await learnCatchup(runtime)
             await refreshEntryIfNeeded()
             await reopenIfClosed()
@@ -817,9 +833,6 @@ final class ChatViewModel: ObservableObject {
         refilling = false
         mentions = ChatMentions()
         rebuildItems()
-        guard let api = try? appEnv.api() else { return }
-        // Re-fires `conn State`, so a window opened after the account came up learns it is online.
-        Task { await api.connPull(owner.rawValue, event: "State") }
         issue(.initial)
         askReadPoint()
         seekMentions()
@@ -940,6 +953,7 @@ final class ChatViewModel: ObservableObject {
                 let result = try await api.messageGoto(
                     owner.rawValue, chat: chatJID, date: timestamp, limit: ChatViewModel.pageSize, tag: tag
                 )
+                await rowsMayShow()
                 guard inflight[.goto] == gen else { return }
                 finish(.goto)
                 let anchor = result.anchor
@@ -969,6 +983,29 @@ final class ChatViewModel: ObservableObject {
                 landed(0)
             }
         }
+    }
+
+    private func takesRow(_ jid: String) async -> Bool {
+        guard isThisChat(jid) else { return false }
+        await rowsMayShow()
+        return true
+    }
+
+    /// no row is drawn before it is known whom the room hides, nor any of a room's private chat, which is closed
+    /// while blocked, before that is known: both are the backend's own memory and answer with the page
+    private func rowsMayShow() async {
+        await hidingRead?.value
+        if isPrivateInRoom { await blockingRead?.value }
+    }
+
+    private func readHiding(_ runtime: XMPPRuntime) async {
+        guard let hidden else { return }
+        await hidden.start(api: runtime.api, runtime: runtime)
+        guard isActive else {
+            hidden.stop()
+            return
+        }
+        if hidden.namesByJID { await room?.readRealJIDs() }
     }
 
     private func tag(_ direction: HistoryDirection) -> String {
@@ -1014,6 +1051,7 @@ final class ChatViewModel: ObservableObject {
                 let page = try await api.messageHistory(
                     owner.rawValue, chat: chatJID, limit: limit, tag: tag, before: before, after: after
                 )
+                await rowsMayShow()
                 guard inflight[direction] == gen else { return } // cancelled, or another open
                 finish(direction)
                 if !page.isEmpty { pins.historyLanded() }
@@ -1399,11 +1437,13 @@ final class ChatViewModel: ObservableObject {
     /// always, a contact's under the switch, the network's size cap for all.
     private func autoFetch(_ batch: [TackyMessage]) {
         let withFiles = batch.filter { !$0.attachments.isEmpty && !$0.retracted }
-        guard !withFiles.isEmpty, !isBlocked, let service = try? appEnv.attachmentService() else { return }
+        guard !withFiles.isEmpty, let service = try? appEnv.attachmentService() else { return }
         let account = owner
         let chat = peer
         let isContact = Self.autoFetchesAsContact(entry)
-        Task {
+        Task { [weak self, blockingRead] in
+            await blockingRead?.value
+            guard self?.isBlocked == false else { return }
             for message in withFiles {
                 await service.autoFetchIfAllowed(message, account: account, chat: chat, isContact: isContact)
             }
@@ -2731,7 +2771,7 @@ final class ChatViewModel: ObservableObject {
 
     private func applyBlocked(_ blocked: Bool) {
         marks.set(isBlocked: blocked)
-        isBlocked = blocked
+        if isBlocked != blocked { isBlocked = blocked }
         updateCanSend()
     }
 
@@ -2893,7 +2933,7 @@ final class ChatViewModel: ObservableObject {
     /// read as "" it blanked the composer. Web applies a row's draft only
     /// when the key is there (draft-sync.ts, `item.draft !== undefined`).
     private func applyEntry(_ row: ChatEntry) {
-        entry = row
+        if entry != row { entry = row }
         updateCanSend()
         guard row.carriesDraft else { return }
         if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: row.draft, stamp: row.draftStamp) {
@@ -3049,7 +3089,7 @@ final class ChatViewModel: ObservableObject {
             if jid.isEmpty || isThisChat(jid) { catchupDone(count: count) }
 
         case .messageNew(let jid, let message):
-            guard isThisChat(jid) else { return }
+            guard await takesRow(jid) else { return }
             if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
             if message.isOutgoing { dropNewMessages() }
             if isGroupChat, ChatMentions.counts(message) { addMentions([ChatMentions.Row(message)]) }
@@ -3066,7 +3106,7 @@ final class ChatViewModel: ObservableObject {
             markReadIfReading()
 
         case .messageEdited(let jid, let message):
-            guard isThisChat(jid) else { return }
+            guard await takesRow(jid) else { return }
             noteRunTold(message)
             guard runFits(message) else { return }
             apply([message], vouched: !catchupBusy)

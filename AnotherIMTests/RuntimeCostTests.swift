@@ -111,4 +111,51 @@ final class RuntimeCostTests: XCTestCase {
             XCTAssertEqual(seen, 1)
         }
     }
+
+    // MARK: - Contacts
+
+    private func contacts(_ rows: JSONValue, card: JSONValue? = nil) async throws -> (ContactsListViewModel, FakeTransport) {
+        let (env, transport) = try await environment { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "roster get": return rows
+            case "blocking list": return []
+            case "nick get": return ""
+            case "vcard fetch": return card
+            default: return .null
+            }
+        }
+        return (ContactsListViewModel(appEnv: env), transport)
+    }
+
+    /// the engine tells apart addresses that are one to us: the first stays, the page does not crash
+    func testARosterNamingOnePersonTwiceIsOneRow() async throws {
+        let (model, _) = try await contacts([["jid": "a@x", "name": "Ann", "subscription": "both"], ["jid": "A@x", "name": "Other", "subscription": "both"]])
+        await model.activate()
+        XCTAssertEqual(model.displayName(for: try BareJID("a@x"), owner: owner), "Ann")
+    }
+
+    func testASilentServersCardHoldsNeitherThePageNorTheNextEntry() async throws {
+        let (model, transport) = try await contacts([["jid": "a@x", "subscription": "both"], ["jid": "b@x", "subscription": "both"]])
+        await model.activate()
+        XCTAssertTrue(model.hasLoaded)
+        await waitUntil { transport.calls("vcard", "fetch").count == 2 }
+        model.deactivate()
+        transport.clear()
+        await model.activate()
+        XCTAssertEqual(transport.sentMethods, [], "nothing changed, nothing is asked")
+    }
+
+    func testOnlyWhatChangedWhileAwayIsAskedOnComingBack() async throws {
+        let (model, transport) = try await contacts([["jid": "a@x", "name": "Ann", "subscription": "both"], ["jid": "b@x", "name": "Bob", "subscription": "both"]])
+        await model.activate()
+        XCTAssertEqual(transport.calls("presence", "get").count, 2)
+        model.deactivate()
+        transport.clear()
+        for _ in 0 ..< 5 { transport.emit("presence", "Changed", ["acc": .string(me), "jid": "b@x/phone"]) }
+        await settle()
+        XCTAssertEqual(transport.sentMethods, [], "not shown: noted alone")
+        await model.activate()
+        XCTAssertEqual(transport.calls("presence", "get").map { $0.args["jid"].stringValue }, ["b@x"])
+        XCTAssertTrue(transport.calls("roster", "get").isEmpty)
+    }
 }

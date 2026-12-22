@@ -964,8 +964,8 @@ extension TackyAPI {
     /// Their public vCard: the schema's VcardCard, the card's common fields
     /// with `email` and `tel` as lists, of which the app reads the four name
     /// fields (`fn`, `given`, `family`, `nickname`).
-    func vcardFetch(_ acc: String, jid: String) async throws -> VCardInfo {
-        VCardInfo(card: try await backend.call(TackyWire.Vcard.fetch(acc: acc, jid: jid)))
+    func vcardFetch(_ acc: String, jid: String, timeout: Duration = TackyBackend.defaultTimeout) async throws -> VCardInfo {
+        VCardInfo(card: try await backend.call(TackyWire.Vcard.fetch(acc: acc, jid: jid), timeout: timeout))
     }
 
     /// The account's own cached vCard (`fetched` false before the first

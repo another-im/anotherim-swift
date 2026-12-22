@@ -1670,14 +1670,16 @@ private extension ChatScreen {
     }
 
     /// Copy image: the picture of a message of one, fetched first when it is not here yet (anotherim-js
-    /// `copyImageOf`)
+    /// `copyImageOf`). Decoded off the main thread, the side held to 8192: a photo comes whole, a panorama smaller
     func copyImage(_ message: TackyMessage) {
         guard let file = ChatMessageCopy(message).image, let service = try? env.attachmentService() else { return }
         let owner = viewModel.owner
         let chat = viewModel.peer
         Task { @MainActor in
             await service.fetch(file, account: owner, chat: chat, automatic: false)
-            guard case .loaded(let url, _) = await service.state(of: file, account: owner), let image = UIImage(contentsOfFile: url.path) else {
+            guard case .loaded(let url, _) = await service.state(of: file, account: owner),
+                  let image = await PeerImageDecoder.image(at: url, maxPixelSize: 8192, limit: .picture)
+            else {
                 router.showStatusToast(.warning(title: String(localized: "Chat.message.copyFailed", defaultValue: "Could not copy")))
                 return
             }

@@ -77,8 +77,8 @@ enum AttachmentCipher {
         )
     }
 
-    /// `ciphertext + tag`, what goes up.
-    static func seal(_ plaintext: Data, secret: AttachmentShareSecret) throws -> Data {
+    /// The two parts of what goes up, the tag last.
+    static func seal(_ plaintext: Data, secret: AttachmentShareSecret) throws -> (ciphertext: Data, tag: Data) {
         let nonce: AES.GCM.Nonce
         do {
             nonce = try AES.GCM.Nonce(data: secret.iv)
@@ -86,7 +86,7 @@ enum AttachmentCipher {
             throw CipherError.unsupportedNonce
         }
         let box = try AES.GCM.seal(plaintext, using: SymmetricKey(data: secret.key), nonce: nonce)
-        return box.ciphertext + box.tag
+        return (box.ciphertext, box.tag)
     }
 
     /// The plaintext behind `ciphertext + tag`; throws when the tag does not check out.

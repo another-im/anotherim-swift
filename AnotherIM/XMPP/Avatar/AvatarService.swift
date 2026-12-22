@@ -257,7 +257,7 @@ final class AvatarService: ObservableObject {
 
     /// The bytes a photo picker hands over; the same as `publishAvatar`.
     func publish(_ sourceData: Data, account: BareJID) async throws {
-        guard let image = Self.sourceImage(sourceData) else {
+        guard let image = await Task.detached(operation: { Self.sourceImage(sourceData) }).value else {
             throw XMPPError.invalidArgument("The picture could not be read.")
         }
         try await publishAvatar(image, account: account)

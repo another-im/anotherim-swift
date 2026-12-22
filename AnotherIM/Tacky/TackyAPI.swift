@@ -813,6 +813,18 @@ extension TackyAPI {
         try await backend.request(TackyWire.Message.mediaCounts(acc: acc, chat: chat)).objectValue.mapValues(\.intValue)
     }
 
+    /// The chat's XEP-0201 threads, newest activity first, roots included where stored.
+    func messageThreads(_ acc: String, chat: String) async throws -> [TackyTypes.ThreadRow] {
+        try await backend.call(TackyWire.Message.threads(acc: acc, chat: chat))
+    }
+
+    /// The thread the message at `timestamp` opens (THREADS.md §2): its id and
+    /// the thread the message is itself in; `thread` is "" for a message that
+    /// has no id yet and so cannot anchor one.
+    func messageThreadID(_ acc: String, chat: String, id: String) async throws -> TackyTypes.MessageThreadAnchor {
+        try await backend.call(TackyWire.Message.threadId(acc: acc, chat: chat, id: id))
+    }
+
     /// Whether a chat's archive can search text, so a "Server" leg is worth
     /// offering. A refused form request throws the server's words, and is
     /// asked again next time (it answered false before libtacky 1.0.0-beta4).

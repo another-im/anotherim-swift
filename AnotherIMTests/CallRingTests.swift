@@ -604,3 +604,27 @@ extension CallSnapshot {
         return nil
     }
 }
+
+extension CallRingTests {
+    /// `calls list` asked at a sign-in and never answered holds no call back, neither its ring nor its end
+    func testAnUnansweredCallsListHoldsNoRing() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue])
+        let answers = transport.onSend
+        transport.onSend = { frame in
+            if frame.module != "calls" || frame.method != "list" { answers?(frame) }
+        }
+        transport.emit("conn", "State", ["acc": .string(account.rawValue), "state": "connected"])
+        await waitUntil { !transport.calls("calls", "list").isEmpty }
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
+        await waitUntil { await MainActor.run { model.call?.id == "tk-1" } }
+        transport.emit("calls", "Ended", ["acc": .string(account.rawValue), "sid": "tk-1", "outcome": "missed"])
+        await waitUntil { await MainActor.run { !model.hasLiveCall } }
+
+        // the late answer still has the call ringing: it is over
+        transport.answer(try XCTUnwrap(transport.last("calls", "list")?.token), [
+            ["sid": "tk-1", "peer": .string(contact.rawValue), "direction": "incoming", "state": "ringing"]
+        ])
+        await settle()
+        XCTAssertFalse(model.hasLiveCall)
+    }
+}

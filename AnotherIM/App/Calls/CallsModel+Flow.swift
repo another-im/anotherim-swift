@@ -191,9 +191,10 @@ extension CallsModel {
 
         case .connectionState(.ready):
             guard let account = event.account else { return }
-            await recoverCalls(account)
-            await rosterRows(account)
-            await readRingCap()
+            // beside the events: a call's own must never wait for these answers
+            Task { [weak self] in await self?.recoverCalls(account) }
+            Task { [weak self] in await self?.readRingCap() }
+            readRosterSoon(account)
 
         case .rosterChanged:
             guard let account = event.account else { return }
@@ -250,16 +251,22 @@ extension CallsModel {
         case "Ended":
             // `Ended` names no reason: the record's (stale, busy, proxy, retracted, rang out) is the backend's log's alone.
             log("backend Ended", account: account, sid: sid, message: args["outcome"].stringValue)
+            noteEnded(sid)
             let outcome = CallOutcome(wire: args["outcome"].stringValue)
             await finish(sid: sid, outcome: outcome, reason: args["reason"].stringValue, failed: false, local: false)
 
         case "Failed":
+            noteEnded(sid)
             log("backend Failed", account: account, sid: sid, message: AppLogger.word(args["reason"].stringValue))
             await finish(sid: sid, outcome: .failed, reason: args["reason"].stringValue, failed: true, local: false)
 
         default:
             handleMediaEvent(name, sid: sid, args: args)
         }
+    }
+
+    private func noteEnded(_ sid: String) {
+        if recoveries > 0 { endedDuringRecovery.insert(sid) }
     }
 
     func callBecameActive(_ sid: String) {
@@ -294,6 +301,7 @@ extension CallsModel {
         guard await admitIncoming(sid: sid, account: account, peer: peer, pending: pending) else { return }
 
         let name = await contactName(peer, account: account)
+        guard !endedDuringRecovery.contains(sid) else { return }
         guard !hasLiveCall else {
             log("incoming call turned away as busy", account: account, sid: sid, message: "a call began while the name was read")
             await api.callsReject(account.rawValue, sid: sid, reason: "busy")
@@ -381,15 +389,23 @@ extension CallsModel {
     /// `calls list` on every `ready`: a call the backend still has that this model does not (a ringing one can still
     /// be taken; a live one's media cannot be recovered and it ends when the backend notices), and one this model has
     /// that the backend lost.
+    /// The answer may be older than the events beside it: a call begun after the asking is not lost, and one over by
+    /// then does not ring.
     func recoverCalls(_ account: BareJID) async {
+        let asked = call?.id
+        recoveries += 1
+        defer {
+            recoveries -= 1
+            if recoveries == 0 { endedDuringRecovery = [] }
+        }
         guard let rows = try? await api.callsList(account.rawValue) else { return }
-        if let call, call.isLive, call.account == account, !rows.contains(where: { $0.sid == call.id }) {
+        if let call, call.id == asked, call.isLive, call.account == account, !rows.contains(where: { $0.sid == call.id }) {
             log("call lost: the backend no longer lists it", account: account, sid: call.id)
             await finish(sid: call.id, outcome: .failed, reason: "stream lost", failed: true, local: false)
         }
         for row in rows {
             guard let peer = bareJID(row.peer) else { continue }
-            if call?.id == row.sid || incomingInFlight.contains(row.sid) { continue }
+            if call?.id == row.sid || incomingInFlight.contains(row.sid) || endedDuringRecovery.contains(row.sid) { continue }
             let incoming = row.direction == "incoming" || row.direction == "in"
             if incoming, row.state == "ringing" {
                 await handleIncoming(sid: row.sid, account: account, from: row.peer, video: row.videoLocal || row.videoRemote)
@@ -397,7 +413,7 @@ extension CallsModel {
             }
             guard !hasLiveCall else { continue }
             let name = await contactName(peer, account: account)
-            guard !hasLiveCall else { continue }
+            guard !hasLiveCall, !endedDuringRecovery.contains(row.sid) else { continue }
             setCall(Self.recovered(row, peer: peer, name: name, account: account, route: currentRoute()))
             ledger.hasVideoLine = row.videoLocal
         }

@@ -869,8 +869,8 @@ extension TackyAPI {
         await backend.tell(TackyWire.Roster.request(acc: acc))
     }
 
-    func rosterGet(_ acc: String) async throws -> [RosterItem] {
-        try await backend.request(TackyWire.Roster.get(acc: acc)).arrayValue.map(RosterItem.init)
+    func rosterGet(_ acc: String, timeout: Duration = TackyBackend.defaultTimeout) async throws -> [RosterItem] {
+        try await backend.request(TackyWire.Roster.get(acc: acc), timeout: timeout).arrayValue.map(RosterItem.init)
     }
 
     /// What an address is before it is added or followed: a person, a gateway's user, a room, a

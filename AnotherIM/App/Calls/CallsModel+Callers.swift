@@ -48,10 +48,10 @@ extension CallsModel {
     }
 
     /// `roster get`, the mirror kept with what it answers; nil when the roster is not served (storage `call`) or the
-    /// request failed.
+    /// request failed. An incoming call waits for it, so past 2 s the mirror says.
     @discardableResult
     func rosterRows(_ account: BareJID) async -> [RosterItem]? {
-        guard let rows = try? await api.rosterGet(account.rawValue) else { return nil }
+        guard let rows = try? await api.rosterGet(account.rawValue, timeout: .seconds(2)) else { return nil }
         var mirror = callers
         mirror.set(account: account.rawValue, rows: rows)
         if mirror != callers {

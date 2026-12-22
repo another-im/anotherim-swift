@@ -65,6 +65,9 @@ final class CallsModel: ObservableObject {
     /// The sids `handleIncoming` is working on: the `Incoming` event and a `ready`'s `calls list` bring the same call
     /// at once, and a second pass across the first's suspensions would turn it away as busy.
     var incomingInFlight: Set<String> = []
+    /// `recoverCalls` out now, and the calls over since: its answer may still hold them
+    var recoveries = 0
+    var endedDuringRecovery: Set<String> = []
     /// the accounts whose roster is being read, true when a push came meanwhile and it is read once more
     var rosterReads: [BareJID: Bool] = [:]
 

@@ -28,6 +28,9 @@ final class RoomPinMirror {
     private(set) var seen: [String: [String: Bool]] = [:]
     private var runtime: XMPPRuntime?
     private var eventsTask: Task<Void, Never>?
+    /// a sign-in tells every bookmark by itself: one read of them for the burst, per account
+    private var reads: [String: Task<Void, Never>] = [:]
+    static let gather: Duration = .milliseconds(500)
 
     private init() {}
 
@@ -39,7 +42,7 @@ final class RoomPinMirror {
         eventsTask = Task { [weak self] in
             for await event in events {
                 guard !Task.isCancelled else { return }
-                await self?.handle(event)
+                self?.handle(event)
             }
         }
     }
@@ -62,16 +65,21 @@ final class RoomPinMirror {
         _ = try? await api.bookmarksPin(acc, jid: room, pinned: pinned)
     }
 
-    private func handle(_ event: XMPPEvent) async {
-        guard let acc = event.account?.rawValue, let api = runtime?.api,
-              let rows = try? await api.bookmarksGet(acc)
-        else { return }
-        for room in scan(acc: acc, rows: rows) {
-            Task { [weak self] in
-                try? await Task.sleep(for: Self.settle)
-                await self?.adopt(acc: acc, room: room)
-            }
+    private func handle(_ event: XMPPEvent) {
+        guard let acc = event.account?.rawValue, reads[acc] == nil else { return }
+        reads[acc] = Task { [weak self] in
+            try? await Task.sleep(for: Self.gather)
+            self?.reads[acc] = nil
+            await self?.read(acc)
         }
+    }
+
+    private func read(_ acc: String) async {
+        guard let rows = try? await runtime?.api.bookmarksGet(acc) else { return }
+        let changed = scan(acc: acc, rows: rows)
+        guard !changed.isEmpty else { return }
+        try? await Task.sleep(for: Self.settle)
+        await adopt(acc: acc, rooms: changed)
     }
 
     /// Note the bookmarks' pins; answer the rooms whose pin another client changed.
@@ -90,17 +98,19 @@ final class RoomPinMirror {
         return changed
     }
 
-    private func adopt(acc: String, room: String) async {
-        guard let api = runtime?.api,
-              let bookmark = try? await api.bookmarksGet(acc).first(where: { RoomAddress.room($0.jid) == room }),
-              let row = try? await api.chatList(acc).first(where: { RoomAddress.sameChat($0.jid, room) })
-        else { return }
-        let pinned = bookmark.pinned ?? false
-        guard (row.pinned > 0) != pinned else { return }
-        if pinned {
-            await api.chatPin(acc, jid: row.jid)
-        } else {
-            await api.chatUnpin(acc, jid: row.jid)
+    private func adopt(acc: String, rooms: [String]) async {
+        guard let api = runtime?.api, let bookmarks = try? await api.bookmarksGet(acc), let rows = try? await api.chatList(acc) else { return }
+        for room in rooms {
+            guard let bookmark = bookmarks.first(where: { RoomAddress.room($0.jid) == room }),
+                  let row = rows.first(where: { RoomAddress.sameChat($0.jid, room) })
+            else { continue }
+            let pinned = bookmark.pinned ?? false
+            guard (row.pinned > 0) != pinned else { continue }
+            if pinned {
+                await api.chatPin(acc, jid: row.jid)
+            } else {
+                await api.chatUnpin(acc, jid: row.jid)
+            }
         }
     }
 }

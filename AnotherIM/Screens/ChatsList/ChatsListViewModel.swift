@@ -473,31 +473,43 @@ private extension ChatsListViewModel {
         enabledOwners = owners
         pruneOwners(keeping: owners)
 
+        // side by side: an account whose list is slow holds no other's
+        let loads = accounts.map { account in
+            Task { try await loadOwner(account.bareJID, generation: generation, runtime: runtime) }
+        }
         var failure: (any Error)?
-        for account in accounts {
-            guard !Task.isCancelled else { throw CancellationError() }
-            let owner = account.bareJID
-            if case .ready = await runtime.state(for: owner) {
-                readyOwners.insert(owner)
+        try await withTaskCancellationHandler {
+            for load in loads {
+                do {
+                    try await load.value
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    failure = failure ?? error
+                }
             }
-            let blockingChanged = await loadBlocking(for: owner, runtime: runtime)
-            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-            var landed = false
-            do {
-                landed = try await loadChats(for: owner, runtime: runtime)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                failure = failure ?? error
-            }
-            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+        } onCancel: {
+            for load in loads { load.cancel() }
+        }
+        if let failure { throw failure }
+    }
+
+    private func loadOwner(_ owner: BareJID, generation: UInt64, runtime: XMPPRuntime) async throws {
+        try Task.checkCancellation()
+        if case .ready = await runtime.state(for: owner) {
+            readyOwners.insert(owner)
+        }
+        let blockingChanged = await loadBlocking(for: owner, runtime: runtime)
+        guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+        var landed = false
+        defer {
             // A list that landed counted with the block list already.
-            if blockingChanged, !landed {
+            if generation == accountScopeGeneration, enabledOwners.contains(owner), blockingChanged, !landed {
                 updateUnreadCount()
                 applyFilter()
             }
         }
-        if let failure { throw failure }
+        landed = try await loadChats(for: owner, runtime: runtime)
     }
 
     /// `chatlist get` for one account, as one step of the ordered path: the

@@ -57,6 +57,8 @@ final class AppEnvironment: ObservableObject {
     /// The account's own devices verified by comparing: the session on screen, the reminder (OwnVerify.swift).
     private(set) lazy var ownVerify = OwnVerify(api: { [weak self] in try? self?.api() })
     var omemoPromptQueue: [OMEMOPrompt] = []
+    /// times every question was dropped: one still being checked then is not shown
+    var omemoPromptDrops = 0
     /// The `xmpp:` links handed to the app, waiting for a screen that can
     /// act on them (Features/Links).
     let links = XMPPLinkInbox()
@@ -106,6 +108,7 @@ final class AppEnvironment: ObservableObject {
     /// the scene is `.active` (ChatLooking's app in front)
     private var sceneActive = false
     private var muteMirror = AppMuteMirror.load()
+    private var lastPromptWork: Task<Void, Never>?
     /// each account's newest privacy read or write: an older read's answer is dropped
     private var privacyAsks: [BareJID: UInt64] = [:]
     /// failed privacy reads in a row, and the next try, by account
@@ -1182,9 +1185,10 @@ extension AppEnvironment {
         // The devices that waited for the user's word while the app was not
         // listening: libtacky tells each once as it comes, and again only
         // when pulled.
-        await pullOMEMOPrompts(accounts.filter(\.enabled).map(\.bareJID))
-        await ownVerify.pull(accounts.filter(\.enabled).map(\.bareJID))
-        await syncPushRegistrations()
+        let enabled = accounts.filter(\.enabled).map(\.bareJID)
+        await pullOMEMOPrompts(enabled)
+        Task { await ownVerify.pull(enabled) }
+        Task { await syncPushRegistrations() }
     }
 
     /// Lock now: the backend drops every session and the key.
@@ -1966,6 +1970,17 @@ extension AppEnvironment {
         }
     }
 
+    /// The accounts' comings and goings and the questions about their devices, in the order they were told, beside
+    /// the events: an answer that does not come must not keep the lock waiting. A lock drops what is still being asked.
+    private func promptLane(_ work: @escaping @MainActor (AppEnvironment) async -> Void) {
+        let previous = lastPromptWork
+        lastPromptWork = Task { [weak self] in
+            await previous?.value
+            if let self { await work(self) }
+        }
+    }
+
+    /// Waits only for the store's own state, which the lock, the unlock and a start over must follow in order.
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
         if HistorySync.wants(event) { historySync.handle(event) }
         if OwnVerify.wants(event) { ownVerify.handle(event) }
@@ -2017,24 +2032,26 @@ extension AppEnvironment {
 
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
             if let account = event.account { blockedJIDs[account] = nil }
-            _ = try? await reloadAccounts()
-            await reloadPrivacyChoices(of: accounts.map(\.bareJID))
-            let enabled = Set(accounts.filter(\.enabled).map(\.bareJID))
-            dropOMEMOPrompts { enabled.contains($0.account) }
-            // An account switched on asks about what waited while it was off.
-            if case .accountEnabled = event.kind, let account = event.account {
-                await pullOMEMOPrompts([account])
-                await ownVerify.pull([account])
+            promptLane { env in
+                _ = try? await env.reloadAccounts()
+                Task { await env.reloadPrivacyChoices(of: env.accounts.map(\.bareJID)) }
+                let enabled = Set(env.accounts.filter(\.enabled).map(\.bareJID))
+                env.dropOMEMOPrompts { enabled.contains($0.account) }
+                // An account switched on asks about what waited while it was off.
+                if case .accountEnabled = event.kind, let account = event.account {
+                    await env.pullOMEMOPrompts([account])
+                    await env.ownVerify.pull([account])
+                }
             }
 
         case .omemoNewDevice, .omemoFingerprintChanged:
             if let prompt = OMEMOPrompt(event) {
-                await noteOMEMOPrompt(prompt)
+                promptLane { await $0.noteOMEMOPrompt(prompt) }
             }
 
         case .omemoTrustChanged(let jid, _):
             if let account = event.account {
-                await recheckOMEMOPrompt(account: account, jid: jid)
+                promptLane { await $0.recheckOMEMOPrompt(account: account, jid: jid) }
             }
 
         case .chatListItem(let entry):
@@ -2051,11 +2068,11 @@ extension AppEnvironment {
             if let account = event.account, synced, key != PrivacyChoice.localKey {
                 notePrivacySynced(account: account)
             }
-            await reloadPrivacyChoices(of: event.account.map { [$0] } ?? accounts.map(\.bareJID))
+            Task { await reloadPrivacyChoices(of: event.account.map { [$0] } ?? accounts.map(\.bareJID)) }
 
         case .connectionState(.ready):
             // the first read of the synced values comes after a sign-in
-            if let account = event.account { await reloadPrivacyChoices(of: [account]) }
+            if let account = event.account { Task { await reloadPrivacyChoices(of: [account]) } }
 
         case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {

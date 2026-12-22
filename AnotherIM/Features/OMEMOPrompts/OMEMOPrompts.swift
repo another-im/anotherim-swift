@@ -105,7 +105,8 @@ extension AppEnvironment {
     /// still waits. A newer one about the same device replaces the older
     /// (a key changed after the device was announced shows the new key).
     func noteOMEMOPrompt(_ prompt: OMEMOPrompt) async {
-        guard let checked = await checkedOMEMOPrompt(prompt) else { return }
+        let drops = omemoPromptDrops
+        guard let checked = await checkedOMEMOPrompt(prompt), drops == omemoPromptDrops else { return }
         omemoPromptQueue.removeAll { $0.id == checked.id }
         if pendingOMEMOPrompt == nil || pendingOMEMOPrompt?.id == checked.id {
             pendingOMEMOPrompt = checked
@@ -153,9 +154,14 @@ extension AppEnvironment {
         }
     }
 
-    /// Every question goes: the store locked (the pull after the next
-    /// unlock asks them again), or an account went.
-    func dropOMEMOPrompts(keeping keep: (OMEMOPrompt) -> Bool = { _ in false }) {
+    /// Every question goes: the store locked (the pull after the next unlock asks them again).
+    func dropOMEMOPrompts() {
+        omemoPromptDrops += 1
+        dropOMEMOPrompts { _ in false }
+    }
+
+    /// The questions of an account that went.
+    func dropOMEMOPrompts(keeping keep: (OMEMOPrompt) -> Bool) {
         omemoPromptQueue.removeAll { !keep($0) }
         if let shown = pendingOMEMOPrompt, !keep(shown) {
             pendingOMEMOPrompt = omemoPromptQueue.isEmpty ? nil : omemoPromptQueue.removeFirst()
@@ -173,9 +179,10 @@ extension AppEnvironment {
     /// The next queued question that still waits, or none.
     private func nextOMEMOPrompt() async {
         pendingOMEMOPrompt = nil
+        let drops = omemoPromptDrops
         while pendingOMEMOPrompt == nil, !omemoPromptQueue.isEmpty {
             let next = omemoPromptQueue.removeFirst()
-            guard let checked = await checkedOMEMOPrompt(next) else { continue }
+            guard let checked = await checkedOMEMOPrompt(next), drops == omemoPromptDrops else { continue }
             // One that came in while the list was read is up already; this waits behind it.
             if pendingOMEMOPrompt == nil {
                 pendingOMEMOPrompt = checked

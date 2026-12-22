@@ -158,4 +158,37 @@ final class RuntimeCostTests: XCTestCase {
         XCTAssertEqual(transport.calls("presence", "get").map { $0.args["jid"].stringValue }, ["b@x"])
         XCTAssertTrue(transport.calls("roster", "get").isEmpty)
     }
+
+    // MARK: - The events
+
+    /// a trust list that is never answered holds the question about the device, not what is told next
+    func testAnUnansweredReadHoldsNoLaterEvent() async throws {
+        let (env, transport) = try await environment { _ in nil }
+        let opening = Task { await env.bootstrap() }
+        defer { opening.cancel() }
+        await waitUntil { !transport.calls("storage", "status").isEmpty }
+        await settle()
+        transport.emit("omemo", "NewDevice", ["acc": .string(me), "jid": "ann@example.org", "device": 1, "fingerprint": "aa", "own": false, "profiles": ["v2"]])
+        await waitUntil { !transport.calls("omemo", "trust_list").isEmpty }
+        transport.emit("blocking", "Changed", ["acc": .string(me), "list": ["eve@example.net"]])
+        let owner = owner
+        await waitUntil { await MainActor.run { env.blockedJIDs[owner]?.contains("eve@example.net") == true } }
+        XCTAssertNil(env.pendingOMEMOPrompt)
+    }
+
+    /// a question still checked when the store locks is not put over the lock
+    func testAQuestionBeingCheckedAtTheLockIsDropped() async throws {
+        let (env, transport) = try await environment { _ in nil }
+        let prompt = try XCTUnwrap(OMEMOPrompt(XMPPEvent(TackyEvent(module: "omemo", name: "FingerprintChanged", args: [
+            "acc": .string(me), "jid": "ann@example.org", "device": 1, "fingerprint": "aa"
+        ]))))
+        let asked = Task { await env.noteOMEMOPrompt(prompt) }
+        await waitUntil { !transport.calls("omemo", "trust_list").isEmpty }
+        env.dropOMEMOPrompts()
+        transport.answer(try XCTUnwrap(transport.last("omemo", "trust_list")?.token), [
+            ["device": 1, "fingerprint": "aa", "trust": "compromised", "new_fingerprint": "bb", "active": true]
+        ])
+        await asked.value
+        XCTAssertNil(env.pendingOMEMOPrompt)
+    }
 }

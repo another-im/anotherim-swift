@@ -1,0 +1,177 @@
+import Foundation
+
+/// where one OTR secret chat stands (anotherim-js state/otr.ts, per chat rather than per store): the row's word until
+/// `otr state` answers, then the events. read again after every unlock and reconnect, as libtacky keeps a session in
+/// memory only and tells of none it lost
+@MainActor
+final class SecretSession: ObservableObject {
+    enum Phase: Equatable {
+        /// they ask, and wait for accept or decline
+        case requested
+        case awaiting
+        /// known, with no session: never answered, or lost with the app's memory
+        case plaintext
+        case encrypted(TackyTypes.OtrTrust)
+        /// encrypted with another key than before: nothing is sent until the person has seen it
+        case keyChanged
+        case finished(byPeer: Bool)
+    }
+
+    /// the verification by a shared secret (SMP); a result stays until it is closed or another run begins
+    enum Check: Equatable {
+        case none
+        case asked(question: String)
+        case running, succeeded, failed, aborted
+    }
+
+    enum Failure: Equatable {
+        case noAnswer, unreachable, unreadable
+        /// the peer chose these words: only ever shown as theirs
+        case peer(String)
+
+        init(_ text: String) {
+            switch text {
+            case "no answer from the device": self = .noAnswer
+            case "the device could not be reached": self = .unreachable
+            case "an unreadable encrypted message arrived; the peer was told": self = .unreadable
+            default: self = .peer(text)
+            }
+        }
+    }
+
+    @Published private(set) var state: TackyTypes.OtrStateReply
+    @Published private(set) var check = Check.none
+    @Published private(set) var failure: Failure?
+
+    let owner: BareJID
+    /// the peer's full jid
+    let chat: String
+
+    private let api: @MainActor () -> TackyAPI?
+    private var eventsTask: Task<Void, Never>?
+    private var stops = 0
+    /// moved by every `<State>`: a read that went out before it says what was there before
+    private var generation: UInt64 = 0
+
+    init(owner: BareJID, entry: ChatEntry, api: @escaping @MainActor () -> TackyAPI?) {
+        self.owner = owner
+        chat = entry.jid
+        self.api = api
+        let said = entry.raw["otr_state"]
+        state = TackyTypes.OtrStateReply(fromWire: [
+            "state": said.stringValue.isEmpty ? "plaintext" : said,
+            "trust": entry.raw["otr_trust"],
+            "fingerprint_changed": entry.raw["otr_fingerprint_changed"]
+        ])
+    }
+
+    deinit {
+        eventsTask?.cancel()
+    }
+
+    var phase: Phase {
+        switch state.state {
+        case .pending: .requested
+        case .awaiting: .awaiting
+        case .plaintext: .plaintext
+        case .encrypted: state.fingerprintChanged ? .keyChanged : .encrypted(state.trust)
+        case .finished: .finished(byPeer: state.by == "peer")
+        }
+    }
+
+    func start(runtime: XMPPRuntime) async {
+        guard eventsTask == nil else { return }
+        let owner = owner
+        let chat = chat
+        let stopped = stops
+        let events = await runtime.events { SecretSession.wants($0, owner: owner, chat: chat) }
+        let task = Task { [weak self] in
+            for await event in events {
+                guard !Task.isCancelled else { return }
+                await self?.handle(event)
+            }
+        }
+        guard stopped == stops, eventsTask == nil else {
+            task.cancel()
+            return
+        }
+        eventsTask = task
+        await read()
+    }
+
+    func stop() {
+        stops += 1
+        eventsTask?.cancel()
+        eventsTask = nil
+    }
+
+    nonisolated static func wants(_ event: XMPPEvent, owner: BareJID, chat: String) -> Bool {
+        if case .storageUnlocked(let tier) = event.kind { return tier != "call" }
+        guard event.account == owner else { return false }
+        switch event.kind {
+        case .connectionState(.ready): return true
+        case .otrState(let jid, _), .otrSmp(let jid, _, _), .otrError(let jid, _): return jid == chat
+        default: return false
+        }
+    }
+
+    func handle(_ event: XMPPEvent) async {
+        switch event.kind {
+        case .otrState(_, let state):
+            generation &+= 1
+            took(state)
+
+        case .otrSmp(_, let phase, let question):
+            switch phase {
+            case .asked: check = .asked(question: question)
+            case .progress: check = .running
+            case .succeeded: check = .succeeded
+            case .failed: check = .failed
+            case .aborted: check = .aborted
+            }
+
+        case .otrError(_, let text):
+            failure = Failure(text)
+
+        case .storageUnlocked, .connectionState:
+            await read()
+
+        default:
+            break
+        }
+    }
+
+    func read() async {
+        let asked = generation
+        guard let api = api(), let state = try? await api.otrState(owner.rawValue, jid: chat), asked == generation else { return }
+        took(state)
+    }
+
+    private func took(_ state: TackyTypes.OtrStateReply) {
+        self.state = state
+        if state.state == .awaiting || state.state == .encrypted { failure = nil }
+        guard state.state == .encrypted else {
+            check = .none
+            return
+        }
+        switch state.smp {
+        case .asked: check = .asked(question: state.smpQuestion)
+
+        case .running: check = .running
+
+        case .none:
+            switch check {
+            case .asked, .running: check = .none
+            default: break
+            }
+        }
+    }
+
+    func closeCheck() {
+        check = .none
+    }
+
+    func closeFailure() {
+        failure = nil
+    }
+}

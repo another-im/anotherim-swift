@@ -1155,9 +1155,10 @@ extension AppEnvironment {
     /// and no call on it any more, is locked again: at rest it is as locked
     /// as it was before the call came (H2). `call` on a split store,
     /// `unlocked` on one from before the split; not while the person's own
-    /// unlock runs, which opens it from `call`.
+    /// unlock runs, which opens it from `call`, nor under a push's wake still
+    /// at work with the app away, which locks it itself as it ends.
     private func relockAfterBackgroundWake() async {
-        guard !pinGatePassed, !personUnlocking, calls?.hasLiveCall != true, let runtime,
+        guard pushWakes == 0 || isForeground, !pinGatePassed, !personUnlocking, calls?.hasLiveCall != true, let runtime,
               let status = try? await runtime.api.storageStatus(), status == .unlocked || status == .call
         else { return }
         do {
@@ -1749,8 +1750,9 @@ extension AppEnvironment {
         }
         pushWakes -= 1
         // away again, so the server pushes the next message; the last of several wakes does it
-        guard pushWakes == 0, !isForeground, calls?.hasLiveCall != true else { return settled }
-        await suspendAccountsWhileAway()
+        guard pushWakes == 0, calls?.hasLiveCall != true else { return settled }
+        if !isForeground { await suspendAccountsWhileAway() }
+        // in front too: the wake may have opened the store after the return had locked it
         await relockAfterBackgroundWake()
         return settled
     }

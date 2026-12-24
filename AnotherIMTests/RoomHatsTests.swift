@@ -42,16 +42,16 @@ final class RoomHatsTests: XCTestCase {
         for size in [DynamicTypeSize.large, .accessibility3] {
             for worn in 1...hats.count {
                 let line = Self.line("owl", Array(hats.prefix(worn)), size)
-                let gap = SharedStyle.Space.x4
+                let pills = hats.prefix(min(worn, 3)).map { Self.size(HatPill(title: $0.title, angle: 0), size).width }
+                let more = worn > 3 ? Self.size(KitTag(text: "+\(worn - 3)"), size).width : nil
                 let name = Self.size(Self.name("owl"), size).width
-                // the name with 0...3 hats and the "+N" of the rest
-                let whole = (0...min(worn, 3)).map { shown in
-                    var pills = hats.prefix(shown).map { HatPill(title: $0.title, angle: 0) }
-                    if shown < worn { pills.append(HatPill(title: "+\(worn - shown)", angle: nil)) }
-                    return pills.reduce(name) { $0 + gap + Self.size($1, size).width }
+                // best first: three hats and "+N", three hats, two and "+N", …, the name alone
+                let whole = (0...pills.count).reversed().flatMap { shown in
+                    [more.map { pills.prefix(shown) + [$0] }, Array(pills.prefix(shown))].compactMap { $0 }
                 }
+                .map { $0.isEmpty ? name : $0.reduce(name + SharedStyle.Space.x8 - SharedStyle.Space.x6) { $0 + SharedStyle.Space.x6 + $1 } }
                 for width in stride(from: name.rounded(.up), through: whole.reduce(0, max) + 20, by: 7) {
-                    let fits = min(whole.last { $0 <= width + 1 } ?? name, width)
+                    let fits = min(whole.first { $0 <= width + 1 } ?? name, width)
                     let drawn = Self.size(line, size, width: width).width
                     XCTAssertEqual(drawn, fits, accuracy: 1, "\(worn) hats in \(width) at \(size)")
                     XCTAssertEqual(Self.size(line, size, width: drawn).width, drawn, accuracy: 0.01, "the bubble, as wide as its line, draws the same line")

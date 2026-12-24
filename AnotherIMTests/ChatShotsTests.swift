@@ -75,12 +75,13 @@ final class ChatShotsTests: XCTestCase {
         try await shoot("room-dark", style: .dark, room: true) { _ in }
     }
 
-    /// hats beside names: none, some, more than fit, more than three, without a hue, an Arabic one
+    /// hats beside names: none, some, more than fit, four and five, "+N" without room, without a hue, an Arabic one
     func testTheHats() async throws {
         let garden = Self.hat("Gardener", 130), keys = Self.hat("Keeper of the keys", 330), night = Self.hat("Night watch", nil)
         let host = Self.hat("Host", 245), cook = Self.hat("Cook", 40)
         let rows: [(String, [TackyTypes.Hat])] = [
-            ("owl", []), ("owl", [garden, keys]), ("asx", [host, cook, garden, night]), ("a rather long nick", [garden, keys]),
+            ("owl", []), ("owl", [garden, keys]), ("asx", [host, cook, garden, night]), ("bmt", [host, cook, garden, night, keys]),
+            ("a rather long nick", [garden, keys]), ("a longish nick", [host, cook, garden, night, keys]), ("a nicker", [host, cook, garden, night]),
             ("quite an extraordinarily long nickname", [garden, keys]), ("quite an extraordinarily long nickname that never ends", [garden]),
             ("snail", [night]), ("сова", [Self.hat("حارس الليل", 245)])
         ]
@@ -96,7 +97,7 @@ final class ChatShotsTests: XCTestCase {
                 .dynamicTypeSize(size)
                 .environmentObject(env)
                 .environmentObject(env.avatars)
-                try await draw(AnyView(view), "\(name)-\(style == .dark ? "dark" : "light")", style: style, height: size == .large ? 760 : 1200) {}
+                try await draw(AnyView(view), "\(name)-\(style == .dark ? "dark" : "light")", style: style, height: size == .large ? 1000 : 1800) {}
             }
         }
     }

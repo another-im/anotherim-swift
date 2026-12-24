@@ -243,6 +243,9 @@ final class AppEnvironment: ObservableObject {
             await self?.relockAfterBackgroundWake()
             self?.suspendAfterCall()
         }
+        calls?.onPersonActed = { [weak self] in
+            Task { await self?.personActedOnCall() }
+        }
         // The phone locking (heard while the app runs, in front or in its
         // last seconds in the background) closes the messages at once.
         NotificationCenter.default.addObserver(
@@ -1778,7 +1781,7 @@ extension AppEnvironment {
     /// over (`onCallOver`). A store of one tier stays locked until the
     /// person answers (`unlockToAnswer`): K1 would open its messages. One
     /// open already (the person is in the app) connects as before.
-    private func prepareForIncomingVoIPPush() async {
+    func prepareForIncomingVoIPPush() async {
         logger.log("[push]", .trace, "VoIP push: preparing")
         await bootstrap()
         guard let runtime else { return }
@@ -1794,6 +1797,8 @@ extension AppEnvironment {
             await relockAfterBackgroundWake()
         }
         guard (try? await runtime.api.storageStatus())?.isReadable == true else { return }
+        // a ring is not the person, as in `catchUpForPush`
+        if !isForeground { await IdleReport.shared.sayAgain(self) }
         await runtime.resumeAccounts()
         await runtime.networkChanged()
     }
@@ -2490,12 +2495,24 @@ extension AppEnvironment {
         await whileLetRun("after-call") {
             try? await Task.sleep(for: afterCallSuspendGrace)
             defer { afterCallSuspend = nil }
-            guard !Task.isCancelled, !isForeground, calls?.hasLiveCall != true, let runtime,
-                  (try? await runtime.api.storageStatus())?.isReadable == true
-            else { return }
+            guard !Task.isCancelled, !isForeground, calls?.hasLiveCall != true, let runtime else { return }
+            // before the store is asked: one the call opened is locked again, and the time is kept all the same
             await leaveScreen()
+            guard (try? await runtime.api.storageStatus())?.isReadable == true else { return }
             await suspendAccountsWhileAway()
         }
+    }
+
+    /// the person answered, declined or hung up a call, on the system's screen too: in use while they are in it, else
+    /// last active now. the Mac keeps its own away, as in `suspendAfterCall`
+    private func personActedOnCall() async {
+        #if !targetEnvironment(macCatalyst)
+            if isForeground || calls?.isPersonInCall == true {
+                await IdleReport.shared.cameBack(self)
+            } else {
+                await IdleReport.shared.wentAway(self, at: .now)
+            }
+        #endif
     }
 
     /// work done inside the time ios gives an app in the background, so it is not frozen halfway
@@ -2519,11 +2536,11 @@ extension AppEnvironment {
     }
 
     /// Not on screen (XEP-0352) and, while away, our presence says since
-    /// when (XEP-0319), sent ahead of a suspend.
+    /// when (XEP-0319), sent ahead of a suspend. The time moves only if the
+    /// person was here since it was last said.
     private func leaveScreen() async {
-        guard let runtime, isStoreOpen else { return }
-        await runtime.setApplicationActive(false)
-        await IdleReport.shared.wentAway(self, at: .now)
+        if let runtime, isStoreOpen { await runtime.setApplicationActive(false) }
+        if IdleReport.shared.inUse { await IdleReport.shared.wentAway(self, at: .now) }
     }
 
     private func suspendAccountsWhileAway() async {

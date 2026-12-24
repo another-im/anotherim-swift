@@ -24,6 +24,8 @@ struct ContactInfoScreen: View {
     @State private var showsRename = false
     @State private var showsOfflineCall = false
     @State private var showsQRCode = false
+    @State private var startsSecret = false
+    @State private var secretDevices: SecretDevices?
     @State private var nameDraft = ""
     @State private var sharing: AttachmentFileItem?
     @State private var media = ContactMediaShown()
@@ -40,6 +42,7 @@ struct ContactInfoScreen: View {
         KitForm {
             headSection
             factsSection
+            secretSection
             sharingSection
             lastSection
             ContactMediaSection(env: env, owner: viewModel.owner, peer: viewModel.peerJID, autoFetches: viewModel.isInRoster, shown: $media)
@@ -72,6 +75,11 @@ struct ContactInfoScreen: View {
         }
         .sharedSheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: viewModel.displayName, jid: viewModel.peerJID.rawValue)
+        }
+        .sharedSheet(item: $secretDevices) { devices in
+            SecretDeviceSheet(name: viewModel.displayName, devices: devices.list) { device in
+                startSecret { try await $0.otrStart($1, jid: "\($2)/\(device.resource)") }
+            }
         }
         .blockQuestion($blockQuestion)
         .sheet(item: $sharing) { item in
@@ -206,6 +214,13 @@ private extension ContactInfoScreen {
             if viewModel.showsAccount {
                 KitFactRow(caption: String(localized: "ContactInfo.account"), value: viewModel.owner.rawValue) { copy(viewModel.owner.rawValue) }
             }
+        }
+    }
+
+    var secretSection: some View {
+        Section {
+            KitActionRow(title: SecretWords.start, systemImage: "lock.fill", isWorking: startsSecret, action: askSecret)
+                .accessibilityIdentifier("contact.secret")
         }
     }
 
@@ -360,6 +375,40 @@ private extension ContactInfoScreen {
         let (owner, peer, name) = (viewModel.owner, viewModel.peerJID, viewModel.displayName)
         router.leaveModal(modal) { [env, chatPane] router in
             router.showChat(in: chatPane, owner: owner, peer: peer, .init(appEnv: env, owner: owner, peer: peer, displayName: name))
+        }
+    }
+
+    /// one device starts at once, several are asked about; a chat that cannot start says why in libtacky's own word
+    func askSecret() {
+        startSecret { api, owner, peer in
+            let resources = viewModel.isSelf ? [:] : try await api.presenceResources(owner, jid: peer).filter(\.value.isOnline)
+            let devices = SecretChat.devices(resources, tagged: viewModel.chatRow?.raw["otr_tagged"].boolValue == true)
+            if devices.isEmpty, !resources.isEmpty { throw SecretChatRefusal.unsupported }
+            if devices.count > 1 {
+                secretDevices = SecretDevices(list: devices)
+                return nil
+            }
+            return try await api.otrStart(owner, jid: devices.first.map { "\(peer)/\($0.resource)" } ?? peer)
+        }
+    }
+
+    /// the secret chat it answers opens as Open chat does
+    func startSecret(_ start: @escaping @MainActor (TackyAPI, String, String) async throws -> String?) {
+        guard !startsSecret else { return }
+        startsSecret = true
+        let (owner, peer, name) = (viewModel.owner, viewModel.peerJID, viewModel.displayName)
+        Task {
+            defer { startsSecret = false }
+            do {
+                guard let jid = try await start(env.api(), owner.rawValue, peer.rawValue) else { return }
+                let entry = env.heldChatRow?(owner, jid) ?? .secret(jid: jid, name: name)
+                router.leaveModal(modal) { [env, chatPane] router in
+                    guard let chat = ChatViewModel(appEnv: env, owner: owner, privateChat: entry) else { return }
+                    router.showChat(in: chatPane, chat)
+                }
+            } catch {
+                router.showStatusToast(.warning(title: SecretWords.error(error)))
+            }
         }
     }
 

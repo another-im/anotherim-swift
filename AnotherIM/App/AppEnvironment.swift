@@ -173,6 +173,8 @@ final class AppEnvironment: ObservableObject {
     private var afterCallSuspend: Task<Void, Never>?
     /// the background wakes for pushes that name no chat, running now
     private var pushWakes = 0
+    /// the lock after a background wake, while it is at work (`relockAfterBackgroundWake`)
+    private var relock: Task<Void, Never>?
     /// the time the call's last stanzas are given to go out before the sockets drop; none in the tests
     var afterCallSuspendGrace: Duration = .seconds(2)
     /// The Mac's sleep, wake and screen lock (`MacPowerEvents`) and its
@@ -1171,7 +1173,26 @@ extension AppEnvironment {
     /// `unlocked` on one from before the split; not while the person's own
     /// unlock runs, which opens it from `call`, nor under a push's wake still
     /// at work with the app away, which locks it itself as it ends.
+    ///
+    /// One at a time: a call's end asks twice at once (the ring's end and
+    /// the call's), and the second `storage lock` of two was refused by a
+    /// store the first had locked. Whoever asks meanwhile waits for the one
+    /// at work, which judges by how things stand when the store answers.
     private func relockAfterBackgroundWake() async {
+        if let relock {
+            await relock.value
+            return
+        }
+        let task = Task {
+            await relockNow()
+            // with its end, not after it: whoever asks next must not find a lock that is over
+            relock = nil
+        }
+        relock = task
+        await task.value
+    }
+
+    private func relockNow() async {
         var mayLock: Bool { (pushWakes == 0 || isForeground) && !pinGatePassed && !personUnlocking && calls?.hasLiveCall != true }
         guard mayLock, let runtime, let status = try? await runtime.api.storageStatus(), status == .unlocked || status == .call,
               // asked again: a push's wake, a ring or the person's unlock may have begun while the store answered

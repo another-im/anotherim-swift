@@ -2,7 +2,7 @@ import SwiftUI
 
 /// what a secret chat's buttons ask of libtacky
 enum SecretChatAct {
-    case accept, decline, cancel, restart, end, delete
+    case accept, decline, cancel, restart, end, delete, verify
 }
 
 /// in the composer's place while a secret chat takes no words: their request with its answers, our wait with Cancel,
@@ -46,7 +46,12 @@ struct SecretChatGate: View {
                     .buttonStyle(.kitPrimary)
                     .accessibilityIdentifier("chat.secret.restart")
 
-            case .keyChanged, .encrypted:
+            case .keyChanged:
+                Button(String(localized: "SecretChat.reviewKey", defaultValue: "Review key…")) { act(.verify) }
+                    .buttonStyle(.kitPrimary)
+                    .accessibilityIdentifier("chat.secret.review")
+
+            case .encrypted:
                 EmptyView()
             }
         }
@@ -63,5 +68,71 @@ struct SecretChatEmpty: View {
     var body: some View {
         KitEmptyState(title: SecretWords.with(name), systemImage: "lock.fill", message: SecretWords.lasts)
             .allowsHitTesting(false)
+    }
+}
+
+/// under the header while encrypted, one line at a time: a verification going on, what went wrong, else that nobody
+/// has verified yet; none once verified. a changed key has the whole gate
+struct SecretChatStrip: View {
+    @ObservedObject var secret: SecretSession
+    let name: String
+    let onVerify: () -> Void
+
+    static func isShown(_ secret: SecretSession) -> Bool {
+        secret.takesWords && (secret.check != .none || secret.failure != nil || secret.phase == .encrypted(.untrusted))
+    }
+
+    var body: some View {
+        if Self.isShown(secret) {
+            KitStrip {
+                switch secret.check {
+                case .asked(let question): line(SecretWords.asks(question, name: name), button: SecretWords.answer, onVerify)
+
+                case .running:
+                    ProgressView()
+                    words(String(localized: "SecretChat.strip.running", defaultValue: "Verifying…"))
+
+                case .succeeded: line(SecretWords.verified(name), close: secret.closeCheck)
+
+                case .failed:
+                    line(SecretWords.mismatch, button: SecretWords.tryAgain) {
+                        secret.closeCheck()
+                        onVerify()
+                    }
+
+                case .aborted: line(SecretWords.cancelled, close: secret.closeCheck)
+
+                case .none:
+                    if let failure = secret.failure {
+                        line(SecretWords.words(failure, name: name), close: secret.closeFailure)
+                    } else {
+                        line(String(localized: "SecretChat.strip.unverified", defaultValue: "Make sure it is \(name) at the other end"), button: SecretWords.verify, onVerify)
+                    }
+                }
+            }
+        }
+    }
+
+    private func words(_ text: String) -> some View {
+        Text(text)
+            .font(SharedStyle.Fonts.subheadline)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .lineLimit(3)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func line(_ text: String, button: String, _ action: @escaping () -> Void) -> some View {
+        words(text)
+        Button(button, action: action)
+            .buttonStyle(.kitChip)
+            .accessibilityIdentifier("chat.secret.verify")
+    }
+
+    @ViewBuilder
+    private func line(_ text: String, close: @escaping () -> Void) -> some View {
+        words(text)
+        KitCloseButton(action: close)
     }
 }

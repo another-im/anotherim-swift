@@ -25,6 +25,7 @@ struct ChatScreen: View {
     /// (ChatComposerField), which SwiftUI's focus does not reach, and a
     /// FocusState no SwiftUI field is bound to stays false.
     @State private var isInputFocused = false
+    @State private var showsSecretVerify = false
     /// On top: no page pushed over it in the pane (Esc is that page's).
     @State private var isOnTop = false
     @State private var hasAppeared = false
@@ -233,6 +234,12 @@ struct ChatScreen: View {
                 editingMessage = nil
                 replyingToMessage = nil
                 isInputFocused = false
+            }
+        }
+        .sharedSheet(isPresented: $showsSecretVerify) {
+            if let secret = viewModel.secret {
+                SecretVerifySheet(secret: secret, name: viewModel.title)
+                    .environmentObject(env)
             }
         }
         .sharedSheet(item: $historyMessage) { message in
@@ -946,6 +953,7 @@ private extension ChatScreen {
 
     var showsTopSurface: Bool {
         showsSecurityStatus || roomBanner != nil || viewModel.pins.current != nil || viewModel.contactRequest.asking != nil
+            || viewModel.secret.map(SecretChatStrip.isShown) == true
     }
 
     /// Everything above the history in one measured stack: its height is the
@@ -957,6 +965,9 @@ private extension ChatScreen {
             VStack(spacing: 0) {
                 ChatRequestBar(request: viewModel.contactRequest, chatName: viewModel.title, headerAddress: headerAddress) {
                     Task { await decline() }
+                }
+                if let secret = viewModel.secret {
+                    SecretChatStrip(secret: secret, name: viewModel.title) { secretAct(.verify) }
                 }
                 if showsSecurityStatus, let state = viewModel.securityState {
                     ChatScreenSecurityStatusView(
@@ -1785,6 +1796,9 @@ private extension ChatScreen {
         ]
         entries += notifyItems
         entries.append(.separator("secret"))
+        if secret.takesWords {
+            entries.append(.item(KitMenuItem(id: "secret.verify", title: SecretWords.verify, systemImage: "checkmark.shield") { secretAct(.verify) }))
+        }
         switch secret.phase {
         case .awaiting, .encrypted, .keyChanged:
             entries.append(.item(KitMenuItem(id: "secret.end", title: SecretWords.end, systemImage: "lock.open") { confirmSecret(.end) }))
@@ -1806,6 +1820,11 @@ private extension ChatScreen {
     }
 
     func secretAct(_ act: SecretChatAct) {
+        if act == .verify {
+            isInputFocused = false
+            showsSecretVerify = true
+            return
+        }
         let (owner, jid) = (viewModel.owner.rawValue, viewModel.chatJID)
         Task {
             do {
@@ -1816,6 +1835,7 @@ private extension ChatScreen {
                 case .cancel, .end: try await api.otrEnd(owner, jid: jid)
                 case .restart: _ = try await api.otrStart(owner, jid: jid)
                 case .delete: try await api.otrForget(owner, jid: jid)
+                case .verify: break
                 }
             } catch {
                 router.showStatusToast(.warning(title: SecretWords.error(error)))

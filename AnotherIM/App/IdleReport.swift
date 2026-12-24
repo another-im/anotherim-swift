@@ -11,7 +11,8 @@ import Foundation
 /// are suspended (libtacky's `set_idle` sends our presence at once), so a
 /// stream the server holds for XEP-0198 resumption shows contacts the
 /// stamp; the clear goes after they are resumed. libtacky keeps none across
-/// a restart, so a cold start is in use without a word.
+/// a restart or a close of the store, so the stamps are kept here, and a
+/// background wake says them again (`sayAgain`): it is not the person.
 ///
 /// Each account's `send_idle` is read when the app leaves: off, nothing is
 /// sent for it (and a stamp sent before it was turned off is cleared on the
@@ -19,12 +20,21 @@ import Foundation
 /// stamp.
 @MainActor
 final class IdleReport {
-    static let shared = IdleReport()
+    static let shared = IdleReport(defaults: .standard)
 
-    /// The accounts a stamp went to and has not been cleared for.
-    private(set) var stamped: Set<String> = []
+    private static let stampsKey = "idle.stamps"
 
-    init() {}
+    private let defaults: UserDefaults?
+    /// The accounts a stamp went to and has not been cleared for, each with its `timestamp_us`.
+    private(set) var stamps: [String: Int64] {
+        didSet { defaults?.set(stamps, forKey: Self.stampsKey) }
+    }
+
+    /// `defaults` nil keeps the stamps for this object's life only.
+    init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        stamps = defaults?.dictionary(forKey: Self.stampsKey) as? [String: Int64] ?? [:]
+    }
 
     /// The app went to the background: stamp this environment's enabled
     /// accounts, before their sockets are suspended.
@@ -42,12 +52,29 @@ final class IdleReport {
     func wentAway(at date: Date, accounts: [String], inCall: Bool, api: TackyAPI) async {
         guard !inCall else { return }
         let since = Self.microseconds(date)
-        stamped.formUnion(accounts)
+        stamps.merge(accounts.map { ($0, since) }) { _, new in new }
         for acc in accounts {
             // Back in front meanwhile (a quick return): the rest stays unsaid.
-            guard stamped.contains(acc) else { continue }
+            guard stamps[acc] != nil else { continue }
             await api.presenceSetIdle(acc, sinceMicroseconds: since)
         }
+    }
+
+    /// A background wake is about to connect: the stamps the person left go out as they were.
+    func sayAgain(_ env: AppEnvironment) async {
+        guard let api = try? env.api() else { return }
+        for account in env.accounts where account.enabled {
+            // turned off meanwhile on another device
+            guard env.privacySettings.accounts[account.bareJID]?.values.sendIdle != false,
+                  let since = stamps[account.bareJID.rawValue]
+            else { continue }
+            await api.presenceSetIdle(account.bareJID.rawValue, sinceMicroseconds: since)
+        }
+    }
+
+    /// The store is gone, and its accounts with it.
+    func forget() {
+        stamps = [:]
     }
 
     /// In use again, the sockets resumed: clear what was stamped.
@@ -57,10 +84,10 @@ final class IdleReport {
     }
 
     func cameBack(api: TackyAPI) async {
-        guard !stamped.isEmpty else { return }
-        let accounts = stamped
-        stamped = []
-        for acc in accounts.sorted() {
+        guard !stamps.isEmpty else { return }
+        let accounts = stamps.keys.sorted()
+        stamps = [:]
+        for acc in accounts {
             await api.presenceSetIdle(acc, sinceMicroseconds: 0)
         }
     }

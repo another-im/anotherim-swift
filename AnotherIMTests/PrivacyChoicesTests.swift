@@ -119,6 +119,16 @@ final class PrivacyChoicesTests: XCTestCase {
         XCTAssertEqual(transport.calls("presence", "set_idle").map { $0.args["acc"].stringValue }, [other])
     }
 
+    func testAWakeSaysTheStampAgainOnlyWhereItIsStillShared() async throws {
+        let (env, transport) = try await twoAccounts { acc in acc == "other@example.org" ? ["send_idle"] : [] }
+        let report = IdleReport()
+        let away = Date(timeIntervalSince1970: 1_700_000_000)
+        await report.wentAway(at: away, accounts: [account, other, "gone@example.org"], inCall: false, api: try env.api())
+        transport.clear()
+        await report.sayAgain(env)
+        XCTAssertEqual(transport.calls("presence", "set_idle").map(\.args), [["acc": .string(other), "since": .number(Double(IdleReport.microseconds(away)))]])
+    }
+
     // MARK: - Routes
 
     func testTheBlockedListsAccountsAreTheEnabledOnes() {

@@ -1155,9 +1155,10 @@ extension AppEnvironment {
     /// and no call on it any more, is locked again: at rest it is as locked
     /// as it was before the call came (H2). `call` on a split store,
     /// `unlocked` on one from before the split; not while the person's own
-    /// unlock runs, which opens it from `call`.
+    /// unlock runs, which opens it from `call`, nor under a push's wake still
+    /// at work with the app away, which locks it itself as it ends.
     private func relockAfterBackgroundWake() async {
-        guard !pinGatePassed, !personUnlocking, calls?.hasLiveCall != true, let runtime,
+        guard pushWakes == 0 || isForeground, !pinGatePassed, !personUnlocking, calls?.hasLiveCall != true, let runtime,
               let status = try? await runtime.api.storageStatus(), status == .unlocked || status == .call
         else { return }
         do {
@@ -1716,6 +1717,7 @@ extension AppEnvironment {
     }
 
     private func catchUpForPush(_ account: BareJID) async -> Bool {
+        let start = ContinuousClock.now
         pushWakes += 1
         await bootstrap()
         guard let runtime else {
@@ -1731,9 +1733,15 @@ extension AppEnvironment {
         }
         var settled = false
         if (try? await runtime.api.storageStatus())?.isReadable == true {
+            // the wake is not the person: the presence it connects with says away since when they left
+            if !isForeground {
+                await runtime.setApplicationActive(false)
+                await IdleReport.shared.sayAgain(self)
+            }
             await runtime.api.connResume(account.rawValue)
             await runtime.networkChanged()
             settled = await PushWake.settle(
+                limit: PushWake.limit - (.now - start),
                 isWanted: { !self.isForeground },
                 isSettled: { await runtime.isSettled(account) }
             )
@@ -1744,9 +1752,9 @@ extension AppEnvironment {
         }
         pushWakes -= 1
         // away again, so the server pushes the next message; the last of several wakes does it
-        guard pushWakes == 0, !isForeground, calls?.hasLiveCall != true else { return settled }
-        await leaveScreen()
-        await suspendAccountsWhileAway()
+        guard pushWakes == 0, calls?.hasLiveCall != true else { return settled }
+        if !isForeground { await suspendAccountsWhileAway() }
+        // in front too: the wake may have opened the store after the return had locked it
         await relockAfterBackgroundWake()
         return settled
     }
@@ -2274,6 +2282,7 @@ extension AppEnvironment {
         calls?.forgetCallers()
         showUnread([:])
         publicPush.forgetAll()
+        IdleReport.shared.forget()
     }
 
     private func saveMuteMirror(_ mirror: AppMuteMirror) {

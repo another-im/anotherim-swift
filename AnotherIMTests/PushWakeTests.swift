@@ -25,6 +25,16 @@ final class PushWakeTests: XCTestCase {
         XCTAssertFalse(settled)
     }
 
+    func testAStartThatTookAllTheTimeLeavesNoWait() async {
+        var asked = 0
+        let settled = await settle(limit: .seconds(-1)) {
+            asked += 1
+            return true
+        }
+        XCTAssertFalse(settled)
+        XCTAssertEqual(asked, 0)
+    }
+
     func testItEndsWhenTheAppComesToTheFront() async {
         var asked = 0
         let settled = await settle(isWanted: { asked < 3 }, isSettled: {
@@ -33,5 +43,128 @@ final class PushWakeTests: XCTestCase {
         })
         XCTAssertFalse(settled)
         XCTAssertEqual(asked, 3)
+    }
+}
+
+/// a whole wake over the fake backend, the app away
+extension TieredPinGateTests {
+    private nonisolated static let waker = "me@example.org"
+    private static let left = Date(timeIntervalSince1970: 1_700_000_000)
+
+    private struct Woken {
+        let env: AppEnvironment
+        let transport: FakeTransport
+        let store: TieredStore
+    }
+
+    /// an app that ios started in the background for the push: the store locked, one account, stamped when the person left
+    private func wokenApp() async throws -> Woken {
+        let store = TieredStore(status: "locked", split: true)
+        let (env, transport) = environment(store, FakePresence())
+        let answer = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": transport.answer(token, [.string(Self.waker)])
+            case "account get": transport.answer(token, ["jid": .string(Self.waker), "enabled": true])
+            default: answer?(frame)
+            }
+        }
+        await env.bootstrap()
+        await IdleReport.shared.wentAway(at: Self.left, accounts: [Self.waker], inCall: false, api: try env.api())
+        addTeardownBlock { await IdleReport.shared.forget() }
+        transport.clear()
+        return Woken(env: env, transport: transport, store: store)
+    }
+
+    private func connect(_ transport: FakeTransport) {
+        transport.emit("conn", "State", ["acc": .string(Self.waker), "state": "connected"])
+    }
+
+    func testAWakeLeavesTheLastActiveStampAsThePersonLeftIt() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let wake = Task { await env.handleSenderlessPush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count == 1 }
+        let order = transport.sentMethods
+        let resumed = try XCTUnwrap(order.firstIndex(of: "conn resume"))
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "presence set_idle")), resumed)
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "conn set_active")), resumed)
+
+        connect(transport)
+        let settled = await wake.value
+        XCTAssertTrue(settled)
+        XCTAssertEqual(transport.calls("presence", "set_idle").map(\.args), [["acc": .string(Self.waker), "since": .number(Double(IdleReport.microseconds(Self.left)))]])
+        XCTAssertEqual(transport.calls("conn", "set_active").map(\.args), [["active": .number(0)]])
+        XCTAssertEqual(IdleReport.shared.stamps, [Self.waker: IdleReport.microseconds(Self.left)], "cleared when the person is back")
+        XCTAssertEqual(app.store.status, "locked")
+    }
+
+    func testASceneBuiltInTheBackgroundDoesNotLockTheStoreUnderAWake() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let wake = Task { await env.handleSenderlessPush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count == 1 }
+        await env.handleScenePhase(.background)
+        XCTAssertEqual(app.store.status, "call")
+
+        connect(transport)
+        let settled = await wake.value
+        XCTAssertTrue(settled)
+        XCTAssertEqual(app.store.status, "locked", "the wake locks what it opened")
+    }
+
+    func testTheLastOfTwoWakesLocksTheStore() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let first = Task { await env.handleSenderlessPush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count == 1 }
+        connect(transport)
+        try await Task.sleep(for: .seconds(1))
+        let second = Task { await env.handleSenderlessPush(account: Self.waker) }
+        _ = await first.value
+        XCTAssertEqual(app.store.status, "call", "the second still needs it")
+        _ = await second.value
+        XCTAssertEqual(app.store.status, "locked")
+    }
+
+    func testComingToTheFrontLocksTheStoreUnderAWake() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let wake = Task { await env.handleSenderlessPush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count == 1 }
+        await env.handleScenePhase(.active)
+        XCTAssertEqual(app.store.status, "locked")
+        let settled = await wake.value
+        XCTAssertFalse(settled)
+        XCTAssertFalse(env.pinGatePassed)
+        XCTAssertEqual(app.store.status, "locked")
+    }
+
+    func testAStoreAWakeOpensAfterTheReturnIsLockedAsTheWakeEnds() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let answer = transport.onSend
+        let held = HeldFrame()
+        transport.onSend = { frame in
+            if frame.module == "storage", frame.method == "unlock" { held.frame = frame } else { answer?(frame) }
+        }
+        let wake = Task { await env.handleSenderlessPush(account: Self.waker) }
+        await waitUntil { held.frame != nil }
+        await env.handleScenePhase(.active)
+        if let frame = held.frame { answer?(frame) }
+        _ = await wake.value
+        XCTAssertEqual(transport.calls("storage", "lock").count, 1)
+        XCTAssertEqual(app.store.status, "locked")
+    }
+}
+
+private final class HeldFrame: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: FakeTransport.SentFrame?
+
+    var frame: FakeTransport.SentFrame? {
+        get { lock.withLock { held } }
+        set { lock.withLock { held = newValue } }
     }
 }

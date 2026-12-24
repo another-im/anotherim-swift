@@ -71,13 +71,20 @@ final class AppEnvironment: ObservableObject {
     private var regularPushTokenHex: String?
     private var voIPPushTokenHex: String?
     /// push for accounts on servers that are not ours (PublicPush.swift)
-    private lazy var publicPush = PublicPush { [logger] tags in
-        do {
-            try tags.save()
-        } catch {
-            logger.log("[push]", .error, "push tags save failed", error: error)
+    private lazy var publicPush: PublicPush = {
+        let push = PublicPush { [logger] tags in
+            do {
+                try tags.save()
+            } catch {
+                logger.log("[push]", .error, "push tags save failed", error: error)
+            }
         }
-    }
+        push.retry = { [weak self] account in
+            guard let self, let jid = try? BareJID(account), accounts.contains(where: { $0.enabled && $0.bareJID == jid }) else { return }
+            Task { await self.syncPushRegistration(for: jid) }
+        }
+        return push
+    }()
 
     private let runtime: XMPPRuntime?
     private let callKit: CallKitController
@@ -1163,8 +1170,10 @@ extension AppEnvironment {
     /// unlock runs, which opens it from `call`, nor under a push's wake still
     /// at work with the app away, which locks it itself as it ends.
     private func relockAfterBackgroundWake() async {
-        guard pushWakes == 0 || isForeground, !pinGatePassed, !personUnlocking, calls?.hasLiveCall != true, let runtime,
-              let status = try? await runtime.api.storageStatus(), status == .unlocked || status == .call
+        var mayLock: Bool { (pushWakes == 0 || isForeground) && !pinGatePassed && !personUnlocking && calls?.hasLiveCall != true }
+        guard mayLock, let runtime, let status = try? await runtime.api.storageStatus(), status == .unlocked || status == .call,
+              // asked again: a push's wake, a ring or the person's unlock may have begun while the store answered
+              mayLock
         else { return }
         do {
             try await runtime.api.storageLock()
@@ -1216,6 +1225,7 @@ extension AppEnvironment {
         closedWhileAway = false
         await attachments?.lock()
         await calls?.terminateActiveCall()
+        await endSecretChats()
         do {
             try await runtime?.api.storageLock()
         } catch {
@@ -1225,7 +1235,6 @@ extension AppEnvironment {
         await refreshAppState()
         clientScopeRevision &+= 1
     }
-        await endSecretChats()
 
     /// What the app keeps of the store's beside it, which a start over must not leave behind: the
     /// downloaded files, the avatar cache, the stickers' pictures and the callers' copy.
@@ -1253,7 +1262,15 @@ extension AppEnvironment {
         do {
             let runtime = try xmppRuntime()
             await calls?.terminateActiveCall()
+            // the servers would go on pushing for accounts that are no longer here, and the lock screen naming who
+            // writes to them: where the store is open the targets are withdrawn, given a moment to go out, and in any
+            // case the key their summaries are sealed to goes
+            if storageStatus?.isOpen == true, accounts.contains(where: \.enabled) {
+                for account in accounts where account.enabled { await disablePushRegistration(for: account.bareJID) }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             try await runtime.api.storageDestroy()
+            AppPushEncryption.reset()
             AppDeviceKey.reset()
             presence.reset()
             mainKeyHold.drop()
@@ -1504,6 +1521,8 @@ extension AppEnvironment {
             await attachments?.suspendAccount(bareJID)
         }
         await publishAccountsChange()
+        // its push targets went with the switch (`disablePushRegistration`)
+        if enabled { await syncPushRegistration(for: bareJID) }
     }
 
     /// Forget the account here; the server keeps it, and with `retiring` this device first leaves the account's
@@ -1514,6 +1533,14 @@ extension AppEnvironment {
         let runtime = try xmppRuntime()
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
+        }
+        if retiring, account.enabled {
+            do {
+                let done = try await runtime.api.omemoRetire(account.bareJID.rawValue)
+                logger.log("[omemo]", .trace, "device retired at sign-out", ["jid": account.bareJID.rawValue, "ok": done ? "1" : "0"])
+            } catch {
+                logger.log("[omemo]", .warn, "device not retired at sign-out", ["jid": account.bareJID.rawValue], error: error)
+            }
         }
         await disablePushRegistration(for: account.bareJID)
         await attachments?.suspendAccount(account.bareJID)
@@ -1536,14 +1563,6 @@ extension AppEnvironment {
 
     private func publishAccountsChange() async {
         _ = try? await reloadAccounts()
-        if retiring, account.enabled {
-            do {
-                let done = try await runtime.api.omemoRetire(account.bareJID.rawValue)
-                logger.log("[omemo]", .trace, "device retired at sign-out", ["jid": account.bareJID.rawValue, "ok": done ? "1" : "0"])
-            } catch {
-                logger.log("[omemo]", .warn, "device not retired at sign-out", ["jid": account.bareJID.rawValue], error: error)
-            }
-        }
         await refreshAppState()
     }
 }
@@ -1763,9 +1782,14 @@ extension AppEnvironment {
                 isWanted: { !self.isForeground },
                 isSettled: { await runtime.isSettled(account) }
             )
-            // with the messages open what is unread was told by name, or is muted; the call tier cannot tell a muted one
-            if settled, (try? await runtime.api.storageStatus())?.isOpen == true {
-                ChatNotificationWithdrawal.withdraw(threads: [AppPushThread.senderless(account: account.rawValue)])
+            // with the messages open what is unread was told by name, or is muted. the call tier tells only some of
+            // what comes, so there the push's own notice goes only when a message was judged just now: the push that
+            // trails a burst (apushd sends one as its 10 s close) is for messages the wake before has told of
+            if settled {
+                let isOpen = (try? await runtime.api.storageStatus())?.isOpen == true
+                if isOpen || localNotices.judgedLately(account: account.rawValue) {
+                    ChatNotificationWithdrawal.withdraw(threads: [AppPushThread.senderless(account: account.rawValue)])
+                }
             }
         }
         pushWakes -= 1
@@ -1963,9 +1987,19 @@ extension AppEnvironment {
             await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: voIPPushTokenHex)
         }
         guard let regularPushTokenHex else { return }
+        // for a server with a mod_apush of its own (`AppPushConfiguration.publicOptions`); without the key the bare
+        // target still goes
+        let envelopeKey: String?
+        do {
+            envelopeKey = try AppPushEncryption.publicKeyBase64()
+        } catch {
+            logger.log("[push]", .error, "push registration key failed", ["jid": account.rawValue], error: error)
+            envelopeKey = nil
+        }
         do {
             let registered = try await publicPush.register(
-                account.rawValue, node: regularPushTokenHex, module: AppPushConfiguration.pushModule, api: runtime.api
+                account.rawValue, node: regularPushTokenHex, module: AppPushConfiguration.pushModule, envelopeKey: envelopeKey,
+                api: runtime.api
             )
             #if DEBUG
                 if registered { AppPushDiagnosticsStore.recordRegistration(.regular, account: account.rawValue, success: true) }
@@ -1982,7 +2016,13 @@ extension AppEnvironment {
     private func disablePushRegistration(for account: BareJID) async {
         publicPush.forget(account: account.rawValue)
         guard let runtime else { return }
-        for node in [regularPushTokenHex, voIPPushTokenHex].compactMap({ $0 }) {
+        // before a token has come this launch, the ones declared last (`removeReplacedPushTarget`)
+        let defaults = UserDefaults.standard
+        let nodes = [
+            regularPushTokenHex ?? defaults.string(forKey: "push.declaredToken.regular"),
+            voIPPushTokenHex ?? defaults.string(forKey: "push.declaredToken.voIP")
+        ]
+        for node in nodes.compactMap({ $0 }) {
             await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
         }
         #if DEBUG
@@ -2213,6 +2253,8 @@ extension AppEnvironment {
         case .chatListItem(let entry):
             if let account = event.account {
                 noteMute(account: account, entry: entry)
+                // started again since the going away that ended it
+                if entry.isLiveSecret { secretsLeft.remove(SecretChat.key(account.rawValue, entry.jid)) }
             }
 
         case .settingChanged(let key, let value, _) where key == MessageStyling.settingKey && event.account == nil:
@@ -2253,8 +2295,6 @@ extension AppEnvironment {
         case .certificateUntrusted(let certificate):
             noteUntrustedCertificate(certificate)
 
-                // started again since the going away that ended it
-                if entry.isLiveSecret { secretsLeft.remove(SecretChat.key(account.rawValue, entry.jid)) }
         case .blockingChanged(let list):
             if let account = event.account { noteBlocked(account: account, list: list) }
 
@@ -2532,6 +2572,8 @@ extension AppEnvironment {
             // before the store is asked: one the call opened is locked again, and the time is kept all the same
             await leaveScreen()
             guard (try? await runtime.api.storageStatus())?.isReadable == true else { return }
+            // a push's wake still at work is connected for what it came for, and suspends as it ends (`catchUpForPush`)
+            guard pushWakes == 0, !isForeground else { return }
             await suspendAccountsWhileAway()
         }
     }
@@ -2680,6 +2722,7 @@ extension AppEnvironment {
               (try? await runtime.api.storageLockInfo())?.split == true
         else { return }
         closedWhileAway = true
+        await endSecretChats()
         do {
             let reply = try await runtime.api.storageCloseMain()
             if reply.closed != true {
@@ -2722,7 +2765,6 @@ extension AppEnvironment {
         awayBackgroundTask = .invalid
     }
 
-        await endSecretChats()
     /// Back in front after the messages closed while away: K2 from the hold
     /// opens them again (`unlock -mainKey` from `call`), with no prompt. A
     /// close still waiting (a call, a transfer) is cancelled instead. Where

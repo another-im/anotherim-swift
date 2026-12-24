@@ -75,6 +75,15 @@ enum AppPushEncryption {
         return try AppPushPayload(json: plaintext)
     }
 
+    /// The key goes, for a store that is destroyed: a server that still holds a registration of its accounts seals
+    /// to a key nobody has, and its pushes name nobody here. The next registration makes a new one.
+    static func reset() {
+        guard let accessGroup = AppSharedConfiguration.keychainAccessGroup else { return }
+        keyLock.lock()
+        defer { keyLock.unlock() }
+        AppSharedKeychain.deleteData(service: keychainService, account: keychainAccount, accessGroup: accessGroup)
+    }
+
     private static func privateKey(createIfMissing: Bool) throws -> Curve25519.KeyAgreement.PrivateKey {
         guard let accessGroup = AppSharedConfiguration.keychainAccessGroup else {
             throw AppPushEncryptionError.missingAccessGroup

@@ -11,8 +11,8 @@ import UserNotifications
 ///   is shown, the window in front too (js, as Gajim and Conversations): the
 ///   chat's name over the message, in a room "nick · room" as the push's.
 /// - `notify <Sealed>`: a message kept sealed while the messages are closed
-///   (a Mac's locked screen): who wrote and how many, as a push says it, by
-///   js's rules for it (`onSealed`).
+///   (a Mac's locked screen, a phone a push woke): who wrote and how many,
+///   as a push says it, by js's rules for it (`onSealed`).
 /// - `otr <Request>`: a contact asks for a secret chat. Nothing told of a secret chat names who it is with.
 /// - `notify <MissedCall>`: a call nobody here answered.
 ///
@@ -53,6 +53,9 @@ final class LocalNotices {
     private var sealed: [String: Int] = [:]
     /// the occupant ids messages came with, which their notices do not name (js `#seen`), by `messageKey`
     private var occupantIDs: [String: String] = [:]
+    /// per account, when a message of its was last judged here: told, left out for its mute, or read on another device
+    private var judged: [String: ContinuousClock.Instant] = [:]
+    var now: () -> ContinuousClock.Instant = { .now }
     private var eventsTask: Task<Void, Never>?
     private let logger = AppLogger()
 
@@ -108,6 +111,7 @@ final class LocalNotices {
 
         case .notifySealedRead(let chat):
             guard let account = event.account else { return }
+            judged[Self.key(account.rawValue)] = now()
             let jid = ChatEntry.stripJoin(chat)
             let thread = AppPushThread.identifier(account: account.rawValue, chat: jid, isPrivate: isPrivate(jid, account: account.rawValue))
             // the call tier names a private message read elsewhere by its room alone: what it told of the room's people goes too
@@ -132,16 +136,27 @@ final class LocalNotices {
             if gone?.kind == "secret" { await withdraw(Self.secretThread(account.rawValue, jid)) }
 
         case .accountRemoved:
-            if let account = event.account { chats[Self.key(account.rawValue)] = nil }
+            if let account = event.account {
+                chats[Self.key(account.rawValue)] = nil
+                judged[Self.key(account.rawValue)] = nil
+            }
 
         case .storageDestroyed:
             chats = [:]
             sealed = [:]
             occupantIDs = [:]
+            judged = [:]
 
         default:
             break
         }
+    }
+
+    /// Whether a message of the account was judged within `window`: a push that names no chat and comes this soon
+    /// after is taken to be about it (`AppEnvironment.catchUpForPush`).
+    func judgedLately(account: String, within window: Duration = PushWake.trail) -> Bool {
+        guard let at = judged[Self.key(account)] else { return false }
+        return now() - at <= window
     }
 
     /// A whole chat list, as read (`chatlist get`).
@@ -194,6 +209,7 @@ final class LocalNotices {
     private func post(_ event: TackyTypes.NotifyNotifyEvent) async {
         guard let raw = event.jid, !raw.isEmpty, !event.acc.isEmpty else { return }
         let account = event.acc
+        judged[Self.key(account)] = now()
         // a room's private message, `room@service/nick`, has a thread of its own
         let jid = ChatEntry.stripJoin(raw)
         let bare = AppPushThread.bareJID(jid)
@@ -224,6 +240,10 @@ final class LocalNotices {
         let words: String
         if isSecret {
             words = Self.secretBody
+        } else if !(event.unreadable ?? "").isEmpty {
+            // an OMEMO message this device has no key for or could not open (libtacky 1.5 tells of one, once a chat
+            // until it is read): its body is libtacky's placeholder, in English
+            words = String(localized: "Notice.unreadable", defaultValue: "Encrypted message this device can't read")
         } else if event.spoiler ?? false {
             // libtacky's body is a spoiler's hint, else the word "Spoiler", never its words (js notifications.ts)
             words = ChatMessagePreview.spoilerWord(text == "Spoiler" ? "" : text)
@@ -245,14 +265,17 @@ final class LocalNotices {
         ), account: account)
     }
 
-    /// js `onSealed`: a room alerts only where it is on every message, a
-    /// muted chat never, a room's private message unless the room is
-    /// silenced; our own message in a room, written on another device, is
-    /// the room read.
+    /// js `onSealed`: a room alerts only where it is on every message, or,
+    /// since libtacky 1.5 says so (`mention`), for a message that names us
+    /// where its mute lets mentions through; a muted chat never, a room's
+    /// private message unless the room is silenced; our own message in a
+    /// room, written on another device, is the room read. A message this
+    /// device has no key for is counted without a second alert (`quiet`).
     private func post(_ event: TackyTypes.NotifySealedEvent) async {
         let account = event.acc
         let bare = AppPushThread.bareJID(ChatEntry.stripJoin(event.chat))
         guard !account.isEmpty, !bare.isEmpty else { return }
+        judged[Self.key(account)] = now()
         if event.kind == "secret" {
             let mirror = mutes()
             if mirror.isAllMuted() || mirror.isMuted(account: account, jid: event.chat) { return }
@@ -275,7 +298,9 @@ final class LocalNotices {
         let muted = mirror.isMuted(account: account, jid: bare)
         switch event.kind {
         case "groupchat":
-            guard row?.isRoom == true, !muted else { return }
+            // by the mirror where the list has not been read yet: a wake finds the app just started
+            guard row?.isRoom ?? mirror.isRoom(bare) else { return }
+            if muted, !(event.mention == true && mirror.letsMentionsThrough(account: account, jid: bare)) { return }
 
         case "pm":
             if muted, !mirror.letsMentionsThrough(account: account, jid: bare) { return }
@@ -287,7 +312,10 @@ final class LocalNotices {
         sealed[thread] = count
         let title: String
         if event.kind == "chat" {
-            title = row?.name ?? Self.localPart(bare)
+            // the name the message gives its sender, as a gateway names its contacts: nobody vouched for it, so it
+            // comes with the address, as a stranger's does (`chat(account:entry:)`)
+            let said = (event.name ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
+            title = row?.name ?? (said.isEmpty ? Self.localPart(bare) : "\(said) (\(bare))")
         } else {
             let room = row?.name ?? Self.localPart(bare)
             title = nick.isEmpty ? room : "\(nick) · \(room)"
@@ -297,7 +325,7 @@ final class LocalNotices {
             thread: thread,
             title: title,
             body: AppPushTitle.body(count: count),
-            sound: !event.silent && row?.quiet != true,
+            sound: !event.silent && event.quiet != true && (row?.quiet != true || event.mention == true),
             ids: [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
         ), account: account)
     }

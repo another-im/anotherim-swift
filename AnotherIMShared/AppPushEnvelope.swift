@@ -28,6 +28,12 @@ enum AppPushEnvelope {
         return account.lowercased() == tagged.lowercased()
     }
 
+    /// Whether a push has a tag that names no account here: one turned off
+    /// or removed that its server still pushes for, or a tag made elsewhere.
+    static func namesNobody(_ payload: [AnyHashable: Any], tags: AppPushTags) -> Bool {
+        isTagged(payload) && account(of: payload, tags: tags) == nil
+    }
+
     private static func isTagged(_ payload: [AnyHashable: Any]) -> Bool {
         guard let tag = payload["apushTag"] else { return false }
         return (tag as? String)?.isEmpty != true

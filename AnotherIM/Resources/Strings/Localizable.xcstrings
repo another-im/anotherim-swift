@@ -11191,6 +11191,28 @@
         }
       }
     },
+    "Push.call" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming call"
+          }
+        }
+      }
+    },
+    "Push.videoCall" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming video call"
+          }
+        }
+      }
+    },
     "Push.someMessage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20532,6 +20554,17 @@
         }
       }
     },
+    "Muc2.voice.warning.noE2ee" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This voice channel is not encrypted. An admin can turn encryption on"
+          }
+        }
+      }
+    },
     "Muc2.voice.warning.notMember" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20550,17 +20583,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voice is unavailable right now"
-          }
-        }
-      }
-    },
-    "Muc2.voice.warning.noE2ee" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This voice channel is not encrypted. An admin can turn encryption on"
           }
         }
       }
@@ -21824,6 +21846,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edited: %@"
+          }
+        }
+      }
+    },
+    "Notice.unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted message this device can't read"
           }
         }
       }

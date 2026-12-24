@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         if case .callEnd(let end) = payload {
             logger.log("[push]", .trace, "call-end push", ["id": end.sessionID])
             await env.handleCallEndPush(end)
+            await AppPushCallNotice.withdraw(end)
             return .newData
         }
         guard case .read(let account, let chat) = payload else {
@@ -119,9 +120,12 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     ) {
         let thread = notification.request.content.threadIdentifier
         let options: UNNotificationPresentationOptions = notification.request.content.sound == nil ? [.banner, .list] : [.banner, .list, .sound]
+        let isCall = notification.request.content.userInfo[AppPushCallNotice.sessionKey] != nil
         Task { @MainActor in
-            // in front, the session tells of the message by name
-            completionHandler(env.chatLooking.isLooking(thread: thread) || AppPushThread.isSenderless(thread) ? [] : options)
+            // in front with the messages open, the session tells of the message by name and rings for the call;
+            // behind the lock screen nothing does, and the push's own notice is all there is
+            let told = (AppPushThread.isSenderless(thread) || isCall) && env.pinGatePassed && env.isStoreOpen
+            completionHandler(env.chatLooking.isLooking(thread: thread) || told ? [] : options)
         }
     }
 
@@ -160,5 +164,30 @@ enum AppPushReadWithdrawal {
             .map(\.request.identifier)
         guard !withdrawn.isEmpty else { return }
         center.removeDeliveredNotifications(withIdentifiers: withdrawn)
+    }
+}
+
+/// A call's notice goes when the call is over (a call-end push): answered
+/// or declined on another device it leaves nothing; given up by the caller
+/// it leaves "Missed call" under the caller's name, under the identifier
+/// LocalNotices gives a missed call, so the session's own notice of it
+/// takes its place.
+extension AppPushCallNotice {
+    static func withdraw(_ end: AppCallEndPush) async {
+        let center = UNUserNotificationCenter.current()
+        let delivered = await center.deliveredNotifications()
+        let rung = identifiers(of: end.sessionID, in: delivered.map { ($0.request.identifier, $0.request.content.userInfo) })
+        guard !rung.isEmpty else { return }
+        let shown = delivered.first { rung.contains($0.request.identifier) }?.request.content
+        center.removeDeliveredNotifications(withIdentifiers: rung)
+        guard end.reason == .retracted, let shown else { return }
+        let content = UNMutableNotificationContent()
+        content.title = shown.title
+        content.body = String(localized: "Calls.log.missed", defaultValue: "Missed call")
+        content.threadIdentifier = shown.threadIdentifier
+        content.userInfo = [AppNoticeFold.localKey: true, AppNoticeFold.idsKey: [String]()]
+        content.interruptionLevel = .passive
+        let identifier = LocalNotice.identifier(missedCall: end.sessionID, thread: shown.threadIdentifier)
+        try? await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
     }
 }

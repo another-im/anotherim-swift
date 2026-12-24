@@ -305,23 +305,6 @@ final class LocalNoticesTests: XCTestCase {
         XCTAssertEqual(center.posted.last?.body, AppPushTitle.body(count: 1))
     }
 
-    func testASealedRoomMessageAlertsOnlyOnEveryMessage() async throws {
-        var mirror = AppMuteMirror()
-        mirror.set(account: "me@example.org", jid: "den@rooms.example.org", until: "never", mentions: true)
-        let started = try await launch(mirror: mirror)
-        let notices = started.notices
-        let center = started.center
-        let transport = started.transport
-        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den", "nick": "me"]])
-        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false, "timestamp": 1])
-        await settle()
-        XCTAssertTrue(center.posted.isEmpty, "a room on mentions only stays quiet: a sealed message says no mention")
-        notices.mutes = { AppMuteMirror() }
-        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false, "timestamp": 2])
-        await waitUntil { await MainActor.run { center.posted.count == 1 } }
-        XCTAssertEqual(center.posted.first?.title, "bob · Den")
-    }
-
     // MARK: Looking
 
     func testAChatOnScreenIsShownOnlyWithTheAppInFront() async throws {
@@ -501,5 +484,119 @@ extension LocalNoticesTests {
         await settle()
         XCTAssertTrue(center.posted.isEmpty)
         XCTAssertTrue(center.removed.isEmpty)
+    }
+}
+
+/// what libtacky 1.5 tells of a message beyond who wrote
+extension LocalNoticesTests {
+    func testASealedRoomMessageAlertsOnlyOnEveryMessage() async throws {
+        var mirror = AppMuteMirror()
+        mirror.set(account: "me@example.org", jid: "den@rooms.example.org", until: "never", mentions: true)
+        let started = try await launch(mirror: mirror)
+        let notices = started.notices
+        let center = started.center
+        let transport = started.transport
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den", "nick": "me"]])
+        let sealedRoom: TackyArgs = [
+            "acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false,
+            "timestamp": 1
+        ]
+        transport.emit("notify", "Sealed", sealedRoom)
+        await settle()
+        XCTAssertTrue(center.posted.isEmpty, "a room on mentions only stays quiet for a message that names nobody")
+        var named = sealedRoom
+        named["mention"] = true
+        transport.emit("notify", "Sealed", named)
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.title, "bob · Den", "one that names us gets through, as libtacky 1.5 tells it")
+        var off = AppMuteMirror()
+        off.set(account: "me@example.org", jid: "den@rooms.example.org", until: "never", mentions: false)
+        notices.mutes = { off }
+        transport.emit("notify", "Sealed", named)
+        await settle()
+        XCTAssertEqual(center.posted.count, 1, "not through a room switched off")
+        notices.mutes = { AppMuteMirror() }
+        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false, "timestamp": 2])
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.posted.last?.title, "bob · Den")
+    }
+
+    /// a push woke the app and the chat list has not been read: the mirror, written by the launch before, knows the room
+    func testASealedRoomMessageIsToldBeforeTheChatListIsRead() async throws {
+        var mirror = AppMuteMirror()
+        mirror.setRooms(account: "me@example.org", ["den@rooms.example.org"])
+        let started = try await launch(mirror: mirror)
+        let center = started.center
+        let transport = started.transport
+        transport.emit("notify", "Sealed", [
+            "acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false,
+            "timestamp": 1
+        ])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.title, "bob · den")
+        transport.emit("notify", "Sealed", [
+            "acc": "me@example.org", "chat": "other@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false,
+            "timestamp": 2
+        ])
+        await settle()
+        XCTAssertEqual(center.posted.count, 1, "a room nobody here knows is not told of")
+    }
+
+    func testAMessageThisDeviceCannotReadIsToldInTheAppsWords() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["unreadable": "not_for_us", "body": "This message was not encrypted for this device."])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "Encrypted message this device can't read")
+    }
+
+    func testASealedMessageWithNoKeyForThisDeviceIsCountedWithoutASecondAlert() async throws {
+        let (center, transport) = try await start()
+        var sealed: TackyArgs = [
+            "acc": "me@example.org", "chat": "ann@example.org", "kind": "chat", "encrypted": true, "silent": false, "timestamp": 1,
+            "unreadable": "not_for_us"
+        ]
+        transport.emit("notify", "Sealed", sealed)
+        sealed["quiet"] = true
+        transport.emit("notify", "Sealed", sealed)
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.posted.map(\.sound), [true, false])
+        XCTAssertEqual(center.posted.last?.body, AppPushTitle.body(count: 2))
+    }
+
+    func testASealedMessageOfSomeoneNotListedIsUnderTheNameItCarries() async throws {
+        let (center, transport) = try await start()
+        let sealed: TackyArgs = [
+            "acc": "me@example.org", "chat": "1332845929@telegram.example.org", "kind": "chat", "encrypted": false, "silent": false,
+            "timestamp": 1, "name": " Bob\u{202E} Stone "
+        ]
+        transport.emit("notify", "Sealed", sealed)
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.title, "Bob Stone (1332845929@telegram.example.org)", "nobody vouched for it: with the address")
+        transport.emit("chatlist", "Item", [
+            "acc": "me@example.org", "item": ["jid": "1332845929@telegram.example.org", "kind": "chat", "name": "Robert", "source": "roster"]
+        ])
+        transport.emit("notify", "Sealed", sealed)
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.posted.last?.title, "Robert", "the list's own name stands")
+    }
+
+    func testAMessageJudgedIsRememberedForAWhile() async throws {
+        var mirror = AppMuteMirror()
+        mirror.set(account: "me@example.org", jid: "ann@example.org", until: "never", mentions: false)
+        let started = try await launch(mirror: mirror)
+        let notices = started.notices
+        var clock = ContinuousClock.now
+        notices.now = { clock }
+        XCTAssertFalse(notices.judgedLately(account: "me@example.org"))
+        started.transport.emit("notify", "Sealed", [
+            "acc": "Me@example.org", "chat": "ann@example.org", "kind": "chat", "encrypted": true, "silent": false, "timestamp": 1
+        ])
+        await waitUntil { await MainActor.run { notices.judgedLately(account: "me@example.org") } }
+        XCTAssertTrue(started.center.posted.isEmpty, "left out for its mute, and judged all the same")
+        XCTAssertFalse(notices.judgedLately(account: "other@example.org"))
+        clock += PushWake.trail
+        XCTAssertTrue(notices.judgedLately(account: "me@example.org"))
+        clock += .seconds(1)
+        XCTAssertFalse(notices.judgedLately(account: "me@example.org"))
     }
 }

@@ -87,6 +87,134 @@ final class PublicPushTests: XCTestCase {
         }
     }
 
+    func testARefusalIsAskedAgainWhenItsWaitIsOver() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            transport?.fail(token, "Too many registrations (resource-constraint)")
+        }
+        var waits: [TimeInterval] = []
+        var wake: CheckedContinuation<Void, Never>?
+        let push = PublicPush(tags: AppPushTags(), sleep: { delay in
+            waits.append(delay)
+            await withCheckedContinuation { wake = $0 }
+        }, save: { _ in })
+        var asked: [String] = []
+        push.retry = { asked.append($0) }
+
+        do {
+            _ = try await push.register(account, node: node, module: module, api: api, now: start)
+            XCTFail("the refusal should have thrown")
+        } catch {}
+        for _ in 0 ..< 100 where wake == nil { await Task.yield() }
+        XCTAssertEqual(waits, [60])
+        XCTAssertEqual(asked, [], "not before the wait is over")
+        XCTAssertFalse(push.isDue(account, node: node, module: module, now: start))
+        wake?.resume()
+        for _ in 0 ..< 100 where asked.isEmpty { await Task.yield() }
+        XCTAssertEqual(asked, [key])
+        XCTAssertTrue(push.isDue(account, node: node, module: module, now: start), "whatever the clock says")
+
+        // the next refusal waits twice as long; an account turned off is not asked for
+        wake = nil
+        do {
+            _ = try await push.register(account, node: node, module: module, api: api, now: start)
+            XCTFail("the refusal should have thrown")
+        } catch {}
+        for _ in 0 ..< 100 where wake == nil { await Task.yield() }
+        XCTAssertEqual(waits, [60, 120])
+        push.forget(account: account)
+        wake?.resume()
+        for _ in 0 ..< 100 { await Task.yield() }
+        XCTAssertEqual(asked, [key])
+    }
+
+    /// libtacky 1.5 answers the registration of a target removed meanwhile with an error.
+    func testAnAccountTurnedOffWhileItRegistersWaitsForNothingWhenTurnedOn() async throws {
+        let (api, transport) = try await makeAPI()
+        let push = PublicPush(tags: AppPushTags()) { _ in }
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            Task { @MainActor in
+                push.forget(account: "ann@example.org")
+                transport?.fail(token, "The target was removed before the push service answered")
+            }
+        }
+        let registered = try await push.register(account, node: node, module: module, api: api, now: start)
+        XCTAssertFalse(registered)
+        XCTAssertTrue(push.isDue(account, node: node, module: module, now: start), "no refusal to wait out")
+        XCTAssertEqual(push.tags, AppPushTags())
+    }
+
+    func testTheEnvelopeKeyGoesWithTheTargetAndANewOneIsDue() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in "" }
+        var saved = AppPushTags()
+        let push = PublicPush(tags: AppPushTags()) { saved = $0 }
+        _ = try await push.register(account, node: node, module: module, api: api, now: start)
+        XCTAssertEqual(transport.last("push", "set_public_target")?.args["options"], .null, "without a key the bare target")
+        // a registration from before there was a key is made again with it
+        XCTAssertTrue(push.isDue(account, node: node, module: module, envelopeKey: "S2V5", now: start))
+        let registered = try await push.register(account, node: node, module: module, envelopeKey: "S2V5", api: api, now: start)
+        XCTAssertTrue(registered)
+        XCTAssertEqual(
+            transport.last("push", "set_public_target")?.args["options"],
+            ["apushEncryptionPublicKey": "S2V5", "apushRead": "1", "apushCalls": "also"],
+            "no pushModule, which libtacky refuses there; a mod_apush with the key pushes no call to one that takes none"
+        )
+        XCTAssertEqual(saved.accounts[key]?.envelopeKey, "S2V5")
+        XCTAssertFalse(push.isDue(account, node: node, module: module, envelopeKey: "S2V5", now: start))
+        XCTAssertTrue(push.isDue(account, node: node, module: module, envelopeKey: "TmV3", now: start))
+    }
+
+    func testTagsWrittenBeforeThereWasAKeyAreRead() throws {
+        let old = Data(#"{"accounts":{"ann@example.org":{"tag":"t1","node":"a1b2","module":"anotherimIOSprod","registeredAt":0}},"own":[]}"#.utf8)
+        let tags = try JSONDecoder().decode(AppPushTags.self, from: old)
+        XCTAssertEqual(tags.accounts[key]?.tag, "t1")
+        XCTAssertNil(tags.accounts[key]?.envelopeKey)
+    }
+
+    func testATargetDeclaredOverTheServersOwnIsNotRemovedButDeclaredAgain() async throws {
+        let (api, transport) = try await makeAPI()
+        let push = PublicPush(tags: AppPushTags()) { _ in }
+        var asked: [String] = []
+        push.retry = { asked.append($0) }
+        push.note(services: [], account: account)
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            Task { @MainActor in
+                // a later sweep finds push.another.im among the server's services
+                push.note(services: ["push.another.im"], account: "ann@example.org")
+                XCTAssertEqual(push.way(of: "ann@example.org"), .own)
+                transport?.answer(token, "")
+            }
+        }
+        let registered = try await push.register(account, node: node, module: module, api: api, now: start)
+        XCTAssertFalse(registered)
+        for _ in 0 ..< 100 { await Task.yield() }
+        XCTAssertNil(transport.last("push", "remove_target"), "the same service and node are the own target's now")
+        XCTAssertEqual(asked, [key])
+    }
+
+    func testALateAnswerForAReplacedTokenChangesNothing() async throws {
+        let (api, transport) = try await makeAPI()
+        let push = PublicPush(tags: AppPushTags()) { _ in }
+        let (account, node, module, start) = (account, node, module, start)
+        let old = Task { try await push.register(account, node: node, module: module, api: api, now: start) }
+        await waitUntil { await MainActor.run { transport.calls("push", "set_public_target").count == 1 } }
+        let new = Task { try await push.register(account, node: "c3d4", module: module, api: api, now: start) }
+        await waitUntil { await MainActor.run { transport.calls("push", "set_public_target").count == 2 } }
+        let held = transport.calls("push", "set_public_target").compactMap(\.token)
+        XCTAssertEqual(held.count, 2)
+        transport.answer(held[1], "")
+        let newRegistered = try await new.value
+        transport.answer(held[0], "")
+        let oldRegistered = try await old.value
+        XCTAssertTrue(newRegistered)
+        XCTAssertFalse(oldRegistered)
+        XCTAssertEqual(push.tags.accounts[key]?.node, "c3d4")
+    }
+
     func testAnAccountForgottenWhileItRegistersIsWithdrawn() async throws {
         let (api, transport) = try await makeAPI()
         let push = PublicPush(tags: AppPushTags()) { _ in }
@@ -124,6 +252,13 @@ final class PublicPushTests: XCTestCase {
         XCTAssertTrue(AppPushEnvelope.believes(account: "bob@another.im", tagged: nil))
         XCTAssertTrue(AppPushEnvelope.believes(account: account, tagged: key))
         XCTAssertFalse(AppPushEnvelope.believes(account: "bob@another.im", tagged: key))
+
+        // a tag that names no account here is shown quiet, never as apushd's placeholder; a push with none as it came
+        XCTAssertTrue(AppPushEnvelope.namesNobody(["apushTag": "invented"], tags: tags))
+        XCTAssertTrue(AppPushEnvelope.namesNobody(["apushTag": 1], tags: tags))
+        XCTAssertFalse(AppPushEnvelope.namesNobody(["apushTag": tag], tags: tags))
+        XCTAssertFalse(AppPushEnvelope.namesNobody(["apushTag": ""], tags: tags))
+        XCTAssertFalse(AppPushEnvelope.namesNobody(["apushEncrypted": "AQ=="], tags: tags))
     }
 
     func testASenderlessNoticeHasAThreadOfItsAccount() {

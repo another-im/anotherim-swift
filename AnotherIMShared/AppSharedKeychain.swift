@@ -53,6 +53,10 @@ enum AppSharedKeychain {
         }
     }
 
+    static func deleteData(service: String, account: String, accessGroup: String? = nil) {
+        SecItemDelete(itemQuery(service: service, account: account, accessGroup: accessGroup) as CFDictionary)
+    }
+
     private static func itemQuery(service: String, account: String, accessGroup: String?) -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,

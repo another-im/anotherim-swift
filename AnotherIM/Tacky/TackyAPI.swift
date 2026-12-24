@@ -1290,9 +1290,20 @@ extension TackyAPI {
     }
 
     /// Register at a public App Server and declare the target there; throws
-    /// what the App Server or the account's server refused it with.
-    func pushSetPublicTarget(_ acc: String, serviceJID: String, node: String, module: String, tag: String) async throws {
-        _ = try await backend.request(TackyWire.Push.setPublicTarget(acc: acc, module: module, node: node, serviceJid: serviceJID, tag: tag))
+    /// what the App Server or the account's server refused it with. `options`
+    /// are the apush fields a server with a mod_apush of its own is sent
+    /// (libtacky 1.5: `apushEncryptionPublicKey`, `apushRead`, `apushCalls`).
+    func pushSetPublicTarget(
+        _ acc: String, serviceJID: String, node: String, module: String, tag: String, options: [String: String] = [:]
+    ) async throws {
+        _ = try await backend.request(TackyWire.Push.setPublicTarget(
+            acc: acc,
+            module: module,
+            node: node,
+            serviceJid: serviceJID,
+            options: options.isEmpty ? nil : options.mapValues(JSONValue.string),
+            tag: tag
+        ))
     }
 
     func pushRemoveTarget(_ acc: String, serviceJID: String, node: String) async {

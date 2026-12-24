@@ -36,6 +36,18 @@ enum AppPushTitle {
             : String(localized: "Push.newMessages", defaultValue: "\(count) new messages")
     }
 
+    /// A call told by a notice, where no PushKit token is registered (`PublicPush`): the caller as a message's
+    /// sender, by the roster's name or the address's local part.
+    static func callTitle(_ call: AppCallPush) -> String {
+        (call.name ?? localPart(AppPushThread.bareJID(call.sender))).withoutInvisibleControls
+    }
+
+    static func callBody(video: Bool) -> String {
+        video
+            ? String(localized: "Push.videoCall", defaultValue: "Incoming video call")
+            : String(localized: "Push.call", defaultValue: "Incoming call")
+    }
+
     /// A push that says neither who wrote nor how many: its server has no mod_apush.
     static func senderlessBody() -> String {
         String(localized: "Push.someMessage", defaultValue: "New message")
@@ -52,5 +64,15 @@ enum AppPushTitle {
     private static func localPart(_ jid: String) -> String {
         let bare = jid.split(separator: "/", maxSplits: 1).first.map(String.init) ?? jid
         return bare.split(separator: "@", maxSplits: 1).first.map(String.init) ?? bare
+    }
+}
+
+/// A call's notice (`NotificationService.showCall`) carries its session, so the call's end finds it.
+enum AppPushCallNotice {
+    static let sessionKey = "anotherimCall"
+
+    static func identifiers(of sessionID: String, in delivered: [(identifier: String, userInfo: [AnyHashable: Any])]) -> [String] {
+        guard !sessionID.isEmpty else { return [] }
+        return delivered.filter { $0.userInfo[sessionKey] as? String == sessionID }.map(\.identifier)
     }
 }

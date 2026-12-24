@@ -221,6 +221,46 @@ extension TieredPinGateTests {
         XCTAssertEqual(transport.calls("storage", "lock").count, 1)
     }
 
+    /// iOS froze the app before the close after the way out had its answers: the next wake closes the messages
+    func testAWakeClosesTheMessagesAStalledCloseLeftOpen() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        let answer = transport.onSend
+        let accounts: @Sendable (FakeTransport.SentFrame) -> Void = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": transport.answer(token, [.string(Self.waker)])
+            case "account get": transport.answer(token, ["jid": .string(Self.waker), "enabled": true])
+            default: answer?(frame)
+            }
+        }
+        transport.onSend = accounts
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+        await env.handleScenePhase(.active)
+        env.awayCloseWait = .milliseconds(60)
+        await env.handleScenePhase(.background)
+        // a backend at work on what came: it says nothing of the store while the close asks
+        transport.onSend = { frame in
+            if frame.module == "storage", frame.method == "status" { return }
+            accounts(frame)
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(store.status, "unlocked", "frozen with the messages open")
+        XCTAssertEqual(transport.calls("storage", "close_main").count, 0)
+
+        transport.onSend = accounts
+        let wake = Task { await env.handleWakePush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count >= 1 }
+        connect(transport)
+        _ = await wake.value
+        XCTAssertEqual(transport.calls("storage", "close_main").count, 1)
+        XCTAssertEqual(store.status, "call", "the messages are closed, the calls stay")
+        XCTAssertTrue(env.pinGatePassed, "and the return opens them with no prompt")
+    }
+
     func testAWakeUpInFrontOpensNothing() async throws {
         let app = try await wokenApp()
         await app.env.handleScenePhase(.active)

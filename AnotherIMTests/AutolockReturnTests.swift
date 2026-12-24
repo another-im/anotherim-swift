@@ -190,6 +190,36 @@ extension TieredPinGateTests {
         XCTAssertEqual(store.status, "unlocked", "open under the person who is reading")
         XCTAssertTrue(env.pinGatePassed)
     }
+
+    /// the same with the store's answers in time and the wait at the last step before the request, a secret chat's end
+    func testACloseStillEndingASecretChatWhenThePersonReturnsIsDropped() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+        await env.handleScenePhase(.active)
+        await env.handleScenePhase(.background)
+        let me = try BareJID("me@example.org")
+        env.heldLiveSecrets = { [(me, "ann@example.org/phone")] }
+        let answer = transport.onSend
+        let held = HeldStatus()
+        transport.onSend = { frame in
+            if frame.module == "otr", frame.method == "end", held.frame == nil { held.frame = frame } else { answer?(frame) }
+        }
+        transport.clear()
+        let closing = Task { await env.closeMainWhileAway() }
+        await waitUntil { held.frame != nil }
+        transport.onSend = answer
+        env.heldLiveSecrets = { [] }
+        await env.handleScenePhase(.active)
+        if let frame = held.frame { answer?(frame) }
+        await closing.value
+        XCTAssertTrue(transport.calls("storage", "close_main").allSatisfy { $0.args["cancel"].boolValue }, "none but the return's own cancel")
+        XCTAssertEqual(store.status, "unlocked")
+        XCTAssertTrue(env.pinGatePassed)
+    }
 }
 
 private final class HeldStatus: @unchecked Sendable {

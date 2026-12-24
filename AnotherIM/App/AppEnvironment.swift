@@ -184,6 +184,8 @@ final class AppEnvironment: ObservableObject {
     private var pushWakes = 0
     /// the lock after a background wake, while it is at work (`relockAfterBackgroundWake`)
     private var relock: Task<Void, Never>?
+    /// how long after the way out the messages close (`awayCloseDelay`); shorter in the tests
+    var awayCloseWait: Duration = AppEnvironment.awayCloseDelay
     /// the time the call's last stanzas are given to go out before the sockets drop; none in the tests
     var afterCallSuspendGrace: Duration = .seconds(2)
     /// The Mac's sleep, wake and screen lock (`MacPowerEvents`) and its
@@ -264,7 +266,10 @@ final class AppEnvironment: ObservableObject {
         calls?.onCallOver = { [weak self] in
             // the call was all that let a woken app run: iOS freezes it a moment after the call's end, the lock half
             // done and the accounts' sockets left open for a server that then pushes nothing until they time out
-            await self?.whileLetRun("call-over") { await self?.relockAfterBackgroundWake() }
+            await self?.whileLetRun("call-over") {
+                await self?.relockAfterBackgroundWake()
+                await self?.closeLeftOpen()
+            }
             self?.suspendAfterCall()
         }
         calls?.onPersonActed = { [weak self] in
@@ -1886,6 +1891,7 @@ extension AppEnvironment {
         if !isForeground { await suspendAccountsWhileAway() }
         // in front too: the wake may have opened the store after the return had locked it
         await relockAfterBackgroundWake()
+        await closeLeftOpen()
         return settled
     }
 
@@ -2590,6 +2596,8 @@ extension AppEnvironment {
     /// the window, and the server still hears we are not on screen.
     private func cameBack(onScreen: Bool = true) async {
         isForeground = true
+        // before anything is awaited: a close of the messages still on its way is the stay's, not this return's
+        returns &+= 1
         afterCallSuspend?.cancel()
         afterCallSuspend = nil
         calls?.setForeground(true)
@@ -2800,6 +2808,8 @@ extension AppEnvironment {
     /// a little under the half minute iOS gives it before it is suspended
     /// (a suspended app hears nothing, the phone's lock included).
     nonisolated static let awayCloseDelay: Duration = .seconds(20)
+    /// What the close is given before the background time goes back: iOS allows some 30 s from the way out.
+    nonisolated static let awayCloseBound: Duration = .seconds(6)
 
     /// The messages close while nobody can be looking at them, as on Android
     /// (DeviceLock.kt): when the phone locks, or after the app has stayed
@@ -2824,6 +2834,11 @@ extension AppEnvironment {
         else { return }
         closedWhileAway = true
         await endSecretChats()
+        // and once more before the request itself: the secret chats' ends are waited for too
+        guard asked == returns, closedWhileAway else {
+            if asked != returns { logger.log("[storage]", .info, "back before the messages closed: they stay open") }
+            return
+        }
         do {
             let reply = try await runtime.api.storageCloseMain()
             if reply.closed != true {
@@ -2837,21 +2852,45 @@ extension AppEnvironment {
 
     /// The close after a stay in the background, inside the time iOS gives
     /// the app (a background task); coming back first cancels it.
+    ///
+    /// The time is given back when it is asked back and no later than
+    /// `awayCloseBound` after the close began, whatever the backend has
+    /// answered: iOS kills an app that holds a background task past its
+    /// end, and one whose backend was at work did not answer `storage
+    /// status` in the ten seconds left, was killed 31 s after it went away
+    /// and came back locked. Frozen with the messages open is the lesser
+    /// harm: the close goes on if its answers come when the process next
+    /// runs, a wake closes what was left open (`closeLeftOpen`), and the
+    /// return judges the auto-lock by the app's own count.
     private func scheduleAwayClose() {
         guard pinGatePassed, mainKeyHold.isHeld else { return }
         cancelAwayClose()
         awayBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "close-messages") { [weak self] in
-            Task { @MainActor [weak self] in
-                await self?.closeMainWhileAway()
-                self?.endAwayBackgroundTask()
-            }
+            // at once: there is no time left to ask the store anything
+            MainActor.assumeIsolated { self?.endAwayBackgroundTask() }
         }
         awayCloseTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.awayCloseDelay)
+            try? await Task.sleep(for: self?.awayCloseWait ?? Self.awayCloseDelay)
             guard !Task.isCancelled else { return }
+            let bound = Task { [weak self] in
+                do { try await Task.sleep(for: Self.awayCloseBound) } catch { return }
+                self?.logger.log("[storage]", .warn, "the messages are slow to close: the background time is given back")
+                self?.endAwayBackgroundTask()
+            }
             await self?.closeMainWhileAway()
+            bound.cancel()
             self?.endAwayBackgroundTask()
         }
+    }
+
+    /// A wake finds the messages open long after the app went away: the
+    /// close that was due did not get its answers before iOS froze the app.
+    /// Done as the wake ends, with nothing else of it running.
+    private func closeLeftOpen() async {
+        guard !isForeground, pinGatePassed, !closedWhileAway, pushWakes == 0, calls?.hasLiveCall != true,
+              let since = backgroundedAt, ContinuousClock.now - since >= awayCloseWait
+        else { return }
+        await closeMainWhileAway()
     }
 
     private func cancelAwayClose() {

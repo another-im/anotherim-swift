@@ -446,6 +446,18 @@ extension ChatsListViewModel {
         return ChatEntry(.object(fields))
     }
 
+    /// a secret chat they ask for goes by when they asked, as by a message, until the request or the talk is over:
+    /// libtacky dates one with messages by its last message alone
+    nonisolated static func lifted(_ entry: ChatEntry, over old: ChatEntry?, now: Date = Date()) -> ChatEntry {
+        guard entry.isAskingSecret || entry.isLiveSecret else { return entry }
+        let isNew = entry.isAskingSecret && old?.isAskingSecret != true
+        let activity = isNew ? Int64(now.timeIntervalSince1970 * 1_000_000) : old?.lastActivity ?? 0
+        guard activity > entry.lastActivity else { return entry }
+        var fields = entry.raw.objectValue
+        fields["last_activity"] = .number(Double(activity))
+        return ChatEntry(.object(fields))
+    }
+
     /// The row with its history gone from view: no tail, no date.
     nonisolated static func withoutTail(_ entry: ChatEntry) -> ChatEntry {
         var fields = entry.raw.objectValue
@@ -567,7 +579,8 @@ private extension ChatsListViewModel {
         // A row read again unchanged stays the reading the screen holds.
         let held = allChats[owner] ?? [:]
         var rows: [String: ChatListItem] = [:]
-        for entry in entries where !entry.jid.isEmpty {
+        for read in entries where !read.jid.isEmpty {
+            let entry = ChatsListViewModel.lifted(read, over: held[read.jid]?.entry)
             if let old = held[entry.jid], old.entry == entry {
                 rows[entry.jid] = old
             } else {
@@ -812,7 +825,9 @@ private extension ChatsListViewModel {
         case .item(let entry):
             guard !entry.jid.isEmpty else { return }
             let old = allChats[owner]?[entry.jid]?.entry
-            allChats[owner, default: [:]][entry.jid] = ChatListItem(owner: owner, entry: ChatsListViewModel.merged(entry, over: old))
+            allChats[owner, default: [:]][entry.jid] = ChatListItem(
+                owner: owner, entry: ChatsListViewModel.lifted(ChatsListViewModel.merged(entry, over: old), over: old)
+            )
 
         case .remove(let jid):
             allChats[owner]?.removeValue(forKey: jid)

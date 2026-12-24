@@ -117,8 +117,8 @@ final class AppEnvironment: ObservableObject {
     private let attachments: AttachmentService?
     private var networkChangeMonitor: NetworkChangeMonitor?
     private var isForeground = false
-    /// the scene is `.active` (ChatLooking's app in front)
-    private var sceneActive = false
+    /// what the scene last said it is, `.active` being ChatLooking's app in front; nil before it said anything
+    private var scenePhase: ScenePhase?
     private var muteMirror = AppMuteMirror.load()
     private var lastPromptWork: Task<Void, Never>?
     private var unreadDue: AppUnreadMirror?
@@ -2398,7 +2398,9 @@ extension AppEnvironment {
 
 // MARK: - Lifecycle
 extension AppEnvironment {
-    func handleScenePhase(_ phase: ScenePhase) async {
+    /// `atLaunch`: the phase the first screen was drawn in, old by the end of the launch if the scene has changed since
+    func handleScenePhase(_ phase: ScenePhase, atLaunch: Bool = false) async {
+        if atLaunch, scenePhase != nil { return }
         #if targetEnvironment(macCatalyst)
         // In line with the power events: a wake or an unlock and the
         // window's `.active` can come together, and two `cameBack`s at once
@@ -2410,7 +2412,7 @@ extension AppEnvironment {
     }
 
     private func applyScenePhase(_ phase: ScenePhase) async {
-        sceneActive = phase == .active
+        scenePhase = phase
         updateLooking()
         switch phase {
         case .active:
@@ -2581,7 +2583,7 @@ extension AppEnvironment {
 
     /// The chats on screen are looked at only with the scene active and, on a Mac, the screen unlocked and awake.
     private func updateLooking() {
-        chatLooking.setInFront(sceneActive && macPower.isAtTheMac)
+        chatLooking.setInFront(scenePhase == .active && macPower.isAtTheMac)
     }
 
     /// One step of the Mac's lifecycle after the one before it.

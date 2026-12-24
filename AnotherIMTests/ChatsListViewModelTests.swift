@@ -389,3 +389,45 @@ final class ChatsListViewModelTests: XCTestCase {
         XCTAssertFalse(ChatsListViewModel.isListed(ChatEntry(["jid": "a@example.org", "last_activity": 5, "closed": 1])))
     }
 }
+
+// MARK: - Secret chats
+
+extension ChatsListViewModelTests {
+    private func secretRow(_ state: String) -> JSONValue {
+        var fields = row("ann@example.org/Phone", activity: 100, text: "old").objectValue
+        fields["kind"] = "secret"
+        fields["otr_state"] = .string(state)
+        return .object(fields)
+    }
+
+    func testARequestForASecretChatLiftsItsRowUntilItIsOver() async throws {
+        let secret = "ann@example.org/Phone"
+        let server = ChatListServer()
+        server.rows = [row("bob@example.org", activity: 300, text: "b"), row("carol@example.org", activity: 200, text: "c"), secretRow("finished")]
+        let (model, transport) = try await model(server)
+        XCTAssertEqual(rows(model).last?.jid, secret)
+
+        let asked = Int64(Date().timeIntervalSince1970 * 1_000_000)
+        item(transport, secretRow("pending"))
+        await eventually { rows(model).first?.jid == secret }
+        let lifted = try XCTUnwrap(entry(model, secret)).lastActivity
+        XCTAssertGreaterThanOrEqual(lifted, asked)
+        XCTAssertEqual(entry(model, secret)?.lastMessage?.content?.body, "old")
+
+        // said again, read again and accepted, it keeps the time it was asked at
+        server.rows[2] = secretRow("pending")
+        server.rows.append(row("dave@example.org", activity: 50, text: "d"))
+        item(transport, secretRow("pending"))
+        transport.emit("chatlist", "Changed", ["acc": .string(account)])
+        await eventually { entry(model, "dave@example.org") != nil }
+        XCTAssertEqual(entry(model, secret)?.lastActivity, lifted)
+        item(transport, secretRow("encrypted"))
+        await eventually { entry(model, secret)?.isLiveSecret == true }
+        XCTAssertEqual(entry(model, secret)?.lastActivity, lifted)
+
+        // over, it goes by its last message again
+        item(transport, secretRow("finished"))
+        await eventually { entry(model, secret)?.lastActivity == 100 }
+        XCTAssertEqual(rows(model).map(\.jid), ["bob@example.org", "carol@example.org", secret, "dave@example.org"])
+    }
+}

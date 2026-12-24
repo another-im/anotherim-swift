@@ -4,7 +4,8 @@ import Foundation
 /// (AppEnvironment.handleSenderlessPush): until the account is connected and
 /// what it missed has come.
 enum PushWake {
-    /// iOS gives about half a minute; the rest is for going away again.
+    /// iOS gives about half a minute from the push; the rest is for going
+    /// away again. The app's start is taken off it.
     static let limit: Duration = .seconds(20)
     /// Connected and not catching up for this long: the messages a resumed
     /// session was owed come with no bracket around them.

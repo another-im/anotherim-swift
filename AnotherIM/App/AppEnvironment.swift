@@ -1717,6 +1717,7 @@ extension AppEnvironment {
     }
 
     private func catchUpForPush(_ account: BareJID) async -> Bool {
+        let start = ContinuousClock.now
         pushWakes += 1
         await bootstrap()
         guard let runtime else {
@@ -1740,6 +1741,7 @@ extension AppEnvironment {
             await runtime.api.connResume(account.rawValue)
             await runtime.networkChanged()
             settled = await PushWake.settle(
+                limit: PushWake.limit - (.now - start),
                 isWanted: { !self.isForeground },
                 isSettled: { await runtime.isSettled(account) }
             )

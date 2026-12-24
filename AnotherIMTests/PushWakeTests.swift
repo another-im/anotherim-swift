@@ -25,6 +25,16 @@ final class PushWakeTests: XCTestCase {
         XCTAssertFalse(settled)
     }
 
+    func testAStartThatTookAllTheTimeLeavesNoWait() async {
+        var asked = 0
+        let settled = await settle(limit: .seconds(-1)) {
+            asked += 1
+            return true
+        }
+        XCTAssertFalse(settled)
+        XCTAssertEqual(asked, 0)
+    }
+
     func testItEndsWhenTheAppComesToTheFront() async {
         var asked = 0
         let settled = await settle(isWanted: { asked < 3 }, isSettled: {

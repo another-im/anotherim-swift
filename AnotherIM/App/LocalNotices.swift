@@ -459,19 +459,47 @@ extension LocalNotices {
 
     /// By the chat's mute like a message (HANDBOOK notify <MissedCall>), a notice of its own in the chat's thread.
     private func post(_ event: TackyTypes.NotifyMissedCallEvent) async {
-        let account = event.acc
+        let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
         let bare = AppPushThread.bareJID(event.jid)
-        guard !account.isEmpty, !bare.isEmpty else { return }
+        await tellMissedCall(
+            account: event.acc, jid: bare, sid: event.sid, video: event.video, name: nick.isEmpty ? "" : "\(nick) (\(bare))"
+        )
+    }
+
+    /// A call that rang on this device and that nobody answered, as CallsModel saw it end. libtacky tells of a
+    /// missed call from an account's full session alone (`notify <MissedCall>`), so one that rang while the
+    /// messages were closed, the phone locked, left nothing behind. Told here by the same rule and under the same
+    /// identifier, once: whichever of the two comes second finds it told.
+    func missedCall(account: String, jid: String, sid: String, video: Bool, name: String) async {
+        let said = name.withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
+        await tellMissedCall(account: account, jid: AppPushThread.bareJID(jid), sid: sid, video: video, name: said)
+    }
+
+    /// A "Missed call" someone else left for the call (the call-end push's, `AppPushCallNotice.withdraw`).
+    func missedCallTold(_ identifier: String) {
+        toldHere.noteCall(identifier, at: Date())
+        keepTold()
+    }
+
+    /// `name`: what to call the caller where the chat list has no row for them (the messages closed), "" for none.
+    private func tellMissedCall(account: String, jid bare: String, sid: String, video: Bool, name: String) async {
+        guard !account.isEmpty, !bare.isEmpty, !sid.isEmpty else { return }
+        let thread = AppPushThread.identifier(account: account, chat: bare)
+        let identifier = LocalNotice.identifier(missedCall: sid, thread: thread)
+        // noted before anything is awaited: the session's word of the same call may be the next event
+        guard !toldHere.toldCall(identifier) else { return }
+        toldHere.noteCall(identifier, at: Date())
+        keepTold()
         let mirror = mutes()
         if mirror.isAllMuted() || mirror.isMuted(account: account, jid: bare) { return }
-        let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = chat(account: account, jid: bare)?.name ?? (nick.isEmpty ? Self.localPart(bare) : "\(nick) (\(bare))")
-        let thread = AppPushThread.identifier(account: account, chat: bare)
+        // left by the call-end push of a server that sends one, the app not running then
+        if await center.delivered().contains(where: { $0.identifier == identifier }) { return }
+        let title = chat(account: account, jid: bare)?.name ?? (name.isEmpty ? Self.localPart(bare) : name)
         await deliver(LocalNotice(
-            identifier: LocalNotice.identifier(missedCall: event.sid, thread: thread),
+            identifier: identifier,
             thread: thread,
             title: title,
-            body: event.video
+            body: video
                 ? String(localized: "Calls.row.missedVideo", defaultValue: "Missed video call")
                 : String(localized: "Calls.log.missed", defaultValue: "Missed call"),
             sound: true,

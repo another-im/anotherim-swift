@@ -13,6 +13,8 @@ extension CallsModel {
 
         let callKitID: UUID
         let peer: BareJID
+        /// the account the push was for, "" from a server that does not say
+        var account = ""
         /// the push's media had video: the ring says so, as the offer will
         let isVideo: Bool
         /// The push named the caller from the server's roster: a contact.
@@ -45,6 +47,7 @@ extension CallsModel {
 
         var pending = PendingVoIPPush(callKitID: UUID(), peer: peer, isVideo: push.media.contains(.video))
         pending.isVouched = push.name != nil
+        pending.account = push.account
         pendingVoIPPushes[sid] = pending
         do {
             try await callKit.reportIncoming(callID: pending.callKitID, name: push.name ?? peer.rawValue, video: pending.isVideo)
@@ -102,6 +105,9 @@ extension CallsModel {
             pending.timeout = nil
             ringWatch.endedElsewhere(sid, at: now())
             dropPendingVoIPPush(pending, reason: Self.callKitReason(outcome, direction: .incoming))
+            if outcome == .missed, pending.action == nil {
+                tellMissed(sid: sid, account: end.account.isEmpty ? pending.account : end.account, peer: pending.peer, video: pending.isVideo)
+            }
             ringEnded(sid)
             return hasCallKitCall
         }
@@ -119,6 +125,16 @@ extension CallsModel {
             ringEnded(sid)
         }
         return hasCallKitCall
+    }
+
+    /// A call that rang here is over and nobody answered it, here or on another device: told once
+    /// (`onMissedCall`), under the roster's name where the mirror has one. Not one the person declined or
+    /// answered, nor a stranger's that never rang; a push that names no account is of no chat to tell it in.
+    func tellMissed(sid: String, account: String, peer: BareJID, video: Bool, name: String? = nil) {
+        guard !account.isEmpty, let onMissedCall else { return }
+        let known = name ?? callers.name(peer.rawValue, account: account) ?? ""
+        let ring = MissedRing(sid: sid, account: account, peer: peer.rawValue, video: video, name: known == peer.rawValue ? "" : known)
+        Task { await onMissedCall(ring) }
     }
 
     /// The name a call-end push's placeholder call is reported under, for the Recents entry it leaves: the roster's

@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         if case .callEnd(let end) = payload {
             logger.log("[push]", .trace, "call-end push", ["id": end.sessionID])
             await env.handleCallEndPush(end)
-            await AppPushCallNotice.withdraw(end)
+            if let left = await AppPushCallNotice.withdraw(end) { env.localNotices.missedCallTold(left) }
             return .newData
         }
         guard case .read(let account, let chat) = payload else {
@@ -189,14 +189,16 @@ enum AppPushReadWithdrawal {
 /// LocalNotices gives a missed call, so the session's own notice of it
 /// takes its place.
 extension AppPushCallNotice {
-    static func withdraw(_ end: AppCallEndPush) async {
+    /// The identifier of the "Missed call" it left, nil for none.
+    @discardableResult
+    static func withdraw(_ end: AppCallEndPush) async -> String? {
         let center = UNUserNotificationCenter.current()
         let delivered = await center.deliveredNotifications()
         let rung = identifiers(of: end.sessionID, in: delivered.map { ($0.request.identifier, $0.request.content.userInfo) })
-        guard !rung.isEmpty else { return }
+        guard !rung.isEmpty else { return nil }
         let shown = delivered.first { rung.contains($0.request.identifier) }?.request.content
         center.removeDeliveredNotifications(withIdentifiers: rung)
-        guard end.reason == .retracted, let shown else { return }
+        guard end.reason == .retracted, let shown else { return nil }
         let content = UNMutableNotificationContent()
         content.title = shown.title
         content.body = String(localized: "Calls.log.missed", defaultValue: "Missed call")
@@ -205,5 +207,6 @@ extension AppPushCallNotice {
         content.interruptionLevel = .passive
         let identifier = LocalNotice.identifier(missedCall: end.sessionID, thread: shown.threadIdentifier)
         try? await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+        return identifier
     }
 }

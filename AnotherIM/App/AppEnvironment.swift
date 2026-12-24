@@ -270,6 +270,12 @@ final class AppEnvironment: ObservableObject {
         calls?.onPersonActed = { [weak self] in
             Task { await self?.personActedOnCall() }
         }
+        calls?.onMissedCall = { [weak self] ring in
+            // as the call's end: the ring was all that let a woken app run
+            await self?.whileLetRun("missed-call") {
+                await self?.localNotices.missedCall(account: ring.account, jid: ring.peer, sid: ring.sid, video: ring.video, name: ring.name)
+            }
+        }
         // The phone locking (heard while the app runs, in front or in its
         // last seconds in the background) closes the messages at once.
         NotificationCenter.default.addObserver(

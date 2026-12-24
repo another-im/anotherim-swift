@@ -97,6 +97,18 @@ final class CallsModel: ObservableObject {
     var onCallOver: (() async -> Void)?
     /// The person answered, declined or hung up; never a ring that ran out or was ended elsewhere.
     var onPersonActed: (() -> Void)?
+    /// A call rang here and nobody answered: the caller gave up, or it rang out (`LocalNotices.missedCall`).
+    var onMissedCall: ((MissedRing) async -> Void)?
+
+    /// A call that rang on this device and was not answered, on any.
+    struct MissedRing: Equatable, Sendable {
+        let sid: String
+        let account: String
+        let peer: String
+        let video: Bool
+        /// the roster's name for the caller, "" for none
+        let name: String
+    }
 
     /// From an answer to the call's propose arriving: the store opened, the accounts connected, the archive caught up.
     static let answeredPushTimeout: Duration = .seconds(30)

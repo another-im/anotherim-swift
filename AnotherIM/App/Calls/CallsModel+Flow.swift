@@ -509,9 +509,17 @@ extension CallsModel {
             // retracted, as the archive says at connect, told to CallKit as such
             pending.timeout?.cancel()
             dropPendingVoIPPush(pending, reason: failed ? .failed : Self.callKitReason(outcome, direction: .incoming))
+            if outcome == .missed, pending.action == nil, call?.id != sid {
+                tellMissed(sid: sid, account: pending.account, peer: pending.peer, video: pending.isVideo)
+            }
         }
         guard var call, call.id == sid, call.isLive else { return }
         let neverShown = call.isRingingIn
+        // the caller gave up or the ring ran out. the backend's full session tells of it by itself; its call
+        // session, all there is while the messages are closed, does not
+        if neverShown, outcome == .missed, call.direction == .incoming {
+            tellMissed(sid: sid, account: call.account.rawValue, peer: call.peer, video: ledger.offeredVideo, name: call.name)
+        }
         call.phase = .ended(CallEnd(outcome: outcome, reason: reason, failed: failed, at: Date()))
         call.isSelfViewRendering = false
         call.isPeerVideoRendering = false

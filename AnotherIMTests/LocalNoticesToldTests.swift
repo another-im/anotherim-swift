@@ -224,3 +224,67 @@ extension LocalNoticesTests {
         XCTAssertTrue(mirror.calls.isEmpty)
     }
 }
+
+/// a call that rang while the messages were closed: libtacky's call session tells of no missed call, so the app does
+extension LocalNoticesTests {
+    private func missed(_ transport: FakeTransport, sid: String = "s1") {
+        transport.emit("notify", "MissedCall", ["acc": "me@example.org", "jid": "ann@example.org", "sid": .string(sid), "reason": "retracted", "timestamp": 1, "video": false])
+    }
+
+    func testACallThatRangAndWasNotAnsweredIsToldByTheApp() async throws {
+        let started = try await launch()
+        await started.notices.missedCall(account: "Me@example.org", jid: "ann@example.org/Phone", sid: "s1", video: false, name: "Ann Lee")
+        let notice = try XCTUnwrap(started.center.posted.first)
+        XCTAssertEqual(started.center.posted.count, 1)
+        XCTAssertEqual(notice.identifier, "call|me@example.org|ann@example.org|s1", "the one libtacky's own word of it would have")
+        XCTAssertEqual(notice.thread, thread)
+        XCTAssertEqual(notice.title, "Ann Lee")
+        XCTAssertEqual(notice.body, String(localized: "Calls.log.missed", defaultValue: "Missed call"))
+        XCTAssertTrue(notice.sound)
+    }
+
+    func testAMissedCallIsToldOnceWhoeverSaysItFirst() async throws {
+        let (center, transport) = try await start()
+        let notices = try XCTUnwrap(notices)
+        await notices.missedCall(account: "me@example.org", jid: "ann@example.org", sid: "s1", video: false, name: "")
+        XCTAssertEqual(center.posted.map(\.title), ["ann"], "no row and no name: the address's local part")
+        // the full session, when the messages open, tells of the same call
+        missed(transport)
+        missed(transport, sid: "s2")
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        await settle()
+        XCTAssertEqual(center.posted.map(\.identifier), ["call|me@example.org|ann@example.org|s1", "call|me@example.org|ann@example.org|s2"])
+
+        // and the other way round
+        await notices.missedCall(account: "me@example.org", jid: "ann@example.org", sid: "s2", video: false, name: "")
+        XCTAssertEqual(center.posted.count, 2)
+    }
+
+    func testAMissedCallTheCallEndPushLeftIsNotToldAgain() async throws {
+        let started = try await launch()
+        let identifier = "call|me@example.org|ann@example.org|s1"
+        // left while the app was not running: only the notice says so
+        started.center.shown = [AppNoticeFold.Delivered(identifier: identifier, thread: thread, ids: [], isLocal: true)]
+        await started.notices.missedCall(account: "me@example.org", jid: "ann@example.org", sid: "s1", video: false, name: "")
+        XCTAssertTrue(started.center.posted.isEmpty)
+
+        // left by this process, and cleared since
+        started.notices.missedCallTold("call|me@example.org|ann@example.org|s3")
+        await started.notices.missedCall(account: "me@example.org", jid: "ann@example.org", sid: "s3", video: false, name: "")
+        XCTAssertTrue(started.center.posted.isEmpty)
+    }
+
+    func testAMutedCallersMissedCallIsNotTold() async throws {
+        var mirror = AppMuteMirror()
+        mirror.set(account: "me@example.org", jid: "ann@example.org", until: "never")
+        let started = try await launch(mirror: mirror)
+        await started.notices.missedCall(account: "me@example.org", jid: "ann@example.org", sid: "s1", video: false, name: "")
+        XCTAssertTrue(started.center.posted.isEmpty)
+
+        var all = AppMuteMirror()
+        all.setAll(seconds: nil, on: true)
+        let silenced = try await launch(mirror: all)
+        await silenced.notices.missedCall(account: "me@example.org", jid: "ann@example.org", sid: "s1", video: false, name: "")
+        XCTAssertTrue(silenced.center.posted.isEmpty)
+    }
+}

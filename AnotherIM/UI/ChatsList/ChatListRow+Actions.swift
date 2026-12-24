@@ -15,6 +15,7 @@ extension ChatListItem {
 extension ChatListRow {
     /// the menu on a held row (or a right click): open, read state, pin, mute, block, close
     var menuEntries: [KitMenuEntry] {
+        if entry.isAskingSecret { return askingItems.map { .item($0) } }
         var entries: [KitMenuEntry] = [
             .item(KitMenuItem(id: "open", title: String(localized: .chatsListActionsSendMessage), systemImage: "message") { onAction(.open) })
         ]
@@ -34,6 +35,7 @@ extension ChatListRow {
                 onChoose: { onAction(.notify($0)) }
             )
         }
+        if entry.isSecret { return entries + secretItems }
         // a room's leave is its close, below
         if model.canBlock, !entry.isRoom, !item.isSelfChat {
             if model.isBlocked {
@@ -62,8 +64,26 @@ extension ChatListRow {
         return entries
     }
 
+    private var askingItems: [KitMenuItem] {
+        [
+            KitMenuItem(id: "accept", title: SecretWords.accept, systemImage: "checkmark") { onAction(.acceptSecret) },
+            KitMenuItem(id: "decline", title: SecretWords.decline, systemImage: "xmark", role: .destructive) { onAction(.declineSecret) }
+        ]
+    }
+
+    /// a secret chat is deleted where another is closed: closed, it would go on out of sight
+    private var secretItems: [KitMenuEntry] {
+        var entries: [KitMenuEntry] = [.separator("secret")]
+        if entry.isLiveSecret {
+            entries.append(.item(KitMenuItem(id: "secret.end", title: SecretWords.end, systemImage: "lock.open") { onAction(.endSecret) }))
+        }
+        entries.append(.item(KitMenuItem(id: "secret.delete", title: SecretWords.delete, systemImage: "trash", role: .destructive) { onAction(.deleteSecret) }))
+        return entries
+    }
+
     /// the acts VoiceOver offers on the row, as its swipes and menu have them
     var accessibilityItems: [KitMenuItem] {
+        if entry.isAskingSecret { return askingItems }
         var items: [KitMenuItem] = []
         if item.canMarkRead {
             items.append(KitMenuItem(id: "read", title: markReadTitle) { onAction(.markRead) })
@@ -73,7 +93,9 @@ extension ChatListRow {
         }
         let pinned = entry.pinned > 0
         items.append(KitMenuItem(id: "pin", title: pinTitle) { onAction(.pin(!pinned)) })
-        if item.isClosable {
+        if entry.isSecret {
+            items.append(KitMenuItem(id: "secret.delete", title: SecretWords.delete) { onAction(.deleteSecret) })
+        } else if item.isClosable {
             items.append(KitMenuItem(id: "close", title: closeTitle) { onAction(.close) })
         }
         return items
@@ -107,10 +129,17 @@ extension ChatListRow {
         return actions
     }
 
-    /// dragged to the left: Close (or Leave, which asks first), then Mute with its spans, or Unmute
+    /// dragged to the left: Close (or Leave, and a secret chat's Delete, which ask first), then Mute with its spans, or Unmute
     var trailingActions: [KitSwipeAction] {
         var actions: [KitSwipeAction] = []
-        if item.isClosable {
+        if entry.isSecret {
+            actions.append(KitSwipeAction(
+                id: "delete",
+                title: String(localized: "SecretChat.swipe.delete", defaultValue: "Delete"),
+                systemImage: "trash.fill",
+                tint: SharedStyle.Colors.Status.red
+            ) { onAction(.deleteSecret) })
+        } else if item.isClosable {
             actions.append(KitSwipeAction(
                 id: "close",
                 title: item.closeLeavesRoom

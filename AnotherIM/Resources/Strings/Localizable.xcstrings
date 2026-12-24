@@ -1,6 +1,402 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "SecretChat.accept" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Accept"
+          }
+        }
+      }
+    },
+    "SecretChat.answer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Answer"
+          }
+        }
+      }
+    },
+    "SecretChat.decline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Decline"
+          }
+        }
+      }
+    },
+    "SecretChat.delete" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete secret chat…"
+          }
+        }
+      }
+    },
+    "SecretChat.delete.confirm" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "SecretChat.delete.question" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete the secret chat?"
+          }
+        }
+      }
+    },
+    "SecretChat.device.which" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "With which of %@’s devices?"
+          }
+        }
+      }
+    },
+    "SecretChat.end" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "End secret chat…"
+          }
+        }
+      }
+    },
+    "SecretChat.end.confirm" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "End"
+          }
+        }
+      }
+    },
+    "SecretChat.end.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Its messages stay on this device"
+          }
+        }
+      }
+    },
+    "SecretChat.end.question" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "End the secret chat with %@?"
+          }
+        }
+      }
+    },
+    "SecretChat.failed.keyChanged" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not sent: their key changed"
+          }
+        }
+      }
+    },
+    "SecretChat.failed.notEncrypted" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not sent: the secret chat had ended"
+          }
+        }
+      }
+    },
+    "SecretChat.failure.noAnswer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ did not answer. Secret chats may be off on their device"
+          }
+        }
+      }
+    },
+    "SecretChat.failure.peer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The other side reported an error: “%@)”"
+          }
+        }
+      }
+    },
+    "SecretChat.failure.unreachable" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@’s device could not be reached. It may have gone offline"
+          }
+        }
+      }
+    },
+    "SecretChat.failure.unreadable" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A message arrived that could not be read; the other side was told"
+          }
+        }
+      }
+    },
+    "SecretChat.gate.asks" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ asks for a secret chat"
+          }
+        }
+      }
+    },
+    "SecretChat.gate.ended" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The secret chat has ended"
+          }
+        }
+      }
+    },
+    "SecretChat.gate.endedBy" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ ended the secret chat"
+          }
+        }
+      }
+    },
+    "SecretChat.gate.left" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The secret chat ended when you left the app"
+          }
+        }
+      }
+    },
+    "SecretChat.gate.waiting" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Waiting for %@…"
+          }
+        }
+      }
+    },
+    "SecretChat.header.asks" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Asks for a secret chat"
+          }
+        }
+      }
+    },
+    "SecretChat.header.ended" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ended"
+          }
+        }
+      }
+    },
+    "SecretChat.header.endedBy" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ended by %@"
+          }
+        }
+      }
+    },
+    "SecretChat.header.fingerprint" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Encrypted, fingerprint verified"
+          }
+        }
+      }
+    },
+    "SecretChat.header.notStarted" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not started"
+          }
+        }
+      }
+    },
+    "SecretChat.header.secret" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Encrypted, verified with a secret"
+          }
+        }
+      }
+    },
+    "SecretChat.header.settingUp" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Setting up encryption…"
+          }
+        }
+      }
+    },
+    "SecretChat.header.unverified" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Encrypted, not verified"
+          }
+        }
+      }
+    },
+    "SecretChat.keyChanged" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@’s key changed. Nothing is sent until you look at the new one"
+          }
+        }
+      }
+    },
+    "SecretChat.lasts" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The conversation lasts while you both have the app open"
+          }
+        }
+      }
+    },
+    "SecretChat.list.asks" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Wants a secret chat"
+          }
+        }
+      }
+    },
+    "SecretChat.list.ended" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Secret chat ended"
+          }
+        }
+      }
+    },
+    "SecretChat.list.started" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Secret chat started"
+          }
+        }
+      }
+    },
+    "SecretChat.list.waiting" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Waiting for their device…"
+          }
+        }
+      }
+    },
     "SecretChat.notice.message" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -23,6 +419,160 @@
         }
       }
     },
+    "SecretChat.refused.disabled" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Secret chats are turned off on this device"
+          }
+        }
+      }
+    },
+    "SecretChat.refused.offline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No device of theirs is online. A secret chat needs one"
+          }
+        }
+      }
+    },
+    "SecretChat.refused.room" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A group cannot have a secret chat"
+          }
+        }
+      }
+    },
+    "SecretChat.refused.self" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You cannot start a secret chat with yourself"
+          }
+        }
+      }
+    },
+    "SecretChat.refused.stranger" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A secret chat is only for your contacts"
+          }
+        }
+      }
+    },
+    "SecretChat.refused.unsupported" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No device of theirs supports secret chats"
+          }
+        }
+      }
+    },
+    "SecretChat.restart" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start again"
+          }
+        }
+      }
+    },
+    "SecretChat.reviewKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Review key…"
+          }
+        }
+      }
+    },
+    "SecretChat.start" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start secret chat"
+          }
+        }
+      }
+    },
+    "SecretChat.strip.asks" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ asks you to verify: %2$@"
+          }
+        }
+      }
+    },
+    "SecretChat.strip.asksSecret" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ asks you to verify with a shared secret"
+          }
+        }
+      }
+    },
+    "SecretChat.strip.running" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Verifying…"
+          }
+        }
+      }
+    },
+    "SecretChat.strip.unverified" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Make sure it is %@ at the other end"
+          }
+        }
+      }
+    },
+    "SecretChat.swipe.delete" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
     "SecretChat.title" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -30,6 +580,270 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Secret chat"
+          }
+        }
+      }
+    },
+    "SecretChat.tryAgain" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
+    "SecretChat.verify" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Verify…"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.answer.field" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Answer"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.ask" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Verify"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.asks" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ asks"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.asks.secret" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ wants to compare a secret you both know. Type it exactly as you agreed"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.cancelled" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The verification was cancelled"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.compare" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compare both with what %@ sees, in a call or in person"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.done" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Verified: %@ gave the same answer"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.failed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The answers did not match"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.failed.note" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It may not be %@, or it was typed differently"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.fingerprints" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fingerprints"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.keep" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Keep unverified"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.noKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Their key arrives once the secret chat is set up"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.notEncrypted" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The secret chat is not encrypted now"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.note" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ask what only %@ can answer, or agree on a secret elsewhere. Neither sees the other’s answer"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.question" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Question"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.question.field" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Question (optional)"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.running" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Waiting for %@’s answer…"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.secret.field" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shared secret"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Verify %@"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.unmark" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mark as not verified"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.yourAnswer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your answer"
+          }
+        }
+      }
+    },
+    "SecretChat.with" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Secret chat with %@"
           }
         }
       }

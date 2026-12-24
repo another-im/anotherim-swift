@@ -212,7 +212,7 @@ final class LocalNotices {
         let isSecret = isSecret(jid, account: account)
         let title: String
         if isSecret {
-            title = Self.secretTitle
+            title = SecretWords.title
         } else if inRoom {
             let room = chat(account: account, jid: bare)?.name ?? Self.localPart(bare)
             title = nick.isEmpty ? room : "\(nick) · \(room)"
@@ -314,12 +314,8 @@ final class LocalNotices {
     private func deliverSecret(account: String, jid: String, body: String, sound: Bool, ids: [String]) async {
         let thread = Self.secretThread(account, jid)
         await deliver(LocalNotice(
-            identifier: LocalNotice.identifier(thread: thread), thread: thread, title: Self.secretTitle, body: body, sound: sound, ids: ids
+            identifier: LocalNotice.identifier(thread: thread), thread: thread, title: SecretWords.title, body: body, sound: sound, ids: ids
         ), account: account)
-    }
-
-    private static var secretTitle: String {
-        String(localized: "SecretChat.title", defaultValue: "Secret chat")
     }
 
     private static var secretBody: String {

@@ -62,7 +62,8 @@ struct KitChipButtonStyle: ButtonStyle {
             .padding(SharedStyle.Label.chip)
             .background(fill, in: Capsule())
             .opacity(configuration.isPressed ? 0.7 : (isEnabled ? 1 : SharedStyle.Dim.muted))
-            .contentShape(Capsule())
+            // a finger's height, past the capsule's
+            .contentShape(Rectangle().scale(x: 1, y: 1.4))
     }
 
     private var foreground: Color {

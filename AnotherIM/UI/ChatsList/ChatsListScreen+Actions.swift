@@ -17,6 +17,34 @@ extension ChatsListScreen {
         case .close: close(item)
         case .acceptInvite: Task { await viewModel.acceptRoomInvite(item) }
         case .declineInvite: Task { await viewModel.declineRoomInvite(item) }
+        case .acceptSecret: acceptSecret(item)
+        case .declineSecret: secret(item) { try await $0.otrDecline(item.owner.rawValue, jid: item.entry.jid) }
+
+        case .endSecret:
+            router.confirmSecretEnd(name: item.displayName) { secret(item) { try await $0.otrEnd(item.owner.rawValue, jid: item.entry.jid) } }
+
+        case .deleteSecret:
+            router.confirmSecretDelete(keepsHistory: env.privacySettings.isOn(.preserveHistory)) {
+                secret(item) { try await $0.otrForget(item.owner.rawValue, jid: item.entry.jid) }
+            }
+        }
+    }
+
+    /// accepted, the chat opens: the conversation is what was asked for
+    private func acceptSecret(_ item: ChatListItem) {
+        secret(item) { api in
+            try await api.otrAccept(item.owner.rawValue, jid: item.entry.jid)
+            open(item)
+        }
+    }
+
+    private func secret(_ item: ChatListItem, _ work: @escaping @MainActor (TackyAPI) async throws -> Void) {
+        Task {
+            do {
+                try await work(env.api())
+            } catch {
+                router.showStatusToast(.warning(title: SecretWords.error(error)))
+            }
         }
     }
 

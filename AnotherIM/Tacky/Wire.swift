@@ -356,6 +356,11 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         isSecret && raw["otr_state"].stringValue == "pending"
     }
 
+    /// a secret chat with a conversation to end: encrypted, or being set up
+    var isLiveSecret: Bool {
+        isSecret && ["encrypted", "awaiting"].contains(raw["otr_state"].stringValue)
+    }
+
     /// a chat that stands beside its peer's ordinary one under an address with a resource
     var isPrivateChat: Bool {
         isPrivateInRoom || isSecret
@@ -399,6 +404,11 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
             "approved": true,
             "source": "free"
         ]))
+    }
+
+    /// a secret chat just asked for, before its row has come
+    static func secret(jid: String, name: String) -> ChatEntry {
+        ChatEntry(["jid": .string(jid), "peer": .string(JIDText.bare(jid)), "name": .string(name), "kind": "secret", "otr_state": "awaiting"])
     }
 
     /// the row of a private message known by its address alone, `room@service/nick`; nil for any other address
@@ -735,7 +745,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     }
 
     var isEncrypted: Bool {
-        encryption == "omemo"
+        encryption == "omemo" || encryption == "otr"
     }
 
     /// A room moderator's retraction (XEP-0425): who, as the room names them

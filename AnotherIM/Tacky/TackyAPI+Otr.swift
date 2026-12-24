@@ -5,6 +5,8 @@ import Foundation
 /// why libtacky starts no secret chat, the last word of its `no secret chat with <jid>: <why>`
 enum SecretChatRefusal: String, Error, Equatable {
     case disabled, muc, stranger, `self`, offline
+    /// ours, before anything is asked: no client of theirs online announces OTR
+    case unsupported
 
     init?(_ error: any Error) {
         guard let words = (error as? TackyError)?.backendMessage, words.hasPrefix("no secret chat with "),

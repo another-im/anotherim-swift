@@ -33,11 +33,11 @@ final class NotificationService: UNNotificationServiceExtension {
             ["identifier": request.identifier]
         )
 
-        guard let envelope = request.content.userInfo["apushEncrypted"] as? String else {
+        guard let envelope = AppPushEnvelope.sealed(in: request.content.userInfo) else {
             #if DEBUG
                 AppPushDiagnosticsStore.recordRegularDecrypt("missing envelope")
             #endif
-            logger.log("[nse]", .warn, "encrypted envelope missing")
+            logger.log("[nse]", .warn, "no envelope to believe", ["tagged": request.content.userInfo["apushTag"] == nil ? "0" : "1"])
             contentHandler(request.content)
             return
         }

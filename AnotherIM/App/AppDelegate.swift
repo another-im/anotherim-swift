@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
-        let payload = (userInfo["apushEncrypted"] as? String).flatMap { try? AppPushEncryption.decryptPayload($0) }
+        let payload = AppPushEnvelope.sealed(in: userInfo).flatMap { try? AppPushEncryption.decryptPayload($0) }
         if case .callEnd(let end) = payload {
             logger.log("[push]", .trace, "call-end push", ["id": end.sessionID])
             await env.handleCallEndPush(end)
@@ -92,7 +92,7 @@ extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
         #endif
         logger.log("[push]", .trace, "VoIP push received")
         await env.handleIncomingVoIPPush(
-            payload.dictionaryPayload["apushEncrypted"] as? String
+            AppPushEnvelope.sealed(in: payload.dictionaryPayload)
         )
     }
 }

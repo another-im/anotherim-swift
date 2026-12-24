@@ -497,7 +497,10 @@ private extension ChatScreen {
                     Task { await viewModel.unblock() }
                 }
             } else if let secret = viewModel.secret, !secret.takesWords {
-                SecretChatGate(secret: secret, name: viewModel.title, act: secretAct)
+                SecretChatGate(
+                    secret: secret, name: viewModel.title,
+                    left: env.secretsLeft.contains(SecretChat.key(viewModel.owner.rawValue, viewModel.chatJID)), act: secretAct
+                )
             } else if presenceGate != .open {
                 ChatPresenceGate(
                     state: presenceGate,

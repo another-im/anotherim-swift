@@ -224,6 +224,13 @@ final class ChatsListViewModel: ObservableObject {
         allChats[owner]?[jid]?.entry
     }
 
+    /// the secret chats encrypted or being set up, whatever the list shows
+    var liveSecrets: [(owner: BareJID, chat: String)] {
+        allChats.flatMap { owner, chats in
+            chats.values.filter(\.entry.isLiveSecret).map { (owner, $0.entry.jid) }
+        }
+    }
+
     // MARK: - Lifecycle
 
     func activate() async {

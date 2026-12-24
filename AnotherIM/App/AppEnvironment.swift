@@ -108,6 +108,10 @@ final class AppEnvironment: ObservableObject {
     /// (`MainScreen` hands it the list's): a chat opened from the contacts,
     /// a search or a link takes its row here, not from `chatlist get` whole.
     var heldChatRow: (@MainActor (BareJID, String) -> ChatEntry?)?
+    /// the same list's secret chats with a conversation to end
+    var heldLiveSecrets: (@MainActor () -> [(owner: BareJID, chat: String)])?
+    /// the secret chats the last going away ended (`SecretChat.key`), for them to say so
+    private(set) var secretsLeft: Set<String> = []
     private let runtimeCreationError: Error?
     private let attachmentCreationError: Error?
     private let attachments: AttachmentService?
@@ -2472,10 +2476,23 @@ extension AppEnvironment {
         // ios may freeze the app any moment now: a suspend lost to it leaves the session up, and the server sends
         // the next call into the frozen socket instead of a push
         await whileLetRun("went-away") {
+            await endSecretChats()
             await relockAfterBackgroundWake()
             await leaveScreen()
             await suspendAccountsWhileAway()
         }
+    }
+
+    /// away, a phone's sockets drop and the keys go with the open messages, while the other side still sees the device
+    /// online and writes into nothing: it is told while there is a socket. a Mac's window hidden stays connected
+    func endSecretChats() async {
+        #if !targetEnvironment(macCatalyst)
+            guard let runtime, let live = heldLiveSecrets?() else { return }
+            secretsLeft = Set(live.map { SecretChat.key($0.owner.rawValue, $0.chat) })
+            for secret in live {
+                try? await runtime.api.otrEnd(secret.owner.rawValue, jid: secret.chat)
+            }
+        #endif
     }
 
     /// a call that rang or ran while the app was away brought the accounts up (`prepareForIncomingVoIPPush`); once

@@ -173,6 +173,7 @@ struct MainScreen: View {
             appEnv.heldChatRow = { [weak chats = models.chats] owner, jid in
                 chats?.entry(owner: owner, jid: jid)
             }
+            appEnv.heldLiveSecrets = { [weak chats = models.chats] in chats?.liveSecrets ?? [] }
             await models.chats.activate()
         }
         .task {

@@ -131,11 +131,17 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         let thread = notification.request.content.threadIdentifier
         let options: UNNotificationPresentationOptions = notification.request.content.sound == nil ? [.banner, .list] : [.banner, .list, .sound]
         let isCall = notification.request.content.userInfo[AppPushCallNotice.sessionKey] != nil
+        // a name put to what a push told of already: into the list, with no banner over what the person is doing
+        let isRepeat = notification.request.content.userInfo[AppNoticeFold.repeatKey] as? Bool == true
         Task { @MainActor in
             // in front with the messages open, the session tells of the message by name and rings for the call;
             // behind the lock screen nothing does, and the push's own notice is all there is
             let told = (AppPushThread.isSenderless(thread) || isCall) && env.pinGatePassed && env.isStoreOpen
-            completionHandler(env.chatLooking.isLooking(thread: thread) || told ? [] : options)
+            if env.chatLooking.isLooking(thread: thread) || told {
+                completionHandler([])
+            } else {
+                completionHandler(isRepeat ? [.list] : options)
+            }
         }
     }
 

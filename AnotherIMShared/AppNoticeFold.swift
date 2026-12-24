@@ -16,6 +16,9 @@ enum AppNoticeFold {
     static let idsKey = "anotherimIDs"
     /// `userInfo`: set on the app's own notices
     static let localKey = "anotherimLocal"
+    /// `userInfo`: set on a notice of the app's that only puts a name to what was told already: in front it
+    /// goes to the list with no banner
+    static let repeatKey = "anotherimRepeat"
 
     struct Delivered: Equatable, Sendable {
         let identifier: String

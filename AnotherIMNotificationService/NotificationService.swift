@@ -132,6 +132,12 @@ final class NotificationService: UNNotificationServiceExtension {
         }
         content.badge = NSNumber(value: unread.total)
         content.userInfo[AppNoticeFold.idsKey] = summary.ids
+        // the chat is told of up to now: the app, reading the same messages from the archive later, rings for none
+        // of them again (`AppToldMirror`)
+        var told = AppToldMirror.load(.push)
+        told.note(content.threadIdentifier, at: Date())
+        told.prune(now: Date())
+        try? told.save(.push)
         fold(content, contentHandler: contentHandler)
     }
 

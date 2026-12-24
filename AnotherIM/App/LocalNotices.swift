@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import UserNotifications
 
 /// The notices of the live session (anotherim-js state/notifications.ts,
@@ -31,6 +32,16 @@ import UserNotifications
 /// `<CatchupDone>` with no chat) is kept until the walk ends: a later page
 /// may show the chat read on another device, and a message a push named
 /// already, whose notice is still up, is left to that notice.
+///
+/// A message is rung for once. When the messages open and an account reads
+/// its archive, libtacky tells of every message still unread, up to ten a
+/// chat and all at once, and most of them a push or a sealed notice told of
+/// while the app was away. So what `<Notify>` tells is gathered for a
+/// moment (`burst`) and each chat gets one notice, its newest message's;
+/// it rings only for a message nothing told of yet (`AppToldMirror`, and
+/// the notices still up), one sound for all the chats of a burst; and a
+/// chat whose every message was told, with no notice of it left up, is told
+/// nothing more.
 @MainActor
 final class LocalNotices {
     /// What a chat is called and how it alerts, from its list row.
@@ -53,6 +64,14 @@ final class LocalNotices {
     var hides: @MainActor (_ account: String, _ room: String, _ nick: String, _ occupantID: String) async -> Bool = { _, _, _, _ in false }
     /// Whether a message into a room's private chat `room@service/nick` is from someone blocked (`PrivateChatBlock.blocks`).
     var blocks: @MainActor (_ account: String, _ chat: String, _ occupantID: String) async -> Bool = { _, _, _ in false }
+    /// Where what was told is kept (`AppToldMirror`): in memory unless the app says the files.
+    var keeper = ToldKeeper.memory {
+        didSet { toldHere = keeper.load() }
+    }
+
+    /// How long what `notify <Notify>` tells is gathered before it is shown: libtacky tells a catch-up's messages
+    /// of a chat in one go. Zero shows each as it comes.
+    var burst: Duration = .milliseconds(300)
 
     private var chats: [String: [String: Chat]] = [:]
     /// per thread, the messages a sealed notice counted since the chat was last read
@@ -65,12 +84,35 @@ final class LocalNotices {
     private var walking: Set<String> = []
     /// per thread, the notice a walk owes the chat once it ends
     private var walked: [String: Walked] = [:]
+    /// per thread, what a burst of `<Notify>` owes the chat
+    private var held: [String: Burst] = [:]
+    private var holdTask: Task<Void, Never>?
+    /// what this app's notices told of
+    private var toldHere = AppToldMirror()
 
     private struct Walked {
         let notice: LocalNotice
         let account: String
         /// the newest message's archive stamp
         let at: Date
+    }
+
+    /// One message `<Notify>` told of.
+    private struct Told {
+        /// its stamp
+        let at: Date?
+        let ids: [String]
+        let sound: Bool
+        /// news whenever it comes: a correction of a message told long ago
+        let isNews: Bool
+    }
+
+    private struct Burst {
+        /// the newest message's notice
+        var notice: LocalNotice
+        let account: String
+        var newest: Date?
+        var messages: [Told] = []
     }
 
     /// How much later than a message a push's notice may say it came and still be about it: the walk's stamps are
@@ -82,6 +124,7 @@ final class LocalNotices {
 
     deinit {
         eventsTask?.cancel()
+        holdTask?.cancel()
     }
 
     func start(runtime: XMPPRuntime) {
@@ -151,6 +194,7 @@ final class LocalNotices {
             let thread = AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate(chat, account: account.rawValue))
             sealed[thread] = nil
             walked[thread] = nil
+            held[thread] = nil
 
         case .chatListItem(let entry):
             guard let account = event.account else { return }
@@ -177,7 +221,8 @@ final class LocalNotices {
                 chats[Self.key(account.rawValue)] = nil
                 judged[Self.key(account.rawValue)] = nil
                 walking.remove(Self.key(account.rawValue))
-                walked = walked.filter { $0.value.account != Self.key(account.rawValue) }
+                walked = walked.filter { Self.key($0.value.account) != Self.key(account.rawValue) }
+                held = held.filter { Self.key($0.value.account) != Self.key(account.rawValue) }
             }
 
         case .storageDestroyed:
@@ -187,6 +232,9 @@ final class LocalNotices {
             judged = [:]
             walking = []
             walked = [:]
+            held = [:]
+            toldHere = AppToldMirror()
+            keeper.erase()
 
         default:
             break
@@ -296,14 +344,16 @@ final class LocalNotices {
         let body = edited ? String(localized: "Notice.edited", defaultValue: "Edited: \(words)") : words
         let quiet = edited || (event.silent ?? false) || ((event.quiet ?? false) && !mention)
         let thread = AppPushThread.identifier(account: account, chat: jid, isPrivate: isSecret || (inRoom && jid.contains("/")))
-        await deliver(LocalNotice(
+        let notice = LocalNotice(
             identifier: LocalNotice.identifier(thread: thread),
             thread: thread,
             title: title,
             body: body,
             sound: !quiet,
             ids: [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
-        ), account: account)
+        )
+        let at = event.timestamp.map(Self.date(microseconds:))
+        await hold(notice, account: account, told: Told(at: at, ids: notice.ids, sound: notice.sound, isNews: edited))
     }
 
     /// js `onSealed`: a room alerts only where it is on every message, or,
@@ -369,16 +419,24 @@ final class LocalNotices {
             sound: !event.silent && event.quiet != true && (row?.quiet != true || event.mention == true),
             ids: [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
         )
+        let at = Self.date(microseconds: event.timestamp)
         if walking.contains(Self.key(account)) {
             let rings = notice.sound || walked[thread]?.notice.sound == true
             var kept = notice
             kept.sound = rings
-            walked[thread] = Walked(notice: kept, account: account, at: Date(timeIntervalSince1970: Double(event.timestamp) / 1_000_000))
+            walked[thread] = Walked(notice: kept, account: account, at: at)
             return
         }
-        await deliver(notice, account: account)
+        var live = notice
+        // the same message again (a session that began anew tells what it had told): its notice without a sound
+        if toldHere.told(thread).map({ at <= $0 }) == true { live.sound = false }
+        await deliver(live, account: account, at: at)
     }
+}
 
+// MARK: How it is told
+
+extension LocalNotices {
     /// js `onSecretRequest`: a contact muted asks without a notice
     private func postRequest(account: String, jid: String) async {
         let mirror = mutes()
@@ -421,11 +479,7 @@ final class LocalNotices {
             folds: false
         ), account: account)
     }
-}
 
-// MARK: How it is told
-
-extension LocalNotices {
     /// The walk of `account` is over: one notice for each chat it told of that was not read since. A chat whose
     /// push's notice is up and no older than the walk's newest message of it keeps that notice: the server counted
     /// the message there, under the name the roster gives, and it rang then.
@@ -434,14 +488,85 @@ extension LocalNotices {
         let owed = walked.filter { Self.key($0.value.account) == key }.sorted { $0.value.at < $1.value.at }
         guard !owed.isEmpty else { return }
         let delivered = await center.delivered()
+        let pushed = keeper.pushed()
         for (thread, entry) in owed {
+            // read meanwhile, on the way through the chats before it
+            guard walked[thread] != nil else { continue }
             walked[thread] = nil
-            let pushed = delivered.contains { shown in
-                guard shown.thread == thread, !shown.isLocal, let date = shown.date else { return false }
-                return date.timeIntervalSince(entry.at) >= -Self.pushLead
-            }
-            if pushed { continue }
-            await deliver(entry.notice, account: entry.account)
+            if isTold(thread, at: entry.at, ids: [], delivered: delivered, pushed: pushed, here: false) { continue }
+            var notice = entry.notice
+            if toldHere.told(thread).map({ entry.at <= $0 }) == true { notice.sound = false }
+            await deliver(notice, account: entry.account, at: entry.at)
+        }
+    }
+
+    /// Whether the message of `thread` stamped `at` was told of: by a notice still up that names it (`ids`) or
+    /// that a push brought no earlier than it, by a push since, whose notice may be gone (the extension notes when
+    /// it showed one), or (`here`) by a notice of this app's. A push's time is this clock's and a message's stamp
+    /// the server's, hence `pushLead`.
+    private func isTold(_ thread: String, at: Date?, ids: [String], delivered: [AppNoticeFold.Delivered], pushed: AppToldMirror, here: Bool = true) -> Bool {
+        let wanted = Set(ids.filter { !$0.isEmpty })
+        if !wanted.isEmpty, delivered.contains(where: { $0.thread == thread && !wanted.isDisjoint(with: $0.ids) }) { return true }
+        guard let at else { return false }
+        if here, let told = toldHere.told(thread), at <= told { return true }
+        if let told = pushed.told(thread), told.timeIntervalSince(at) >= -Self.pushLead { return true }
+        return delivered.contains { shown in
+            guard shown.thread == thread, !shown.isLocal, let date = shown.date else { return false }
+            return date.timeIntervalSince(at) >= -Self.pushLead
+        }
+    }
+
+    // MARK: A burst
+
+    private func hold(_ notice: LocalNotice, account: String, told: Told) async {
+        var entry = held[notice.thread] ?? Burst(notice: notice, account: account, newest: told.at)
+        entry.messages.append(told)
+        // the words are the newest message's; a catch-up tells oldest first, a correction of an older one comes last
+        if entry.messages.count == 1 || told.at.map({ $0 >= entry.newest ?? .distantPast }) != false {
+            entry.notice = notice
+            entry.newest = told.at ?? entry.newest
+        }
+        held[notice.thread] = entry
+        guard burst > .zero else { return await tellHeld() }
+        guard holdTask == nil else { return }
+        // a wake's last message must not wait for the next time iOS lets the app run
+        let running = UIApplication.shared.beginBackgroundTask(withName: "notices")
+        holdTask = Task { @MainActor [weak self, burst] in
+            defer { UIApplication.shared.endBackgroundTask(running) }
+            do { try await Task.sleep(for: burst) } catch { return }
+            await self?.tellHeld()
+        }
+    }
+
+    private struct Telling {
+        let burst: Burst
+        let rings: Bool
+        let isRepeat: Bool
+    }
+
+    /// The burst is over: each chat it told of gets its notice.
+    func tellHeld() async {
+        holdTask = nil
+        guard !held.isEmpty else { return }
+        let delivered = await center.delivered()
+        let pushed = keeper.pushed()
+        // taken after the wait: a chat read meanwhile has left
+        let due = held.sorted { ($0.value.newest ?? .distantPast) < ($1.value.newest ?? .distantPast) }
+        held = [:]
+        var telling: [Telling] = []
+        for (thread, entry) in due {
+            let fresh = entry.messages.filter { $0.isNews || !isTold(thread, at: $0.at, ids: $0.ids, delivered: delivered, pushed: pushed) }
+            // told and put away since: nothing more to say. told and still up: the same notice by name
+            if fresh.isEmpty, !delivered.contains(where: { $0.thread == thread }) { continue }
+            telling.append(Telling(burst: entry, rings: fresh.contains(where: \.sound), isRepeat: fresh.isEmpty))
+        }
+        // one sound for all the chats of a burst, at the newest
+        let ringer = telling.lastIndex(where: \.rings)
+        for (index, entry) in telling.enumerated() {
+            var notice = entry.burst.notice
+            notice.sound = index == ringer
+            notice.isRepeat = entry.isRepeat
+            await deliver(notice, account: entry.burst.account, at: entry.burst.newest)
         }
     }
 
@@ -449,6 +574,7 @@ extension LocalNotices {
     private func withdraw(_ thread: String) async {
         sealed[thread] = nil
         walked[thread] = nil
+        held[thread] = nil
         let delivered = await center.delivered().map { (identifier: $0.identifier, thread: $0.thread) }
         let withdrawn = ChatNotificationWithdrawal.identifiers(in: thread, of: delivered)
         if !withdrawn.isEmpty { center.remove(withdrawn) }
@@ -457,8 +583,10 @@ extension LocalNotices {
     /// AppNoticeFold: the chat's other notices give way, and a message told
     /// of already (by a push) is shown again without a sound.
     /// The account's push that named no chat gives way to any notice that does.
-    private func deliver(_ notice: LocalNotice, account: String) async {
+    /// `at`: the stamp of the message told of, kept so it is rung for once (`AppToldMirror`).
+    private func deliver(_ notice: LocalNotice, account: String, at: Date? = nil) async {
         var notice = notice
+        if let at, toldHere.note(notice.thread, at: at) { keepTold() }
         let senderless = await center.delivered().filter { $0.thread == AppPushThread.senderless(account: account) }
         if !senderless.isEmpty { center.remove(senderless.map(\.identifier)) }
         if notice.folds {
@@ -472,9 +600,45 @@ extension LocalNotices {
         await center.post(notice)
     }
 
+    /// The store is gone: no list is left of the chats that were told of.
+    func forgetTold() {
+        held = [:]
+        toldHere = AppToldMirror()
+        keeper.erase()
+    }
+
+    private func keepTold() {
+        toldHere.prune(now: Date())
+        keeper.save(toldHere)
+    }
+
+    private static func date(microseconds: some BinaryInteger) -> Date {
+        Date(timeIntervalSince1970: Double(microseconds) / 1_000_000)
+    }
+
     private static func localPart(_ jid: String) -> String {
         jid.split(separator: "@", maxSplits: 1).first.map(String.init) ?? jid
     }
+}
+
+/// Where LocalNotices reads and keeps what was told of (`AppToldMirror`).
+struct ToldKeeper {
+    /// what the notification service extension noted of the pushes it showed
+    var pushed: @MainActor () -> AppToldMirror
+    var load: @MainActor () -> AppToldMirror
+    var save: @MainActor (AppToldMirror) -> Void
+    var erase: @MainActor () -> Void
+
+    /// nothing outlives the process: the tests', and a preview's
+    static let memory = ToldKeeper(pushed: { AppToldMirror() }, load: { AppToldMirror() }, save: { _ in }, erase: {})
+
+    /// the two files in the app-group container
+    static let files = ToldKeeper(
+        pushed: { AppToldMirror.load(.push) },
+        load: { AppToldMirror.load(.app) },
+        save: { try? $0.save(.app) },
+        erase: { AppToldMirror.erase() }
+    )
 }
 
 /// One notice as LocalNotices posts it.
@@ -488,6 +652,8 @@ struct LocalNotice: Equatable, Sendable {
     let ids: [String]
     /// whether the chat's other notices give way to it (not a missed call's)
     var folds = true
+    /// it only puts a name to what was told already: no banner over the app in front
+    var isRepeat = false
 
     /// One per chat, so a newer message replaces the one before.
     static func identifier(thread: String) -> String {
@@ -518,6 +684,7 @@ final class SystemNoticeCenter: LocalNoticeCenter {
         content.body = notice.body
         content.threadIdentifier = notice.thread
         content.userInfo = [AppNoticeFold.localKey: true, AppNoticeFold.idsKey: notice.ids]
+        if notice.isRepeat { content.userInfo[AppNoticeFold.repeatKey] = true }
         if notice.sound {
             content.sound = .default
         } else {

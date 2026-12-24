@@ -7,16 +7,18 @@ import XCTest
 /// notice of one chat replace each other (AppNoticeFold).
 @MainActor
 final class LocalNoticesTests: XCTestCase {
-    private final class FakeCenter: LocalNoticeCenter {
+    final class FakeCenter: LocalNoticeCenter {
         var posted: [LocalNotice] = []
         var shown: [AppNoticeFold.Delivered] = []
         var removed: [String] = []
+        /// when the notices it posts say they came
+        var today: Date?
 
         func post(_ notice: LocalNotice) async {
             posted.append(notice)
             shown.removeAll { $0.identifier == notice.identifier }
             shown.append(AppNoticeFold.Delivered(
-                identifier: notice.identifier, thread: notice.thread, ids: notice.ids, isLocal: true, title: notice.title, body: notice.body
+                identifier: notice.identifier, thread: notice.thread, ids: notice.ids, isLocal: true, title: notice.title, body: notice.body, date: today
             ))
         }
 
@@ -30,34 +32,36 @@ final class LocalNoticesTests: XCTestCase {
         }
     }
 
-    private let thread = "me@example.org|ann@example.org"
+    let thread = "me@example.org|ann@example.org"
     /// the notices under test, held for the test: their events task holds them weakly
-    private var notices: LocalNotices?
+    var notices: LocalNotices?
 
-    private struct Started {
+    struct Started {
         let notices: LocalNotices
         let center: FakeCenter
         let transport: FakeTransport
     }
 
-    private func launch(mirror: AppMuteMirror = AppMuteMirror()) async throws -> Started {
+    func launch(mirror: AppMuteMirror = AppMuteMirror()) async throws -> Started {
         let (runtime, transport) = try await makeRuntime()
         let notices = LocalNotices()
         let center = FakeCenter()
         notices.center = center
         notices.mutes = { mirror }
+        // each as it comes; the gathering has tests of its own
+        notices.burst = .zero
         notices.start(runtime: runtime)
         await settle()
         return Started(notices: notices, center: center, transport: transport)
     }
 
-    private func start(mirror: AppMuteMirror = AppMuteMirror()) async throws -> (FakeCenter, FakeTransport) {
+    func start(mirror: AppMuteMirror = AppMuteMirror()) async throws -> (FakeCenter, FakeTransport) {
         let started = try await launch(mirror: mirror)
         notices = started.notices
         return (started.center, started.transport)
     }
 
-    private func notify(_ transport: FakeTransport, jid: String = "ann@example.org", _ extra: TackyArgs = [:]) {
+    func notify(_ transport: FakeTransport, jid: String = "ann@example.org", _ extra: TackyArgs = [:]) {
         var args: TackyArgs = [
             "acc": "me@example.org", "jid": .string(jid), "body": "hi there", "nick": "Ann", "unread": 1,
             "timestamp": 1_780_000_000_000_000, "id": "m1", "server_id": "a1", "message_id": "r1"
@@ -243,7 +247,7 @@ final class LocalNoticesTests: XCTestCase {
     func testANewerMessageReplacesTheChatsNotice() async throws {
         let (center, transport) = try await start()
         notify(transport)
-        notify(transport, ["body": "and again", "id": "m2", "server_id": "a2"])
+        notify(transport, ["body": "and again", "id": "m2", "server_id": "a2", "timestamp": 1_780_000_005_000_000])
         await waitUntil { await MainActor.run { center.posted.count == 2 } }
         XCTAssertEqual(center.shown.count, 1)
         XCTAssertEqual(center.shown.first?.body, "and again")

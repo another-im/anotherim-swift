@@ -323,12 +323,15 @@ final class AppEnvironment: ObservableObject {
                 Task.detached(priority: .utility) { try? await logger.store.setOn(false) }
             }
             let runtime = try XMPPRuntime.library(logger: logger, clientForm: TackyConfiguration.clientForm)
-            return AppEnvironment(
+            let env = AppEnvironment(
                 rootState: .loading,
                 runtime: runtime,
                 runtimeCreationError: nil,
                 logger: logger
             )
+            // what was told of is kept beside the extension's own note of its pushes; a test keeps it in memory
+            env.localNotices.keeper = .files
+            return env
         } catch {
             return AppEnvironment(
                 rootState: .failed(error.localizedDescription),
@@ -2398,6 +2401,7 @@ extension AppEnvironment {
         calls?.forgetCallers()
         showUnread([:])
         publicPush.forgetAll()
+        localNotices.forgetTold()
         IdleReport.shared.forget()
     }
 

@@ -232,8 +232,12 @@ accounts on another.im never take the public one. That server gets the
 token, the secret and a random tag, not the envelope key nor the PushKit
 token, so such a push says neither who wrote nor how many, and **calls do
 not ring while the app is not running**. The extension shows "New message"
-under the account's address, without a sound, one per account; it goes when
-the account connects. push.another.im sees the account's address when it
+under the account's address, without a sound, one per account. apushd marks
+such a push `content-available`, so iOS may also run the app: it connects,
+tells who wrote by the chat's own mute (with the messages locked, who but
+not what) and takes the "New message" away (`handleSenderlessPush`). iOS
+does not promise to run it, and never runs an app swiped away; the "New
+message" then stays until the account connects with the app open. push.another.im sees the account's address when it
 registers and its server's domain with each push. A push whose tag the app
 did not make is not believed (`AppPushEnvelope`).
 

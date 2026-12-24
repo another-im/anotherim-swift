@@ -1,0 +1,37 @@
+import Foundation
+
+/// The wait inside a background wake for a push that names no chat
+/// (AppEnvironment.handleSenderlessPush): until the account is connected and
+/// what it missed has come.
+enum PushWake {
+    /// iOS gives about half a minute; the rest is for going away again.
+    static let limit: Duration = .seconds(20)
+    /// Connected and not catching up for this long: the messages a resumed
+    /// session was owed come with no bracket around them.
+    static let quiet: Duration = .seconds(2)
+
+    /// Whether the account settled within `limit`; false as well when
+    /// `isWanted` ended it (the app came to the front).
+    static func settle(
+        limit: Duration = limit,
+        quiet: Duration = quiet,
+        step: Duration = .milliseconds(200),
+        isWanted: @MainActor () -> Bool,
+        isSettled: @MainActor () async -> Bool
+    ) async -> Bool {
+        let clock = ContinuousClock()
+        let end = clock.now + limit
+        var since: ContinuousClock.Instant?
+        while clock.now < end, await isWanted() {
+            if await isSettled() {
+                let start = since ?? clock.now
+                since = start
+                if clock.now - start >= quiet { return true }
+            } else {
+                since = nil
+            }
+            do { try await Task.sleep(for: step) } catch { return false }
+        }
+        return false
+    }
+}

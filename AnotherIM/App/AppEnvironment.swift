@@ -160,6 +160,8 @@ final class AppEnvironment: ObservableObject {
     private var awayBackgroundTask: UIBackgroundTaskIdentifier = .invalid
     /// the accounts suspended again once a call that came while the app was away is over (`suspendAfterCall`)
     private var afterCallSuspend: Task<Void, Never>?
+    /// the background wakes for pushes that name no chat, running now
+    private var pushWakes = 0
     /// the time the call's last stanzas are given to go out before the sockets drop; none in the tests
     var afterCallSuspendGrace: Duration = .seconds(2)
     /// The Mac's sleep, wake and screen lock (`MacPowerEvents`) and its
@@ -1691,6 +1693,64 @@ extension AppEnvironment {
         _ = await calls.endRingFromPush(end)
     }
 
+    /// A push that says a message came for `account` and nothing more
+    /// (PublicPush): the account connects in the background time iOS gives,
+    /// and LocalNotices tells who wrote, by the chat's mute, in place of the
+    /// extension's silent "New message". On a split store that the person
+    /// left closed only the call tier opens, as for a call: `notify <Sealed>`
+    /// says who, never what. A closed store of one tier stays closed. Where
+    /// iOS does not run us, or the time runs out, the extension's notice
+    /// stays. Whether the account settled.
+    func handleSenderlessPush(account jid: String) async -> Bool {
+        guard !isForeground, let account = try? BareJID(jid) else {
+            // in front: a dead socket is found now, not at its next ping
+            await runtime?.networkChanged()
+            return false
+        }
+        var settled = false
+        await whileLetRun("senderless-push") {
+            settled = await catchUpForPush(account)
+        }
+        logger.log("[push]", .trace, "senderless push", ["jid": jid, "settled": settled ? "1" : "0"])
+        return settled
+    }
+
+    private func catchUpForPush(_ account: BareJID) async -> Bool {
+        pushWakes += 1
+        await bootstrap()
+        guard let runtime else {
+            pushWakes -= 1
+            return false
+        }
+        if (try? await runtime.api.storageStatus()) == .locked, (try? await runtime.api.storageLockInfo())?.split == true {
+            do {
+                try await unlockInBackground()
+            } catch {
+                logger.log("[push]", .error, "senderless push: the call tier did not open", error: error)
+            }
+        }
+        var settled = false
+        if (try? await runtime.api.storageStatus())?.isReadable == true {
+            await runtime.api.connResume(account.rawValue)
+            await runtime.networkChanged()
+            settled = await PushWake.settle(
+                isWanted: { !self.isForeground },
+                isSettled: { await runtime.isSettled(account) }
+            )
+            // with the messages open what is unread was told by name, or is muted; the call tier cannot tell a muted one
+            if settled, (try? await runtime.api.storageStatus())?.isOpen == true {
+                ChatNotificationWithdrawal.withdraw(threads: [AppPushThread.senderless(account: account.rawValue)])
+            }
+        }
+        pushWakes -= 1
+        // away again, so the server pushes the next message; the last of several wakes does it
+        guard pushWakes == 0, !isForeground, calls?.hasLiveCall != true else { return settled }
+        await leaveScreen()
+        await suspendAccountsWhileAway()
+        await relockAfterBackgroundWake()
+        return settled
+    }
+
     private func reportFailedIncomingVoIPPush(name: String = "another.im", video: Bool = false, reason: CXCallEndedReason = .failed) async {
         let callID = UUID()
         do {
@@ -2142,8 +2202,9 @@ extension AppEnvironment {
             // the first read of the synced values comes after a sign-in
             if let account = event.account {
                 Task { await reloadPrivacyChoices(of: [account]) }
-                // the session tells of what came by name; a call's own session (the messages closed) does not
-                if storageStatus?.isOpen == true {
+                // the session tells of what came by name; a call's own session (the messages closed) does not, and
+                // in the background iOS may stop us before it has (`handleSenderlessPush`)
+                if isForeground, storageStatus?.isOpen == true {
                     ChatNotificationWithdrawal.withdraw(threads: [AppPushThread.senderless(account: account.rawValue)])
                 }
             }

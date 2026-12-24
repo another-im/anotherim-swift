@@ -217,7 +217,7 @@ final class LocalNotices {
             body: body,
             sound: !quiet,
             ids: [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
-        ))
+        ), account: account)
     }
 
     /// js `onSealed`: a room alerts only where it is on every message, a
@@ -268,7 +268,7 @@ final class LocalNotices {
             body: AppPushTitle.body(count: count),
             sound: !event.silent && row?.quiet != true,
             ids: [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
-        ))
+        ), account: account)
     }
 
     /// By the chat's mute like a message (HANDBOOK notify <MissedCall>), a notice of its own in the chat's thread.
@@ -291,7 +291,7 @@ final class LocalNotices {
             sound: true,
             ids: [],
             folds: false
-        ))
+        ), account: account)
     }
 
     /// The chat was read: its notices go (ChatNotificationWithdrawal's rule) and the count starts over.
@@ -304,8 +304,11 @@ final class LocalNotices {
 
     /// AppNoticeFold: the chat's other notices give way, and a message told
     /// of already (by a push) is shown again without a sound.
-    private func deliver(_ notice: LocalNotice) async {
+    /// The account's push that named no chat gives way to any notice that does.
+    private func deliver(_ notice: LocalNotice, account: String) async {
         var notice = notice
+        let senderless = await center.delivered().filter { $0.thread == AppPushThread.senderless(account: account) }
+        if !senderless.isEmpty { center.remove(senderless.map(\.identifier)) }
         if notice.folds {
             let decision = AppNoticeFold.fold(
                 thread: notice.thread, ids: notice.ids, keep: notice.identifier, delivered: await center.delivered()

@@ -235,7 +235,7 @@ extension ChatMessageRow {
     /// reactions; a sticker has no bubble, its marks on a pill over its corner
     var bubble: some View {
         ChatBubbleColumn {
-            senderName
+            senderName(on: isSticker ? .chat : .bubble)
             ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
                 if message.isForward && !message.retracted {
                     forwardLine
@@ -270,7 +270,7 @@ extension ChatMessageRow {
     /// a hidden sender's row, folded as a withdrawn one is: the name, and "Hidden message"
     var folded: some View {
         ChatBubbleColumn {
-            senderName
+            senderName(on: .bubble)
             HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
                 Image(systemName: "eye.slash")
                     .font(SharedStyle.Fonts.caption)
@@ -294,10 +294,10 @@ extension ChatMessageRow {
 
 private extension ChatMessageRow {
     @ViewBuilder
-    var senderName: some View {
+    func senderName(on ground: HatColor.Ground) -> some View {
         if config.showsSenderName && !isOwn {
             let name = isGroupChat ? authors.name(for: message, fallback: config.senderDisplayName) : config.senderDisplayName
-            HatsBesideName(hats: senderHats, spoken: name) {
+            HatsBesideName(hats: senderHats, spoken: name, ground: ground) {
                 Text(name)
                     .font(SharedStyle.Fonts.messageSender)
                     .foregroundStyle(authors.color(forNick: message.nick) ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))

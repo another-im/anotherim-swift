@@ -272,6 +272,8 @@ enum SharedStyle {
     enum Label {
         /// A count or a mark in small type: a reaction, a tag's number, a time on a picture.
         static let badge = EdgeInsets(top: Space.x2, leading: Space.x6, bottom: Space.x2, trailing: Space.x6)
+        /// A hat beside a name, within the name's line.
+        static let tag = EdgeInsets(top: Space.x2, leading: Space.x4, bottom: Space.x2, trailing: Space.x4)
         /// A line in a pill: a day, a notice, a role.
         static let pill = EdgeInsets(top: Space.x4, leading: Space.x8, bottom: Space.x4, trailing: Space.x8)
         /// A pill that is pressed: a folder.

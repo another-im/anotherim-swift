@@ -28,6 +28,32 @@ enum HatColor {
         return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
     }
 
+    /// What a hat's tag over a message lies on: the sender's bubble, or the chat itself under a sticker's row.
+    enum Ground {
+        case bubble, chat
+
+        /// the words' HSLuv lightness in the light theme and in the dark: 4.5:1 on the tag's fill at every hue
+        var lightness: (light: Double, dark: Double) {
+            switch self {
+            case .bubble: (44, 68)
+            case .chat: (40, 68)
+            }
+        }
+    }
+
+    /// The tag's fill: its words' colour at this share.
+    static let tagFill = 0.1
+
+    /// The hue as words on a tag; grey without one.
+    static func words(_ angle: Double?, on ground: Ground) -> Color {
+        let tone = { (lightness: Double) -> UIColor in
+            let rgb = hsluv(angle ?? 0, saturation: angle == nil ? 0 : 100, lightness: lightness)
+            return UIColor(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
+        }
+        let light = tone(ground.lightness.light), dark = tone(ground.lightness.dark)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+
     /// Three numbers: a matrix row, or a colour.
     struct Row {
         let red: Double, green: Double, blue: Double

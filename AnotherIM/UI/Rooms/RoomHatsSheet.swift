@@ -1,30 +1,48 @@
 import SwiftUI
 
-/// A hat's name on the hat's colour, white; without a colour, grey words on a pale ground: the "+N" of the hats not
-/// shown (style guide 4в29).
+/// A hat's name on the hat's colour, white (style guide 4в29).
 struct HatPill: View {
     let title: String
-    let angle: Double?
+    let angle: Double
 
     var body: some View {
         Text(title)
             .font(SharedStyle.Fonts.caption.weight(.semibold))
-            .foregroundStyle(angle == nil ? SharedStyle.Colors.Text.sub : .white)
+            .foregroundStyle(.white)
             .lineLimit(1)
             .truncationMode(.tail)
             .padding(SharedStyle.Label.pill)
-            .background(angle.map(HatColor.color) ?? SharedStyle.Colors.Elements.inactive.opacity(0.15), in: Capsule())
+            .background(HatColor.color(angle), in: Capsule())
     }
 }
 
-/// A name with its wearer's hats after it: three at most, then "+N" (anotherim-js views/hats.ts). A hat is drawn whole
-/// or not at all, and only beside a whole name; "+N" counts every hat not drawn (style guide 4в29).
+/// A hat over a message, in small type on a faint fill of its own hue; without an angle grey, the "+N" (style guide 4в29).
+struct HatTag: View {
+    let title: String
+    let angle: Double?
+    var ground = HatColor.Ground.bubble
+
+    var body: some View {
+        let words = HatColor.words(angle, on: ground)
+        Text(title)
+            .font(SharedStyle.Fonts.caption2.weight(.medium))
+            .foregroundStyle(words)
+            .lineLimit(1)
+            .padding(SharedStyle.Label.tag)
+            .background(words.opacity(HatColor.tagFill), in: RoundedRectangle(cornerRadius: SharedStyle.Space.x4, style: .continuous))
+    }
+}
+
+/// A name with its wearer's hats after it: three at most, then "+N" for those beyond three (anotherim-js
+/// views/hats.ts). Each is drawn whole or not at all, and only beside a whole name; one of the three with no room is
+/// not counted, and "+N" gives way before a hat does (style guide 4в29).
 struct HatsBesideName<Name: View>: View {
     static var inline: Int { 3 }
 
     let hats: [TackyTypes.Hat]
     /// the name in words, read together with the hats
     let spoken: String
+    var ground = HatColor.Ground.bubble
     @ViewBuilder let name: Name
 
     var body: some View {
@@ -33,7 +51,10 @@ struct HatsBesideName<Name: View>: View {
         } else {
             HatSlack {
                 ViewThatFits(in: .horizontal) {
-                    ForEach((0...min(hats.count, Self.inline)).reversed(), id: \.self) { line($0) }
+                    ForEach((0...min(hats.count, Self.inline)).reversed(), id: \.self) { shown in
+                        if !beyond.isEmpty { line(shown, counted: true) }
+                        if shown > 0 { line(shown, counted: false) }
+                    }
                     name
                 }
             }
@@ -42,14 +63,16 @@ struct HatsBesideName<Name: View>: View {
         }
     }
 
-    private func line(_ shown: Int) -> some View {
+    private var beyond: ArraySlice<TackyTypes.Hat> { hats.dropFirst(Self.inline) }
+
+    private func line(_ shown: Int, counted: Bool) -> some View {
         HStack(spacing: SharedStyle.Space.x4) {
             name
             Group {
-                ForEach(0..<shown, id: \.self) { HatPill(title: hats[$0].title, angle: HatColor.angle(hats[$0])) }
-                if shown < hats.count {
-                    HatPill(title: "+\(hats.count - shown)", angle: nil)
-                        .help(titles(hats.dropFirst(shown)))
+                ForEach(0..<shown, id: \.self) { HatTag(title: hats[$0].title, angle: HatColor.angle(hats[$0]), ground: ground) }
+                if counted {
+                    HatTag(title: "+\(beyond.count)", angle: nil, ground: ground)
+                        .help(titles(beyond))
                 }
             }
             // hats come and go with the presence: the row stays the height it was measured at

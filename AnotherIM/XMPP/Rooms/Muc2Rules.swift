@@ -298,6 +298,7 @@ extension Muc2Rules {
     }
 
     /// A voice call's `<Warning>` code in the app's words; nil to show libtacky's own (`voiceWarningText`).
+    /// `no-e2ee`: libtacky 1.5 joins no voice channel whose media is not encrypted.
     static func voiceWarning(code: String) -> String? {
         switch code {
         case "not-member": return String(localized: "Muc2.voice.warning.notMember", defaultValue: "Join the room first")
@@ -305,6 +306,7 @@ extension Muc2Rules {
         case "channel-full": return String(localized: "Muc2.voice.warning.full", defaultValue: "The voice channel is full")
         case "sfu-down": return String(localized: "Muc2.voice.warning.sfuDown", defaultValue: "Voice is unavailable right now")
         case "resource-constraint": return String(localized: "Muc2.voice.warning.tooMany", defaultValue: "Too many tries, wait a minute")
+        case "no-e2ee": return String(localized: "Muc2.voice.warning.noE2ee", defaultValue: "This voice channel is not encrypted. An admin can turn encryption on")
         default: return nil
         }
     }

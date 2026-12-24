@@ -1505,8 +1505,11 @@ extension AppEnvironment {
         await publishAccountsChange()
     }
 
-    /// Forget the account here; the server keeps it.
-    func removeAccountLocally(_ account: AccountRecord) async throws {
+    /// Forget the account here; the server keeps it, and with `retiring` this device first leaves the account's
+    /// OMEMO device lists: `account remove` leaves it on them, and contacts go on encrypting to a device that is gone
+    /// (libtacky 1.5 `omemo retire`). Asked while the session is up and given a short time: offline, refused or not
+    /// answered, the account goes all the same.
+    func removeAccountLocally(_ account: AccountRecord, retiring: Bool = true) async throws {
         let runtime = try xmppRuntime()
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
@@ -1526,11 +1529,20 @@ extension AppEnvironment {
     func unregisterAccount(_ account: AccountRecord) async throws {
         let runtime = try xmppRuntime()
         try await runtime.api.accountUnregister(account.bareJID.rawValue)
-        try await removeAccountLocally(account)
+        // the account's lists went with it
+        try await removeAccountLocally(account, retiring: false)
     }
 
     private func publishAccountsChange() async {
         _ = try? await reloadAccounts()
+        if retiring, account.enabled {
+            do {
+                let done = try await runtime.api.omemoRetire(account.bareJID.rawValue)
+                logger.log("[omemo]", .trace, "device retired at sign-out", ["jid": account.bareJID.rawValue, "ok": done ? "1" : "0"])
+            } catch {
+                logger.log("[omemo]", .warn, "device not retired at sign-out", ["jid": account.bareJID.rawValue], error: error)
+            }
+        }
         await refreshAppState()
     }
 }

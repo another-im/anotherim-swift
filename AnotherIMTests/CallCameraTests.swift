@@ -410,7 +410,6 @@ extension CallCameraTests {
         XCTAssertEqual(CallCameraRefusal.busy.notice(name: "Ann"), "Camera didn't turn on. Try again")
         XCTAssertEqual(CallsModel.cameraRefusal("the peer refused the content-add (not-acceptable)"), .peer)
         XCTAssertEqual(CallsModel.cameraRefusal("no answer to the content-add"), .peer)
-        XCTAssertEqual(CallsModel.cameraRefusal("a call through a gateway keeps the contents it started with"), .gateway(.bridge))
         XCTAssertEqual(CallsModel.cameraRefusal("a Matrix call does not renegotiate"), .gateway(.matrix))
         XCTAssertEqual(CallsModel.cameraRefusal("an ICE restart is under way"), .engine)
         XCTAssertEqual(CallsModel.cameraRefusal("a renegotiation is under way"), .busy)
@@ -433,19 +432,37 @@ extension CallCameraTests {
     // MARK: - A call through a gateway
 
     func testACallThroughAGatewayDrawsTheCameraUnusableAndATapSaysWhy() async throws {
-        let rig = try await liveCall { $0.gatewayNetwork = { _, _, _ in .telegram } }
+        let rig = try await liveCall { $0.gatewayNetwork = { _, _, _ in .matrix } }
         let model = rig.model
         let media = rig.media
-        await waitUntil { await MainActor.run { model.call?.noVideoThrough == .telegram } }
+        await waitUntil { await MainActor.run { model.call?.noVideoThrough == .matrix } }
         let call = try XCTUnwrap(model.call)
         XCTAssertTrue(CallRules.cameraBlocked(call))
         XCTAssertTrue(CallRules.showsCameraButton(call), "shown, not hidden")
         model.toggleCamera()
         XCTAssertEqual(model.call?.camera, .off)
-        XCTAssertEqual(model.call?.notice, "No video in calls through Telegram")
+        XCTAssertEqual(model.call?.notice, "No video in calls through Matrix")
         try await Task.sleep(for: .milliseconds(50))
         let asked = await media.offered
         XCTAssertTrue(asked.isEmpty, "nothing is asked of a call that cannot take it")
+    }
+
+    /// libtacky 1.5: only a Matrix call keeps the contents it started with
+    func testACallThroughAnotherGatewayIsAskedForVideoAsAnyCall() async throws {
+        let asked = Recorded()
+        let rig = try await liveCall {
+            $0.gatewayNetwork = { _, _, _ in
+                _ = await asked.add(true)
+                return .telegram
+            }
+        }
+        let model = rig.model
+        let media = rig.media
+        await waitUntil { await asked.values.count == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertNil(model.call?.noVideoThrough)
+        model.toggleCamera()
+        await waitUntil { await media.offered.count == 1 }
     }
 
     func testAGatewayCallThatStartedWithVideoKeepsItsCamera() async throws {
@@ -470,10 +487,10 @@ extension CallCameraTests {
         let media = rig.media
         model.toggleCamera()
         await waitUntil { await media.offered.count == 1 }
-        renegotiated(transport, local: 0, remote: 0, rejected: "a call through a gateway keeps the contents it started with")
-        await waitUntil { await MainActor.run { model.call?.camera == .refused(.gateway(.bridge)) } }
-        XCTAssertEqual(model.call?.notice, "No video in calls through a gateway")
-        XCTAssertEqual(model.call?.noVideoThrough, .bridge)
+        renegotiated(transport, local: 0, remote: 0, rejected: "a Matrix call does not renegotiate")
+        await waitUntil { await MainActor.run { model.call?.camera == .refused(.gateway(.matrix)) } }
+        XCTAssertEqual(model.call?.notice, "No video in calls through Matrix")
+        XCTAssertEqual(model.call?.noVideoThrough, .matrix)
         XCTAssertEqual(model.call?.phase, .live)
     }
 

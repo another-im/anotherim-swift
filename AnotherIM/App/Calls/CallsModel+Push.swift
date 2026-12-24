@@ -342,10 +342,20 @@ extension CallsModel {
         }
     }
 
+    /// `message <Blocked>` with reason `stranger`: the backend refused someone's call or message unanswered. With
+    /// the messages closed it tells a stranger's call so and never as `Incoming` (libtacky 1.5), so a ring the push
+    /// started for them, the mirror not knowing them yet, stops here and not when nothing has confirmed it.
+    func strangerRefused(_ from: String) {
+        guard let peer = bareJID(from) else { return }
+        for (sid, pending) in pendingVoIPPushes where pending.peer == peer {
+            expirePendingVoIPPush(sid, why: "the backend refused a stranger")
+        }
+    }
+
     /// The push rang out without the backend ever seeing the call.
-    func expirePendingVoIPPush(_ sid: String) {
+    func expirePendingVoIPPush(_ sid: String, why: String = "no propose came") {
         guard let pending = pendingVoIPPushes.removeValue(forKey: sid) else { return }
-        log("pushed call dropped: no propose came", sid: sid, message: "action=\(pending.action.map { String(describing: $0) } ?? "none")")
+        log("pushed call dropped: \(why)", sid: sid, message: "action=\(pending.action.map { String(describing: $0) } ?? "none")")
         ringEnded(sid)
         pending.timeout?.cancel()
         dropPendingVoIPPush(pending, reason: pending.action == .answer ? .failed : .unanswered)

@@ -20554,6 +20554,17 @@
         }
       }
     },
+    "Muc2.voice.warning.noE2ee" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This voice channel is not encrypted. An admin can turn encryption on"
+          }
+        }
+      }
+    },
     "Muc2.voice.warning.tooMany" : {
       "extractionState" : "manual",
       "localizations" : {

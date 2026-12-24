@@ -1102,6 +1102,12 @@ extension TackyAPI {
     }
 
     /// A notify; the outcome is `omemo Enabled`.
+    /// Take this device off the account's OMEMO device lists and remove its bundles, for a sign-out (libtacky
+    /// 1.5): whether all of it went through. Throws with no connection or identity, or a list that cannot be read.
+    func omemoRetire(_ acc: String, timeout: Duration = .seconds(10)) async throws -> Bool {
+        try await backend.request(TackyWire.Omemo.retire(acc: acc), timeout: timeout)["ok"].boolValue
+    }
+
     func omemoSetEnabled(_ acc: String, jid: String, enabled: Bool) async {
         await backend.tell(TackyWire.Omemo.setEnabled(acc: acc, jid: jid, value: enabled))
     }

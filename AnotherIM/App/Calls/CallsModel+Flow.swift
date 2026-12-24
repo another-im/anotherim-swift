@@ -172,6 +172,9 @@ extension CallsModel {
         case .call, .groupCall, .mediaHostCommand, .connectionState(.ready), .rosterChanged, .accountRemoved:
             true
 
+        case .messageBlocked(_, let reason):
+            reason == "stranger"
+
         default:
             false
         }
@@ -204,6 +207,9 @@ extension CallsModel {
             guard let account = event.account else { return }
             callers.remove(account: account.rawValue)
             saveCallers()
+
+        case .messageBlocked(let from, _):
+            strangerRefused(from)
 
         default:
             break
@@ -243,13 +249,18 @@ extension CallsModel {
             await handleIncoming(sid: sid, account: account, from: args["from"].stringValue, video: args["video"].boolValue)
 
         case "Ringing":
-            update(sid) { if $0.phase == .placing { $0.phase = .ringingOut } }
+            // their device rings. after the connection too: libtacky 1.5 starts the session with a device that
+            // answers no propose (`DirectStart`), whose connection is made before it rings
+            update(sid) {
+                if $0.phase == .placing || ($0.phase == .connecting && $0.direction == .outgoing) { $0.phase = .ringingOut }
+            }
 
         case "Active":
             callBecameActive(sid)
 
         case "Ended":
-            // `Ended` names no reason: the record's (stale, busy, proxy, retracted, rang out) is the backend's log's alone.
+            // `Ended` names no reason but `tie-break` (libtacky 1.5: both called at once, and this call gave way to
+            // theirs): the record's (stale, busy, proxy, retracted, rang out) is the backend's log's alone.
             log("backend Ended", account: account, sid: sid, message: args["outcome"].stringValue)
             noteEnded(sid)
             let outcome = CallOutcome(wire: args["outcome"].stringValue)

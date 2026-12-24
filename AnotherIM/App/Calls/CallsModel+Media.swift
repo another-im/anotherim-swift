@@ -74,10 +74,12 @@ extension CallsModel {
         await putCameraOn(sid)
     }
 
-    /// a call through a gateway that started without video never takes any: the Camera button says so before a tap
+    /// a Matrix call that started without video never takes any: the Camera button says so before a tap. a call
+    /// through any other gateway takes and offers video as any call does since libtacky 1.5, and a gateway that
+    /// cannot take it refuses as a peer does
     func learnGateway(_ sid: String, account: BareJID, peer: BareJID) {
         Task { [weak self, api, gatewayNetwork] in
-            guard let network = await gatewayNetwork(peer, account, api), let self else { return }
+            guard let network = await gatewayNetwork(peer, account, api), network == .matrix, let self else { return }
             guard !ledger.offeredVideo, !ledger.hasVideoLine else { return }
             update(sid) { $0.noVideoThrough = network }
         }
@@ -178,10 +180,7 @@ extension CallsModel {
                 syncCamera()
                 return
             }
-            var refusal = Self.cameraRefusal(event.reason ?? "")
-            if refusal == .gateway(.bridge), let network = self.call?.noVideoThrough {
-                refusal = .gateway(network)
-            }
+            let refusal = Self.cameraRefusal(event.reason ?? "")
             if refusal == .busy {
                 // crossed by the peer's offer, which rolled ours back: asked again once it is over
                 ledger.retryAfterPeers = true
@@ -214,7 +213,6 @@ extension CallsModel {
     nonisolated static func cameraRefusal(_ reason: String) -> CallCameraRefusal {
         if reason.contains("renegotiation is under way") { return .busy }
         if reason.contains("a Matrix call") { return .gateway(.matrix) }
-        if reason.contains("through a gateway") { return .gateway(.bridge) }
         if reason.contains("the peer") || reason.contains("no answer") { return .peer }
         return .engine
     }

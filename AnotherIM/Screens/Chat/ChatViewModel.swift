@@ -3203,7 +3203,9 @@ final class ChatViewModel: ObservableObject {
             showPeerChatState(state)
 
         case .messageCleared(let jid):
-            guard jid.isEmpty || isThisChat(jid) else { return }
+            // a secret chat deleted goes with its row, unread: its address is no secret chat's now, and a read would
+            // fill it from the server's archive
+            guard jid.isEmpty || (isThisChat(jid) && secret == nil) else { return }
             refreshWindow()
             selection.clear()
 

@@ -32,6 +32,23 @@ final class SecretChatRoutingTests: XCTestCase {
         XCTAssertNil(ChatViewModel(appEnv: env, owner: owner, peer: ann).secret)
     }
 
+    func testDeletedItIsNotReadAgain() async throws {
+        let transport = FakeTransport()
+        transport.answerRequests { "\($0.module) \($0.method)" == "account list" ? [.string("me@example.org")] : .null }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        let chat = try XCTUnwrap(ChatViewModel(appEnv: env, owner: owner, privateChat: entry))
+        await chat.start()
+        await waitUntil { transport.calls("message", "history").count == 1 }
+        await settle()
+        transport.emit("message", "Cleared", ["acc": "me@example.org", "jid": "ann@example.org/Phone"])
+        await settle()
+        XCTAssertEqual(transport.calls("message", "history").count, 1, "the server's archive would fill it again")
+        transport.emit("message", "Cleared", ["acc": "me@example.org", "jid": ""])
+        await waitUntil { transport.calls("message", "history").count == 2 }
+        chat.stop()
+    }
+
     func testThePaneTellsItFromItsContacts() throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let pane = ChatPane()

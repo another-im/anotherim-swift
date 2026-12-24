@@ -17,6 +17,34 @@ extension ChatsListScreen {
         case .close: close(item)
         case .acceptInvite: Task { await viewModel.acceptRoomInvite(item) }
         case .declineInvite: Task { await viewModel.declineRoomInvite(item) }
+        case .acceptSecret: acceptSecret(item)
+        case .declineSecret: secret(item) { try await $0.otrDecline(item.owner.rawValue, jid: item.entry.jid) }
+
+        case .endSecret:
+            router.confirmSecretEnd(name: item.displayName) { secret(item) { try await $0.otrEnd(item.owner.rawValue, jid: item.entry.jid) } }
+
+        case .deleteSecret:
+            router.confirmSecretDelete(keepsHistory: env.privacySettings.isOn(.preserveHistory)) {
+                secret(item) { try await $0.otrForget(item.owner.rawValue, jid: item.entry.jid) }
+            }
+        }
+    }
+
+    /// accepted, the chat opens: the conversation is what was asked for
+    private func acceptSecret(_ item: ChatListItem) {
+        secret(item) { api in
+            try await api.otrAccept(item.owner.rawValue, jid: item.entry.jid)
+            open(item)
+        }
+    }
+
+    private func secret(_ item: ChatListItem, _ work: @escaping @MainActor (TackyAPI) async throws -> Void) {
+        Task {
+            do {
+                try await work(env.api())
+            } catch {
+                router.showStatusToast(.warning(title: SecretWords.error(error)))
+            }
         }
     }
 
@@ -39,7 +67,7 @@ extension ChatsListScreen {
     func open(_ hit: ChatListMessageHit, entry: ChatEntry?, name: String, isRoom: Bool) {
         // a room's private message with no row in the list: its own, as one started from the room is
         let entry = entry ?? ChatEntry.privateMessage(jid: hit.chatJID)
-        guard let peer = entry?.privateRoom ?? (try? BareJID(ChatEntry.stripJoin(hit.chatJID))) else { return }
+        guard let peer = entry?.privateRoom ?? entry?.secretPeer ?? (try? BareJID(ChatEntry.stripJoin(hit.chatJID))) else { return }
         let chat = ChatViewModel(appEnv: env, owner: hit.owner, peer: peer, entry: entry, displayName: name, isRoom: isRoom)
         chat.landingTimestamp = hit.message.timestamp
         router.showChat(in: chatPane, chat)

@@ -189,18 +189,19 @@ final class ChatPane {
     }
 
     func isShowing(owner: BareJID, peer: BareJID) -> Bool {
-        chat?.owner == owner && chat?.peer == peer && chat?.isPrivateInRoom == false
+        chat?.owner == owner && chat?.peer == peer && chat?.isPrivateChat == false
     }
 
-    /// a room's private message is told from its room, whose bare jid is its `peer` too, by its chat
+    /// a room's private message is told from its room, and a secret chat from its contact's, whose bare jid is its
+    /// `peer` too, by its chat
     private func isShowing(_ other: ChatViewModel) -> Bool {
-        guard let chat, chat.isPrivateInRoom || other.isPrivateInRoom else { return isShowing(owner: other.owner, peer: other.peer) }
+        guard let chat, chat.isPrivateChat || other.isPrivateChat else { return isShowing(owner: other.owner, peer: other.peer) }
         return chat.owner == other.owner && chat.chatJID == other.chatJID
     }
 
-    /// whether `item` is the row of the chat shown; a room's private message's has no `peer`
+    /// whether `item` is the row of the chat shown
     func isShowing(_ item: ChatListItem) -> Bool {
-        if item.entry.isPrivateInRoom { return chat?.owner == item.owner && chat?.chatJID == item.entry.jid }
+        if item.entry.isPrivateChat { return chat?.owner == item.owner && chat?.chatJID == item.entry.jid }
         return item.peer.map { isShowing(owner: item.owner, peer: $0) } ?? false
     }
 

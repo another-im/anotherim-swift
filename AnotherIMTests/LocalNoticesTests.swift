@@ -389,6 +389,71 @@ extension LocalNoticesTests {
     }
 }
 
+// MARK: Secret chats
+extension LocalNoticesTests {
+    private var secretThread: String { "me@example.org|ann@example.org/Phone" }
+
+    private func secretRow(_ transport: FakeTransport, _ state: String) {
+        transport.emit("chatlist", "Item", [
+            "acc": "me@example.org",
+            "item": ["jid": "ann@example.org/Phone", "kind": "secret", "peer": "ann@example.org", "name": "Ann", "otr_state": .string(state)]
+        ])
+    }
+
+    func testASecretChatsNoticeNamesNobody() async throws {
+        let (center, transport) = try await start()
+        secretRow(transport, "encrypted")
+        notify(transport, jid: "ann@example.org/Phone")
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.title, "Secret chat")
+        XCTAssertEqual(center.posted.first?.body, "Secret message", "never the words, whatever the event carries")
+        XCTAssertEqual(center.posted.first?.thread, secretThread, "a tap opens the secret chat, not the contact's")
+    }
+
+    func testARequestIsToldUntilItIsAnswered() async throws {
+        let (center, transport) = try await start()
+        transport.emit("otr", "Request", ["acc": "me@example.org", "jid": "ann@example.org/Phone", "name": "Ann"])
+        secretRow(transport, "pending")
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.title, "Secret chat")
+        XCTAssertEqual(center.posted.first?.body, "Someone asks for a secret chat")
+        XCTAssertEqual(center.posted.first?.thread, secretThread)
+        secretRow(transport, "encrypted")
+        await waitUntil { await MainActor.run { center.shown.isEmpty } }
+        XCTAssertEqual(center.shown, [])
+    }
+
+    func testADeclinedRequestTakesItsNoticeAway() async throws {
+        let (center, transport) = try await start()
+        transport.emit("otr", "Request", ["acc": "me@example.org", "jid": "ann@example.org/Phone", "name": "Ann"])
+        secretRow(transport, "pending")
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        transport.emit("chatlist", "Remove", ["acc": "me@example.org", "jid": "ann@example.org/Phone"])
+        await waitUntil { await MainActor.run { center.shown.isEmpty } }
+        XCTAssertEqual(center.shown, [])
+    }
+
+    func testAContactMutedAsksWithoutANotice() async throws {
+        var mirror = AppMuteMirror()
+        mirror.set(account: "me@example.org", jid: "ann@example.org", until: "never")
+        let (center, transport) = try await start(mirror: mirror)
+        transport.emit("otr", "Request", ["acc": "me@example.org", "jid": "ann@example.org/Phone", "name": "Ann"])
+        notify(transport, jid: "bob@example.org")
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|bob@example.org"])
+    }
+
+    func testASecretNoticeTakesThePlaceOfThePushThatNamedNoChat() async throws {
+        let (center, transport) = try await start()
+        center.shown = [AppNoticeFold.Delivered(identifier: "p1", thread: AppPushThread.senderless(account: "me@example.org"), ids: [], isLocal: false)]
+        transport.emit("otr", "Request", ["acc": "me@example.org", "jid": "ann@example.org/Phone", "name": "Ann"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.removed, ["p1"])
+        XCTAssertEqual(center.posted.first?.title, "Secret chat")
+        XCTAssertEqual(center.posted.first?.body, "Someone asks for a secret chat")
+    }
+}
+
 // MARK: Beside a push that named no chat
 extension LocalNoticesTests {
     func testANoticeByNameTakesTheAccountsSenderlessOneAwayAndRings() async throws {

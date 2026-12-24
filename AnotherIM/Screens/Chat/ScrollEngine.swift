@@ -372,8 +372,11 @@ private extension ScrollEngineCoordinator {
         let layout = controller.layout
         let scrolling = isUserScrolling
         let anchor = layout.rows.anchor(in: layout.viewport, allowBottom: !scrolling, passing: layout.isPassedOver)
+        let gap = layout.rows.topGap(in: layout.viewport)
         collectionView.contentInset = newInsets
         collectionView.scrollIndicatorInsets = newInsets
+        // a short chat hangs from the composer: its rows move with the gap over them
+        if layout.rows.topGap(in: layout.viewport) != gap { layout.invalidateLayout() }
         guard !scrolling, !rendered.isEmpty, let wanted = layout.rows.offset(restoring: anchor, in: layout.viewport) else { return }
         collectionView.contentOffset.y = wanted
     }

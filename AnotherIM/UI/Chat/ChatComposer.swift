@@ -14,6 +14,8 @@ struct ChatComposer: View {
     @Binding var text: String
     let isEnabled: Bool
     let canAttach: Bool
+    /// a secret chat: words and nothing else, so no paperclip and no spoiler
+    var isTextOnly = false
     let allowsFileAttachments: Bool
     let autofocusAllowed: Bool
     /// The most files the tray holds.
@@ -159,9 +161,7 @@ private extension ChatComposer {
             if recorder.isLocked {
                 glyphButton("trash", tint: SharedStyle.Colors.Status.red, action: recorder.cancel)
                     .accessibilityLabel(String(localized: "Chat.voice.cancel", defaultValue: "Delete the voice message"))
-            } else if recorder.isRecording {
-                EmptyView()
-            } else {
+            } else if !recorder.isRecording, !isTextOnly {
                 ChatAttachMenu(
                     allowsFiles: allowsFileAttachments,
                     remaining: attachmentLimit - tray.items.count,
@@ -314,10 +314,12 @@ private extension ChatComposer {
     /// the same words and files with no sound at the other end, or hidden until the reader asks
     var sendMenu: [KitMenuEntry] {
         guard editingMessage == nil, canSend else { return [] }
+        let silent = KitMenuItem(id: "send.silent", title: String(localized: "Chat.send.silent", defaultValue: "Send without sound"), systemImage: "bell.slash") {
+            sendMessage(ChatSendOptions(silent: true))
+        }
+        guard !isTextOnly else { return [.item(silent)] }
         return [
-            .item(KitMenuItem(id: "send.silent", title: String(localized: "Chat.send.silent", defaultValue: "Send without sound"), systemImage: "bell.slash") {
-                sendMessage(ChatSendOptions(silent: true))
-            }),
+            .item(silent),
             .item(KitMenuItem(id: "send.spoiler", title: String(localized: "Chat.send.spoiler", defaultValue: "Send as spoiler…"), systemImage: "eye.slash") {
                 spoilerHint = ""
                 asksSpoiler = true

@@ -6,7 +6,7 @@ extension ChatViewModel {
     /// What the message menu offers about pins: for this account, and for both or everyone where we may.
     func pinMenu(_ message: TackyMessage) -> ChatPinMenu {
         ChatPinMenu(
-            canPin: ChatPinsModel.canPin(message),
+            canPin: !isSecretChat && ChatPinsModel.canPin(message),
             mine: pins.isPinnedForMe(message),
             shared: pins.isPinnedShared(message),
             canShare: canPinShared,

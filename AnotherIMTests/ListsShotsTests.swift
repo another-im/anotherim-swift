@@ -63,6 +63,42 @@ final class ListsShotsTests: XCTestCase {
         }
     }
 
+    /// a request for a secret chat on a wide and a narrow phone, the choice of a device, the strips under the header
+    func testTheSecretChats() async throws {
+        let now = JSONValue.number(Date().timeIntervalSince1970 * 1_000_000)
+        func secret(_ name: String, _ state: String) -> JSONValue {
+            let jid = JSONValue.string("\(name.count)@example.org/Phone")
+            return [
+                "jid": jid, "peer": .string("\(name.count)@example.org"), "name": .string(name),
+                "kind": "secret", "otr_state": .string(state), "last_activity": now
+            ]
+        }
+        let list = JSONValue.array([secret("Ann", "pending"), secret("Bartholomew Featherstonehaugh", "pending"), secret("Carol", "encrypted")])
+        let env = try await environment { "\($0.module) \($0.method)" == "chatlist get" ? list : nil }
+        let model = ChatsListViewModel(appEnv: env)
+        await model.activate()
+        await waitUntil { await MainActor.run { model.hasLoaded && model.hasAnyChats } }
+        for width: CGFloat in [402, 375, 320] {
+            try shoot("secret-requests-\(Int(width))", env: env, width: width) { ChatsListScreen(viewModel: model, onNewChat: {}) }
+        }
+
+        func device(_ client: String) -> TackyPresence {
+            TackyPresence(["show": "available", "client": ["name": .string(client), "features": ["urn:xmpp:otr:0"]]])
+        }
+        let devices = SecretChat.devices(["another.im (iOS)": device("another.im"), "laptop": device("Gajim")], tagged: false)
+        try shoot("secret-devices", env: env) { SecretDeviceSheet(name: "Ann", devices: devices) { _ in } }
+
+        let owner = try BareJID(account)
+        let entry = ChatEntry(["jid": "ann@example.org/Phone", "peer": "ann@example.org", "kind": "secret", "otr_state": "encrypted", "otr_trust": "untrusted"])
+        let session = SecretSession(owner: owner, entry: entry) { nil }
+        try shoot("secret-strip-unverified", env: env) {
+            VStack(spacing: 0) {
+                SecretChatStrip(secret: session, name: "Ann") { _ in }
+                Spacer()
+            }
+        }
+    }
+
     /// the Chats tab tapped again with the search open (over a scrolled list and at its start) and with it closed:
     /// the search closes and the list stands at its start, nothing over its first row
     func testTheChatListRetap() async throws {
@@ -195,7 +231,7 @@ final class ListsShotsTests: XCTestCase {
     }
 
     /// light, dark, and light at the largest text
-    private func shoot(_ name: String, env: AppEnvironment, @ViewBuilder _ screen: @escaping () -> some View) throws {
+    private func shoot(_ name: String, env: AppEnvironment, width: CGFloat = 402, @ViewBuilder _ screen: @escaping () -> some View) throws {
         for (suffix, style, size) in [
             ("light", UIUserInterfaceStyle.light, DynamicTypeSize.large),
             ("dark", .dark, .large),
@@ -207,7 +243,7 @@ final class ListsShotsTests: XCTestCase {
                 .environment(\.dynamicTypeSize, size)
             let host = UIHostingController(rootView: root)
             host.overrideUserInterfaceStyle = style
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 874))
             window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
             window.rootViewController = host
             window.makeKeyAndVisible()

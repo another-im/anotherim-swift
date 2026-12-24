@@ -173,6 +173,7 @@ struct MainScreen: View {
             appEnv.heldChatRow = { [weak chats = models.chats] owner, jid in
                 chats?.entry(owner: owner, jid: jid)
             }
+            appEnv.heldLiveSecrets = { [weak chats = models.chats] in chats?.liveSecrets ?? [] }
             await models.chats.activate()
         }
         .task {
@@ -244,12 +245,12 @@ extension MainScreen {
         // Not under a sheet, a modal or the call: a chat opened behind one
         // would take down what it hangs on (the chat's Esc has the same guard).
         guard !ChatScreen.isWindowCovered else { return }
-        let current = pane.chat.map { (owner: $0.owner, peer: $0.peer) }
+        let current = pane.chat.map { (owner: $0.owner, chat: $0.chatJID) }
         guard let item = ChatsListViewModel.step(models.chats.listedItems, from: current, by: delta),
               let peer = item.peer
         else { return }
         selectedTab = .chats
-        guard !pane.isShowing(owner: item.owner, peer: peer) else { return }
+        guard !pane.isShowing(item) else { return }
         pane.show(ChatViewModel(
             appEnv: appEnv,
             owner: item.owner,

@@ -108,6 +108,10 @@ final class AppEnvironment: ObservableObject {
     /// (`MainScreen` hands it the list's): a chat opened from the contacts,
     /// a search or a link takes its row here, not from `chatlist get` whole.
     var heldChatRow: (@MainActor (BareJID, String) -> ChatEntry?)?
+    /// the same list's secret chats with a conversation to end
+    var heldLiveSecrets: (@MainActor () -> [(owner: BareJID, chat: String)])?
+    /// the secret chats the last going away ended (`SecretChat.key`), for them to say so
+    private(set) var secretsLeft: Set<String> = []
     private let runtimeCreationError: Error?
     private let attachmentCreationError: Error?
     private let attachments: AttachmentService?
@@ -745,10 +749,8 @@ extension AppEnvironment {
         await readMessageStyling()
         // A room's pin also lives in its bookmark, for the account's other clients.
         await RoomPinMirror.shared.attach(runtime)
-        // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
-        // this app has no UI for them: an offer would be a chat row it cannot
-        // open. Off, an OTR message is the foreign-encryption notice.
-        await runtime.api.settingSet("otr_enabled", value: "0")
+        // said, not left to the default: the versions before the secret chats' screens wrote 0
+        await runtime.api.settingSet("otr_enabled", value: "1")
         // No direct file transfers in this app: an incoming offer is never
         // accepted by itself (no size passes a cap of 0), and none of ours
         // offers the device's own address.
@@ -2472,10 +2474,23 @@ extension AppEnvironment {
         // ios may freeze the app any moment now: a suspend lost to it leaves the session up, and the server sends
         // the next call into the frozen socket instead of a push
         await whileLetRun("went-away") {
+            await endSecretChats()
             await relockAfterBackgroundWake()
             await leaveScreen()
             await suspendAccountsWhileAway()
         }
+    }
+
+    /// away, a phone's sockets drop and the keys go with the open messages, while the other side still sees the device
+    /// online and writes into nothing: it is told while there is a socket. a Mac's window hidden stays connected
+    func endSecretChats() async {
+        #if !targetEnvironment(macCatalyst)
+            guard let runtime, let live = heldLiveSecrets?() else { return }
+            secretsLeft = Set(live.map { SecretChat.key($0.owner.rawValue, $0.chat) })
+            for secret in live {
+                try? await runtime.api.otrEnd(secret.owner.rawValue, jid: secret.chat)
+            }
+        #endif
     }
 
     /// a call that rang or ran while the app was away brought the accounts up (`prepareForIncomingVoIPPush`); once

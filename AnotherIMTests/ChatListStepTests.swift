@@ -10,8 +10,8 @@ final class ChatListStepTests: XCTestCase {
         ChatListItem(owner: try BareJID(owner), entry: ChatEntry(["jid": .string(jid)]))
     }
 
-    private func at(_ jid: String, owner: String = "me@example.org") throws -> (owner: BareJID, peer: BareJID) {
-        (owner: try BareJID(owner), peer: try BareJID(jid))
+    private func at(_ jid: String, owner: String = "me@example.org") throws -> (owner: BareJID, chat: String) {
+        (owner: try BareJID(owner), chat: jid)
     }
 
     private func rows() throws -> [ChatListItem] {

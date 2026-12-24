@@ -33,6 +33,10 @@ enum ChatListRowAction {
     case close
     case acceptInvite
     case declineInvite
+    case acceptSecret
+    case declineSecret
+    case endSecret
+    case deleteSecret
 }
 
 /// One chat in the list (style guide 4в10): the avatar centred, the text pinned to the top, the name with the
@@ -108,7 +112,13 @@ struct ChatListRow: View {
                         .truncationMode(.middle)
                 }
                 if entry.invited {
-                    inviteLine
+                    questionLine(
+                        String(localized: "Rooms.invite.title", defaultValue: "Group invitation"),
+                        accept: (String(localized: "Rooms.invite.accept", defaultValue: "Join"), .acceptInvite),
+                        decline: (String(localized: "Rooms.invite.decline", defaultValue: "Decline"), .declineInvite)
+                    )
+                } else if entry.isAskingSecret {
+                    questionLine(SecretWords.title, accept: (SecretWords.accept, .acceptSecret), decline: (SecretWords.decline, .declineSecret))
                 } else {
                     HStack(alignment: .top, spacing: SharedStyle.Space.x8) {
                         preview
@@ -154,6 +164,13 @@ struct ChatListRow: View {
                     .frame(width: markSlot)
                     .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
             }
+            if entry.isSecret {
+                Image(systemName: "lock.fill")
+                    .font(SharedStyle.Fonts.caption2)
+                    .foregroundStyle(model.isOpen ? .white : SharedStyle.Colors.Status.green)
+                    .frame(width: markSlot)
+                    .accessibilityLabel(SecretWords.title)
+            }
             if let address = unnamedInviteAddress {
                 Text(verbatim: address)
                     .font(SharedStyle.Fonts.rowPreview)
@@ -184,17 +201,36 @@ struct ChatListRow: View {
         }
     }
 
-    private var inviteLine: some View {
-        HStack(spacing: SharedStyle.Space.x6) {
-            Text(String(localized: "Rooms.invite.title", defaultValue: "Group invitation"))
-                .font(SharedStyle.Fonts.rowPreview)
-                .foregroundStyle(model.isOpen ? .white : SharedStyle.Colors.Elements.active)
-                .lineLimit(1)
-            Spacer(minLength: SharedStyle.Space.x4)
-            Button(String(localized: "Rooms.invite.accept", defaultValue: "Join")) { onAction(.acceptInvite) }
-                .buttonStyle(.kitChip)
-            Button(String(localized: "Rooms.invite.decline", defaultValue: "Decline"), role: .destructive) { onAction(.declineInvite) }
-                .buttonStyle(.kitChipDestructive)
+    /// what waits for an answer, and the two answers: an invitation, a secret chat asked for
+    private func questionLine(
+        _ words: String, accept: (title: String, action: ChatListRowAction), decline: (title: String, action: ChatListRowAction)
+    ) -> some View {
+        let question = Text(words)
+            .font(SharedStyle.Fonts.rowPreview)
+            .foregroundStyle(model.isOpen ? .white : SharedStyle.Colors.Elements.active)
+            .lineLimit(1)
+        let agree = Button(accept.title) { onAction(accept.action) }.buttonStyle(.kitChip)
+        let refuse = Button(decline.title, role: .destructive) { onAction(decline.action) }.buttonStyle(.kitChipDestructive)
+        // large text or a narrow screen: the answers go under the question, then one under the other
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: SharedStyle.Space.x6) {
+                question
+                Spacer(minLength: SharedStyle.Space.x4)
+                agree
+                refuse
+            }
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
+                question
+                HStack(spacing: SharedStyle.Space.x6) {
+                    agree
+                    refuse
+                }
+            }
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x12) {
+                question
+                agree
+                refuse
+            }
         }
     }
 
@@ -350,6 +386,7 @@ extension ChatListRow {
 
     var previewText: String {
         guard entry.lastMessage != nil else {
+            if entry.isSecret { return SecretWords.listLine(entry) }
             return String(localized: .chatsListLastMsgNoMessages)
         }
         if isContactRequest {

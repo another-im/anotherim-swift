@@ -124,5 +124,7 @@ struct ChatStyledText: View {
             .foregroundStyle(color)
             .multilineTextAlignment(.leading)
             .lineLimit(nil)
+            // a quote shares its height with the words under it: neither gives up a line of its own
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -179,6 +179,14 @@ enum XMPPEventKind: Equatable, Sendable {
     /// ready; until then `device_id` answers 0 and `own_fingerprint` "".
     case omemoIdentityReady(device: Int, fingerprint: String)
 
+    // -- OTR secret chats (`jid`: the peer's full JID) --
+    /// `otr Request`: a contact's device asks for a secret chat, a pending row in the list
+    case otrRequest(jid: String, name: String)
+    case otrState(jid: String, state: TackyTypes.OtrStateReply)
+    case otrSmp(jid: String, phase: TackyTypes.OtrSmpPhase, question: String)
+    /// `text`: libtacky's words or the peer's own (`SecretSession.Failure`)
+    case otrError(jid: String, text: String)
+
     // -- registration (keyed by the client's token) --
     /// `challenges`: the XEP-0158 challenges the server's form offers
     /// (`pow`, `captcha`, both or none); `challenge`: the one answered.
@@ -427,6 +435,11 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("omemo", "IdentityReady"):
             return .omemoIdentityReady(device: args["device"].intValue, fingerprint: args["fingerprint"].stringValue)
+
+        case ("otr", "Request"): return .otrRequest(jid: jid, name: args["name"].stringValue)
+        case ("otr", "State"): return .otrState(jid: jid, state: TackyTypes.OtrStateReply(fromWire: args))
+        case ("otr", "Smp"): return .otrSmp(jid: jid, phase: TackyTypes.OtrSmpPhase(fromWire: args["phase"]), question: args["question"].stringValue)
+        case ("otr", "Error"): return .otrError(jid: jid, text: args["text"].stringValue)
 
         case ("register", "Form"): return .registerForm(token: args["token"].stringValue, challenges: Self.words(args["challenges"]), challenge: args["challenge"].stringValue)
 

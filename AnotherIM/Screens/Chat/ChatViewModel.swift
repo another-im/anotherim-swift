@@ -126,7 +126,10 @@ final class ChatViewModel: ObservableObject {
     /// The composer's words; edited through `setDraftText` so the draft rule hears it.
     /// Every new draft, typed or put there, reaches the link chip.
     @Published private(set) var draftText = "" {
-        didSet { linkPreviews.typed(draftText) }
+        didSet {
+            // a link typed in a secret chat is fetched by nobody
+            if !isSecretChat { linkPreviews.typed(draftText) }
+        }
     }
     /// The composer's link preview chip (ComposerLinkPreviewChip.swift).
     private(set) lazy var linkPreviews = ComposerLinkPreviews(appEnv: appEnv, acc: owner.rawValue)
@@ -140,12 +143,14 @@ final class ChatViewModel: ObservableObject {
     let owner: BareJID
     let peer: BareJID
     /// The `chat` argument of every `message` frame: the peer's bare JID,
-    /// a room's `room@service?join`, or a room's private message's `room@service/nick`.
+    /// a room's `room@service?join`, a room's private message's `room@service/nick`, or a secret chat's full JID.
     let chatJID: String
     /// A XEP-0045 room (GROUPCHATS-SPEC.md): `peer` is the room's bare JID.
     let isGroupChat: Bool
     /// a room's private message (`ChatEntry.isPrivateInRoom`): `peer` is the room, `chatJID` the occupant
     let isPrivateInRoom: Bool
+    /// an OTR secret chat's session: `peer` is the contact, `chatJID` the one device it is with; nil in any other chat
+    let secret: SecretSession?
     /// a private message's room, whose member card is the chat's info; nil in any other chat
     let privateRoom: RoomViewModel?
     /// The room's state and actions; `nil` in a 1:1 chat.
@@ -308,10 +313,12 @@ final class ChatViewModel: ObservableObject {
         case oldest, newest
     }
 
-    /// a room's private message by its row, or by one made for it (`ChatEntry.privateMessage`); nil for any other chat
+    /// a room's private message by its row, or by one made for it (`ChatEntry.privateMessage`), or a secret chat by its
+    /// row; nil for any other chat
     convenience init?(appEnv: AppEnvironment, owner: BareJID, privateChat entry: ChatEntry) {
-        guard let room = entry.privateRoom else { return nil }
-        self.init(appEnv: appEnv, owner: owner, peer: room, entry: entry, displayName: entry.name.isEmpty ? entry.privateNick : entry.name)
+        guard let peer = entry.privateRoom ?? entry.secretPeer else { return nil }
+        let unnamed = entry.isSecret ? nil : entry.privateNick
+        self.init(appEnv: appEnv, owner: owner, peer: peer, entry: entry, displayName: entry.name.isEmpty ? unnamed : entry.name)
     }
 
     /// `entry` is the chat list's row when the screen was opened from it;
@@ -329,13 +336,15 @@ final class ChatViewModel: ObservableObject {
         self.peer = peer
         let isGroupChat = isRoom ?? entry?.isRoom ?? false
         self.isGroupChat = isGroupChat
-        let privateChat = isGroupChat ? nil : entry.flatMap { $0.isPrivateInRoom ? $0.jid : nil }
-        isPrivateInRoom = privateChat != nil
+        let privateChat = isGroupChat ? nil : entry.flatMap { $0.isPrivateChat ? $0.jid : nil }
+        let isPrivateInRoom = privateChat != nil && entry?.isSecret == false
+        self.isPrivateInRoom = isPrivateInRoom
+        secret = entry.flatMap { $0.isSecret ? SecretSession(owner: owner, entry: $0, api: { try? appEnv.api() }) : nil }
         chatJID = isGroupChat ? RoomAddress.chat(peer.rawValue) : privateChat ?? peer.rawValue
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
-        privateRoom = privateChat != nil ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer) : nil
+        privateRoom = isPrivateInRoom ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer) : nil
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
-        hidden = isGroupChat || privateChat != nil ? ChatHiddenSenders(owner: owner, room: peer.rawValue) : nil
+        hidden = isGroupChat || isPrivateInRoom ? ChatHiddenSenders(owner: owner, room: peer.rawValue) : nil
         readers = ChatReadersModel(owner: owner, chatJID: chatJID)
         marks = ChatRowMarks()
         search = ChatSearchModel(owner: owner, chat: chatJID, api: { try? appEnv.api() })
@@ -439,6 +448,11 @@ final class ChatViewModel: ObservableObject {
         contactRequestChange = contactRequest.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        if let secret {
+            marksChange.append(secret.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() })
+            // the change is made after it is told
+            marksChange.append(secret.$state.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateCanSend() })
+        }
         // The header reads the peer's line: its changes redraw it.
         presenceChange = peerPresence.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
@@ -472,15 +486,17 @@ final class ChatViewModel: ObservableObject {
         return bounced
     }
 
-    /// The gate's standing: the chat row's, else the roster's; none in a room's private message
+    /// The gate's standing: the chat row's, else the roster's; none in a room's private message or a secret chat
     var subscriptionStanding: ChatPresenceGateState.Standing? {
-        if isPrivateInRoom { return nil }
+        if isPrivateChat { return nil }
         return entry.map { ChatPresenceGateState.Standing(subscription: $0.subscription, ask: $0.ask) } ?? rosterStanding
     }
 
     /// where a room's private message went when its occupant changed nick (`chatlist <Moved>`, js
     /// `fix/096-pm-nick-change`): the screen opens it in this one's place
     @Published private(set) var movedTo: String?
+    /// the secret chat was deleted, or a first request withdrawn: there is no chat to show
+    @Published private(set) var isGone = false
 
     /// a private message's occupant, by nick; "" in any other chat
     var privateNick: String {
@@ -517,7 +533,7 @@ final class ChatViewModel: ObservableObject {
     /// OMEMO is offered in a 1:1 with a person, not with a domain or oneself;
     /// a room's is the room model's (`RoomViewModel.setEncryption`).
     var supportsOMEMO: Bool {
-        !isGroupChat && !isPrivateInRoom && peer.localpart != nil && !isSelfChat
+        !isGroupChat && !isPrivateChat && peer.localpart != nil && !isSelfChat
     }
 
     var isPinned: Bool {
@@ -540,7 +556,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     var canAttach: Bool {
-        !isBlocked && (try? appEnv.attachmentService()) != nil
+        !isBlocked && !isSecretChat && (try? appEnv.attachmentService()) != nil
     }
 
     // MARK: - Lifecycle
@@ -609,6 +625,9 @@ final class ChatViewModel: ObservableObject {
                 keptPlace = appEnv.chatPlaces[placeKey]
             }
 
+            if let secret {
+                Task { await secret.start(runtime: runtime) }
+            }
             if !isGroupChat { peerPresence.start(api: runtime.api, connected: isOnline) }
             if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
                 Task { [weak self] in await self?.contactRequest.start(runtime: runtime) }
@@ -737,6 +756,7 @@ final class ChatViewModel: ObservableObject {
         selection.clear()
         disappearing.stop()
         contactRequest.stop()
+        secret?.stop()
         sendAs.stop()
         isActive = false
         cancelAll()
@@ -2007,8 +2027,8 @@ final class ChatViewModel: ObservableObject {
             await api.messageMarkDisplayed(acc, chat: chat, id: newestID)
         }
         // Notifications name the chat by its bare JID (a room's without `?join`), as the list withdraws them;
-        // a room's private message by its own, `room@service/nick`.
-        ChatNotificationWithdrawal.withdraw(account: owner, chat: isPrivateInRoom ? chatJID : peer.rawValue, isPrivate: isPrivateInRoom)
+        // a room's private message and a secret chat by their own.
+        ChatNotificationWithdrawal.withdraw(account: owner, chat: ChatEntry.stripJoin(chatJID))
     }
 
     // MARK: - Composer
@@ -2035,7 +2055,7 @@ final class ChatViewModel: ObservableObject {
     /// off or not read yet (js typing.ts `#sending`; the backend gates too);
     /// a state already said is still ended, by its pause or by leaving.
     private func updateTypingState(_ text: String) {
-        guard appEnv.privacySettings.isOn(.sendChatStates, account: owner) else { return }
+        guard !isSecretChat, appEnv.privacySettings.isOn(.sendChatStates, account: owner) else { return }
         typingTask?.cancel()
         typingTask = nil
         guard canSend, !isSelfChat, let api = try? appEnv.api() else { return }
@@ -2079,7 +2099,9 @@ final class ChatViewModel: ObservableObject {
     func sendMessage(_ text: String, replyTo: TackyMessage? = nil, options: ChatSendOptions = ChatSendOptions()) async -> Bool {
         // In a room the mentions' offsets are counted on the body as the backend will send it.
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let body = isGroupChat ? RoomMentions.xmlSafe(trimmed) : trimmed
+        let words = isGroupChat ? RoomMentions.xmlSafe(trimmed) : trimmed
+        // libtacky sends no reply in a secret chat: the quote goes in the words
+        let body = secret != nil && !words.isEmpty && replyTo != nil ? SecretChat.reply(words, to: replyTo?.body ?? "") : words
         guard !body.isEmpty else { return false }
         guard canSend else {
             lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
@@ -2095,7 +2117,7 @@ final class ChatViewModel: ObservableObject {
         composingSent = false
         let mentions = room.map { outgoingMentions(in: body, room: $0) } ?? []
         pickedMentions = []
-        let linkPreview = linkPreviews.take(body)
+        let linkPreview = isSecretChat ? nil : linkPreviews.take(body)
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
         // The composer does not wait for the reply: it comes once the row is
@@ -2479,7 +2501,7 @@ final class ChatViewModel: ObservableObject {
     // MARK: - Permissions
 
     func canRetry(_ message: TackyMessage) -> Bool {
-        message.isOutgoing && message.isFailed && !message.retracted && !isBlocked
+        message.isOutgoing && message.isFailed && !message.retracted && !isBlocked && (secret == nil || canSend)
     }
 
     func canReply(_ message: TackyMessage) -> Bool {
@@ -2487,7 +2509,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func canReact(_ message: TackyMessage) -> Bool {
-        canSend && !message.retracted && message.call == nil
+        canSend && !isSecretChat && !message.retracted && message.call == nil
     }
 
     /// Our own words, or the caption under our own file. A kind this app
@@ -2502,7 +2524,7 @@ final class ChatViewModel: ObservableObject {
     /// In a room a retraction names the room's stanza-id, which our own row
     /// has only once the room's echo came back; before that libtacky refuses it.
     func canRetract(_ message: TackyMessage) -> Bool {
-        !isBlocked && message.isOutgoing && !message.retracted && message.call == nil
+        !isBlocked && (secret == nil || canSend) && message.isOutgoing && !message.retracted && message.call == nil
             && (!isGroupChat || !message.serverID.isEmpty)
     }
 
@@ -2512,7 +2534,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func canForward(_ message: TackyMessage) -> Bool {
-        !message.retracted && message.call == nil && (!message.body.isEmpty || !message.attachments.isEmpty)
+        !isSecretChat && !message.retracted && message.call == nil && (!message.body.isEmpty || !message.attachments.isEmpty)
     }
 
     func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
@@ -2748,7 +2770,7 @@ final class ChatViewModel: ObservableObject {
 
     /// Whether the block list blocks the chat; a room's private chat by its room's hidden people too (PrivateChatBlock)
     private func blocks(_ blocked: Set<String>) -> Bool {
-        guard isPrivateInRoom, let api = try? appEnv.api() else { return blocked.contains(chatJID) }
+        guard isPrivateInRoom, let api = try? appEnv.api() else { return blocked.contains(contactJID) }
         let occupant = privateRoom?.state.occupants[privateNick]
         return PrivateChatBlock.isBlocked(
             chat: chatJID,
@@ -2806,7 +2828,7 @@ final class ChatViewModel: ObservableObject {
 
     /// not in the roster (quiet-actions.ts `isStranger`)
     func isStranger() async -> Bool {
-        guard !isGroupChat, !isPrivateInRoom else { return false }
+        guard !isGroupChat, !isPrivateChat else { return false }
         if let entry { return entry.source != "roster" }
         guard let roster = try? await appEnv.api().rosterGet(owner.rawValue) else { return false }
         return !roster.contains { $0.jid.lowercased() == chatJID }
@@ -2818,7 +2840,7 @@ final class ChatViewModel: ObservableObject {
             if isPrivateInRoom {
                 try await PrivateChatBlock.block(api: api, acc: owner.rawValue, chat: chatJID, lastID: entry?.lastOccupantID ?? "")
             } else {
-                try await api.block(owner.rawValue, jids: [chatJID])
+                try await api.block(owner.rawValue, jids: [contactJID])
             }
         } catch {
             setError(error, operation: "blocking.block")
@@ -2831,7 +2853,7 @@ final class ChatViewModel: ObservableObject {
             if isPrivateInRoom {
                 try await PrivateChatBlock.unblock(api: api, acc: owner.rawValue, chat: chatJID, lastID: entry?.lastOccupantID ?? "")
             } else {
-                try await api.unblock(owner.rawValue, jids: [chatJID])
+                try await api.unblock(owner.rawValue, jids: [contactJID])
             }
         } catch {
             setError(error, operation: "blocking.unblock")
@@ -2872,8 +2894,9 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func updateCanSend() {
-        if canSend != !isBlocked { canSend = !isBlocked }
-        let callable = !isBlocked && CallReach(entry, owner: owner, connected: true) == .ready
+        let sends = !isBlocked && secret?.takesWords != false
+        if canSend != sends { canSend = sends }
+        let callable = !isBlocked && secret == nil && CallReach(entry, owner: owner, connected: true) == .ready
         if canCall != (callable && isOnline) { canCall = callable && isOnline }
         callBack.update(shown: callable, ready: canCall)
     }
@@ -2881,7 +2904,7 @@ final class ChatViewModel: ObservableObject {
     /// The chat row, when the screen was opened without it: the chat
     /// list's copy (`AppEnvironment.heldChatRow`), else read once.
     private func refreshEntryIfNeeded() async {
-        if entry == nil, let row = appEnv.heldChatRow?(owner, chatJID) ?? appEnv.heldChatRow?(owner, peer.rawValue) {
+        if entry == nil, let row = appEnv.heldChatRow?(owner, chatJID) ?? (isPrivateChat ? nil : appEnv.heldChatRow?(owner, peer.rawValue)) {
             takeRow(row)
         }
         guard entry == nil else {
@@ -2907,7 +2930,7 @@ final class ChatViewModel: ObservableObject {
             let item = roster.first { $0.jid.lowercased() == chatJID }
             rosterStanding = .init(subscription: item?.subscription ?? "none", ask: item?.ask ?? "")
         }
-        if !isGroupChat, !isSelfChat, let kind = await GatewayDomains.shared.kind(of: chatJID, acc: owner.rawValue, api: api) {
+        if !isGroupChat, !isSelfChat, let kind = await GatewayDomains.shared.kind(of: contactJID, acc: owner.rawValue, api: api) {
             isBehindGateway = kind.behind
         }
         updateCanSend()
@@ -2958,8 +2981,18 @@ final class ChatViewModel: ObservableObject {
         isSecretChat ? 0 : disappearing.seconds
     }
 
-    private var isSecretChat: Bool {
-        SecretChat.isSecret(jid: chatJID, kind: entry?.kind)
+    /// a chat beside its peer's ordinary one (`ChatEntry.isPrivateChat`)
+    var isPrivateChat: Bool {
+        isPrivateInRoom || secret != nil
+    }
+
+    /// the address the block list, the card and the gateway know the person by
+    private var contactJID: String {
+        secret == nil ? chatJID : peer.rawValue
+    }
+
+    var isSecretChat: Bool {
+        secret != nil || SecretChat.isSecret(jid: chatJID, kind: entry?.kind)
     }
 
     // MARK: - Names
@@ -2976,7 +3009,7 @@ final class ChatViewModel: ObservableObject {
         }
         if isOnline, !vcardFetchRequested {
             vcardFetchRequested = true
-            if let card = try? await api.vcardFetch(owner.rawValue, jid: chatJID),
+            if let card = try? await api.vcardFetch(owner.rawValue, jid: contactJID),
                let value = normalized(card.fullName) ?? normalized(card.nickname)
             {
                 peerDisplayName = value
@@ -3170,7 +3203,9 @@ final class ChatViewModel: ObservableObject {
             showPeerChatState(state)
 
         case .messageCleared(let jid):
-            guard jid.isEmpty || isThisChat(jid) else { return }
+            // a secret chat deleted goes with its row, unread: its address is no secret chat's now, and a read would
+            // fill it from the server's archive
+            guard jid.isEmpty || (isThisChat(jid) && secret == nil) else { return }
             refreshWindow()
             selection.clear()
 
@@ -3190,6 +3225,7 @@ final class ChatViewModel: ObservableObject {
         case .chatListRemove(let jid):
             guard isThisChat(jid) else { return }
             entry = nil
+            if secret != nil { isGone = true }
             updateCanSend()
 
         case .chatListMoved(let from, let to):

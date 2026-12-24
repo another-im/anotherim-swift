@@ -33,7 +33,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// call-end push, should one come this way rather than through PushKit:
     /// the ring stops. A message from a server without our mod_apush comes
     /// with `content-available` beside its alert: the app connects and tells
-    /// who wrote. A wake has nothing to show and needs nothing here.
+    /// who wrote. A wake-up from such a server (a tag, no alert, no
+    /// envelope) is all it says of a call or of a room's message, so the
+    /// account connects for it as well; our own server's wake-up, which has
+    /// no tag, has nothing to fetch and needs nothing here.
     func application(
         _: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
@@ -42,9 +45,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let payload = AppPushEnvelope.sealed(in: userInfo, tags: tags).flatMap { try? AppPushEncryption.decryptPayload($0) }
         let tagged = AppPushEnvelope.account(of: userInfo, tags: tags)
         guard AppPushEnvelope.believes(account: payload?.account ?? "", tagged: tagged) else {
-            // a message that says only whose it is; a wake-up has no alert
-            guard let tagged, payload == nil, (userInfo["aps"] as? [AnyHashable: Any])?["alert"] != nil else { return .noData }
-            return await env.handleSenderlessPush(account: tagged) ? .newData : .noData
+            switch AppPushEnvelope.unsealed(userInfo, tags: tags, opened: payload != nil) {
+            case .message(let account):
+                return await env.handleSenderlessPush(account: account) ? .newData : .noData
+
+            case .wake(let account):
+                return await env.handleWakePush(account: account) ? .newData : .noData
+
+            case nil:
+                return .noData
+            }
         }
         if case .callEnd(let end) = payload {
             logger.log("[push]", .trace, "call-end push", ["id": end.sessionID])

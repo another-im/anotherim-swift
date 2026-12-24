@@ -403,6 +403,16 @@ extension CallsModel {
         hasLiveOneToOneCall || isInGroupCall
     }
 
+    /// Waits while a call the backend has just told of is on its way to the ring (`handleIncoming` reads the
+    /// caller's name and asks CallKit first), so whoever is about to drop the sessions or lock the store sees it
+    /// as the live call it becomes, or as refused. Bounded: an answer that never comes holds nobody.
+    func incomingDecided(within limit: Duration = .seconds(5)) async {
+        let end = ContinuousClock.now + limit
+        while !incomingInFlight.isEmpty, ContinuousClock.now < end {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
+    }
+
     /// a call the person answered or placed, not one that only rings here
     var isPersonInCall: Bool {
         if isInGroupCall || pendingOutgoing != nil || isPlacingCall { return true }

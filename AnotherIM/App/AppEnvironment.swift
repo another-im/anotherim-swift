@@ -1776,6 +1776,34 @@ extension AppEnvironment {
         return settled
     }
 
+    /// A wake-up over the public path (`AppPushEnvelope.Unsealed.wake`): the
+    /// account's server published something that has no body. A stock
+    /// server says no more of a call or of a room's message (MUC/Sub), and
+    /// says the same of every receipt, marker and chat state, so the account
+    /// connects as for a message that names no chat: a call then rings from
+    /// the session, through CallKit, and a message is told by LocalNotices
+    /// under the chat's rules. No notice came with the push and none is
+    /// posted for it, so a wake for a receipt leaves nothing behind. A call
+    /// that rings or runs when the wake ends keeps its session and the
+    /// store, and its own end puts them away (`onCallOver`). iOS runs the
+    /// app for few of these and late (a background push of priority 5, none
+    /// in Low Power Mode or after the app was swiped away), so a call on a
+    /// stock server rings only when it does. Whether something came.
+    func handleWakePush(account jid: String) async -> Bool {
+        guard !isForeground, let account = try? BareJID(jid) else {
+            await runtime?.networkChanged()
+            return false
+        }
+        let start = ContinuousClock.now
+        var settled = false
+        await whileLetRun("wake-push") {
+            settled = await catchUpForPush(account)
+        }
+        let came = localNotices.judgedLately(account: jid, within: .now - start) || calls?.hasLiveCall == true
+        logger.log("[push]", .trace, "wake push", ["jid": jid, "settled": settled ? "1" : "0", "came": came ? "1" : "0"])
+        return came
+    }
+
     private func catchUpForPush(_ account: BareJID) async -> Bool {
         let start = ContinuousClock.now
         pushWakes += 1
@@ -1816,6 +1844,9 @@ extension AppEnvironment {
             }
         }
         pushWakes -= 1
+        // a call the session has just told of is still on its way to the ring: it is let ring or be refused first,
+        // and one that rings keeps its session and the store until its own end (`onCallOver`)
+        await calls?.incomingDecided()
         // away again, so the server pushes the next message; the last of several wakes does it
         guard pushWakes == 0, calls?.hasLiveCall != true else { return settled }
         if !isForeground { await suspendAccountsWhileAway() }

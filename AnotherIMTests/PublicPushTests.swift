@@ -261,6 +261,28 @@ final class PublicPushTests: XCTestCase {
         XCTAssertFalse(AppPushEnvelope.namesNobody(["apushEncrypted": "AQ=="], tags: tags))
     }
 
+    /// a push without a summary: apushd's alert makes it a message, none a wake-up, and only where its tag is ours
+    func testAPushWithNoEnvelopeIsAMessageOrAWakeUpByItsAlert() {
+        var tags = AppPushTags()
+        let tag = tags.entry(account: "Me@Example.org").tag
+        let alert: [AnyHashable: Any] = ["alert": ["title": "New Message", "body": "New Message?"], "content-available": 1]
+        let silent: [AnyHashable: Any] = ["content-available": 1]
+        XCTAssertEqual(AppPushEnvelope.unsealed(["aps": alert, "apushTag": tag], tags: tags, opened: false), .message(account: "me@example.org"))
+        XCTAssertEqual(AppPushEnvelope.unsealed(["aps": silent, "apushTag": tag], tags: tags, opened: false), .wake(account: "me@example.org"))
+        XCTAssertNil(AppPushEnvelope.unsealed(["aps": silent], tags: tags, opened: false), "our own server's keepalive has nothing to fetch")
+        XCTAssertNil(AppPushEnvelope.unsealed(["aps": silent, "apushTag": "invented"], tags: tags, opened: false))
+        XCTAssertNil(
+            AppPushEnvelope.unsealed(["aps": silent, "apushTag": tag, "apushEncrypted": "AQ=="], tags: tags, opened: false),
+            "a read or call-end push that did not open is no wake-up"
+        )
+        XCTAssertEqual(
+            AppPushEnvelope.unsealed(["aps": alert, "apushTag": tag, "apushEncrypted": "AQ=="], tags: tags, opened: false),
+            .message(account: "me@example.org"),
+            "an alert whose envelope did not open is still a message"
+        )
+        XCTAssertNil(AppPushEnvelope.unsealed(["aps": silent, "apushTag": tag, "apushEncrypted": "AQ=="], tags: tags, opened: true))
+    }
+
     func testASenderlessNoticeHasAThreadOfItsAccount() {
         XCTAssertEqual(AppPushThread.senderless(account: account), "ann@example.org|")
         XCTAssertTrue(AppPushThread.isSenderless("ann@example.org|"))

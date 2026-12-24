@@ -157,6 +157,96 @@ extension TieredPinGateTests {
         XCTAssertEqual(transport.calls("storage", "lock").count, 1)
         XCTAssertEqual(app.store.status, "locked")
     }
+
+    // a wake-up over the public path: on a stock server all a call or a room's message says, and what every receipt says
+
+    func testAWakeUpForAReceiptConnectsTellsNothingAndLocksWhatItOpened() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let center = CountingCenter()
+        env.localNotices.center = center
+        let wake = Task { await env.handleWakePush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count == 1 }
+        XCTAssertEqual(transport.last("conn", "resume")?.args, ["acc": .string(Self.waker)], "the account the tag names, no other")
+        XCTAssertEqual(app.store.status, "call", "the messages stay closed")
+
+        connect(transport)
+        let came = await wake.value
+        XCTAssertFalse(came, "nothing came")
+        XCTAssertEqual(center.posted, 0, "and nothing is shown for it")
+        XCTAssertEqual(app.store.status, "locked")
+        XCTAssertFalse(env.pinGatePassed)
+    }
+
+    func testAWakeUpThatBringsAMessageTellsOfItByTheUsualRules() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let center = CountingCenter()
+        env.localNotices.center = center
+        env.localNotices.mutes = { AppMuteMirror() }
+        let wake = Task { await env.handleWakePush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count == 1 }
+        connect(transport)
+        transport.emit("notify", "Sealed", [
+            "acc": .string(Self.waker), "chat": "ann@example.org", "kind": "chat", "encrypted": false, "silent": false, "timestamp": 2
+        ])
+        let came = await wake.value
+        XCTAssertTrue(came)
+        XCTAssertEqual(center.posted, 1)
+        XCTAssertEqual(app.store.status, "locked")
+    }
+
+    func testACallThatIsOnWhenAWakeEndsKeepsItsSessionAndTheStore() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let calls = try XCTUnwrap(env.calls)
+        let wake = Task { await env.handleWakePush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count == 1 }
+        calls.beginGroupCall()
+        connect(transport)
+        let came = await wake.value
+        XCTAssertTrue(came)
+        XCTAssertEqual(app.store.status, "call", "the call goes on")
+        XCTAssertEqual(transport.calls("conn", "suspend").count, 0)
+        XCTAssertEqual(transport.calls("storage", "lock").count, 0)
+
+        calls.endGroupCall()
+        // a call's end says so twice at once, for the ring and for the call: the store is locked once, where the
+        // second `storage lock` of two was refused by a store the first had locked
+        let ring = Task { @MainActor in await calls.onCallOver?() }
+        let call = Task { @MainActor in await calls.onCallOver?() }
+        await ring.value
+        await call.value
+        XCTAssertEqual(app.store.status, "locked", "its end locks the store")
+        XCTAssertEqual(transport.calls("storage", "lock").count, 1)
+    }
+
+    func testAWakeUpInFrontOpensNothing() async throws {
+        let app = try await wokenApp()
+        await app.env.handleScenePhase(.active)
+        app.transport.clear()
+        let came = await app.env.handleWakePush(account: Self.waker)
+        XCTAssertFalse(came)
+        XCTAssertEqual(app.transport.calls("storage", "unlock").count, 0)
+        XCTAssertEqual(app.transport.calls("conn", "resume").count, 0)
+        XCTAssertEqual(app.store.status, "locked")
+    }
+}
+
+/// counts what is posted and shows none of it
+@MainActor
+private final class CountingCenter: LocalNoticeCenter {
+    var posted = 0
+
+    func post(_: LocalNotice) async {
+        posted += 1
+    }
+
+    func delivered() async -> [AppNoticeFold.Delivered] {
+        []
+    }
+
+    func remove(_: [String]) {}
 }
 
 /// the secret chats, whose keys go with the open messages

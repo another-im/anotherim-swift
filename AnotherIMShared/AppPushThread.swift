@@ -18,6 +18,15 @@ enum AppPushThread {
         return "\(account.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(shown)"
     }
 
+    /// The thread of an account's notices that name no chat (`AppPushTags`).
+    static func senderless(account: String) -> String {
+        identifier(account: account, chat: "")
+    }
+
+    static func isSenderless(_ thread: String) -> Bool {
+        thread.hasSuffix("|")
+    }
+
     /// whether `chat` names a room's occupant: a resource on an address `isRoom` knows as a room
     static func isPrivate(_ chat: String, isRoom: (String) -> Bool) -> Bool {
         chat.contains("/") && isRoom(bareJID(chat))

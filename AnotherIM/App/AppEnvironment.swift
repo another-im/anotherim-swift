@@ -70,6 +70,14 @@ final class AppEnvironment: ObservableObject {
     private var runtimeEventTask: Task<Void, Never>?
     private var regularPushTokenHex: String?
     private var voIPPushTokenHex: String?
+    /// push for accounts on servers that are not ours (PublicPush.swift)
+    private lazy var publicPush = PublicPush { [logger] tags in
+        do {
+            try tags.save()
+        } catch {
+            logger.log("[push]", .error, "push tags save failed", error: error)
+        }
+    }
 
     private let runtime: XMPPRuntime?
     private let callKit: CallKitController
@@ -1791,8 +1799,24 @@ extension AppEnvironment {
     /// target names its own apushd module (`AppPushConfiguration`): the
     /// PushKit token can only be delivered through a `voip` module, and
     /// mod_apush sends it calls only (`apushCalls: only`).
+    ///
+    /// An account whose server does not have push.another.im as its own takes
+    /// the public path (`PublicPush`), once its services are known: until
+    /// then what was declared before stands.
     private func syncPushRegistration(for account: BareJID) async {
         guard let runtime else { return }
+        switch await pushWay(of: account, runtime: runtime) {
+        case .own:
+            break
+
+        case .public:
+            await syncPublicPush(for: account, runtime: runtime)
+            return
+
+        case .undecided:
+            logger.log("[push]", .trace, "push waits for the server's services", ["jid": account.rawValue])
+            return
+        }
         var registrations: [(token: String, isVoIP: Bool)] = []
         if let regularPushTokenHex {
             registrations.append((regularPushTokenHex, false))
@@ -1834,7 +1858,41 @@ extension AppEnvironment {
         }
     }
 
+    private func pushWay(of account: BareJID, runtime: XMPPRuntime) async -> PublicPush.Way {
+        if !PublicPush.isHome(account.rawValue), !publicPush.isSwept(account.rawValue),
+           let known = try? await runtime.api.searchServices(account.rawValue), !known.isEmpty
+        {
+            // a sweep that ended before we listened; an empty list may be one that has not
+            publicPush.note(services: known.map(\.jid), account: account.rawValue)
+        }
+        return publicPush.way(of: account.rawValue)
+    }
+
+    private func syncPublicPush(for account: BareJID, runtime: XMPPRuntime) async {
+        guard storageStatus?.isOpen == true, accounts.contains(where: { $0.enabled && $0.bareJID == account }) else { return }
+        // calls do not come this way, and an older build declared this token here
+        if let voIPPushTokenHex {
+            await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: voIPPushTokenHex)
+        }
+        guard let regularPushTokenHex else { return }
+        do {
+            let registered = try await publicPush.register(
+                account.rawValue, node: regularPushTokenHex, module: AppPushConfiguration.pushModule, api: runtime.api
+            )
+            #if DEBUG
+                if registered { AppPushDiagnosticsStore.recordRegistration(.regular, account: account.rawValue, success: true) }
+            #endif
+            logger.log("[push]", .trace, "public push target", ["jid": account.rawValue, "registered": registered ? "1" : "0"])
+        } catch {
+            #if DEBUG
+                AppPushDiagnosticsStore.recordRegistration(.regular, account: account.rawValue, success: false)
+            #endif
+            logger.log("[push]", .error, "public push registration refused", ["jid": account.rawValue], error: error)
+        }
+    }
+
     private func disablePushRegistration(for account: BareJID) async {
+        publicPush.forget(account: account.rawValue)
         guard let runtime else { return }
         for node in [regularPushTokenHex, voIPPushTokenHex].compactMap({ $0 }) {
             await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
@@ -1969,7 +2027,7 @@ extension AppEnvironment {
         case .settingChanged(let key, _, _):
             return key == MessageStyling.settingKey || PrivacyChoice.changes(key)
 
-        case .connectionState(.ready):
+        case .connectionState(.ready), .searchServices:
             return true
 
         case .room(.destroyed), .room(.gone), .room(.joined):
@@ -2082,7 +2140,19 @@ extension AppEnvironment {
 
         case .connectionState(.ready):
             // the first read of the synced values comes after a sign-in
-            if let account = event.account { Task { await reloadPrivacyChoices(of: [account]) } }
+            if let account = event.account {
+                Task { await reloadPrivacyChoices(of: [account]) }
+                // the session tells of what came by name; a call's own session (the messages closed) does not
+                if storageStatus?.isOpen == true {
+                    ChatNotificationWithdrawal.withdraw(threads: [AppPushThread.senderless(account: account.rawValue)])
+                }
+            }
+
+        case .searchServices(let services):
+            if let account = event.account, !PublicPush.isHome(account.rawValue) {
+                publicPush.note(services: services.map(\.jid), account: account.rawValue)
+                Task { await syncPushRegistration(for: account) }
+            }
 
         case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {
@@ -2142,6 +2212,7 @@ extension AppEnvironment {
         try? muteMirror.save()
         calls?.forgetCallers()
         showUnread([:])
+        publicPush.forgetAll()
     }
 
     private func saveMuteMirror(_ mirror: AppMuteMirror) {

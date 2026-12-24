@@ -36,6 +36,11 @@ enum AppPushTitle {
             : String(localized: "Push.newMessages", defaultValue: "\(count) new messages")
     }
 
+    /// A push that says neither who wrote nor how many: its server has no mod_apush.
+    static func senderlessBody() -> String {
+        String(localized: "Push.someMessage", defaultValue: "New message")
+    }
+
     /// A contact request's body, with the line it carried.
     static func contactRequestBody(_ line: String) -> String {
         let text = line.withoutInvisibleControls.split(whereSeparator: \.isWhitespace).joined(separator: " ")

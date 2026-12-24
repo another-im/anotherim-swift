@@ -113,6 +113,17 @@ enum AppPushPayload: Equatable {
     /// (anotherim-js docs/push.md, "Read elsewhere").
     case read(account: String, chat: String)
 
+    /// The account the push is for, nil for a wake.
+    var account: String? {
+        switch self {
+        case .summary(let summary): return summary.account
+        case .call(let call): return call.account
+        case .callEnd(let end): return end.account
+        case .read(let account, _): return account
+        case .wake: return nil
+        }
+    }
+
     init(json: Data) throws {
         guard let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
               let kind = object["kind"] as? String

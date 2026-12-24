@@ -36,7 +36,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
-        let payload = AppPushEnvelope.sealed(in: userInfo).flatMap { try? AppPushEncryption.decryptPayload($0) }
+        let tags = AppPushTags.load()
+        let payload = AppPushEnvelope.sealed(in: userInfo, tags: tags).flatMap { try? AppPushEncryption.decryptPayload($0) }
+        guard AppPushEnvelope.believes(account: payload?.account ?? "", tagged: AppPushEnvelope.account(of: userInfo, tags: tags)) else {
+            return .noData
+        }
         if case .callEnd(let end) = payload {
             logger.log("[push]", .trace, "call-end push", ["id": end.sessionID])
             await env.handleCallEndPush(end)
@@ -92,7 +96,8 @@ extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
         #endif
         logger.log("[push]", .trace, "VoIP push received")
         await env.handleIncomingVoIPPush(
-            AppPushEnvelope.sealed(in: payload.dictionaryPayload)
+            // the public path has no calls: a tagged push is never one
+            AppPushEnvelope.sealed(in: payload.dictionaryPayload, tags: AppPushTags())
         )
     }
 }
@@ -110,7 +115,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         let thread = notification.request.content.threadIdentifier
         let options: UNNotificationPresentationOptions = notification.request.content.sound == nil ? [.banner, .list] : [.banner, .list, .sound]
         Task { @MainActor in
-            completionHandler(env.chatLooking.isLooking(thread: thread) ? [] : options)
+            // in front, the session tells of the message by name
+            completionHandler(env.chatLooking.isLooking(thread: thread) || AppPushThread.isSenderless(thread) ? [] : options)
         }
     }
 

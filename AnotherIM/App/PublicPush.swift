@@ -1,0 +1,129 @@
+import Foundation
+
+/// Push for accounts whose server has no App Server that can reach this app:
+/// push.another.im's public path (apushd PROTOCOL-register-0.md; anotherim-js
+/// docs/push.md, "Other servers, through push.another.im"). libtacky's `push
+/// set_public_target` runs the register command there and declares the target
+/// with the secret, the module and the account's tag alone: no envelope key,
+/// no PushKit token. libtacky keeps the target and enables it on every fresh
+/// session, so the command runs only for a new token or once a day.
+@MainActor
+final class PublicPush {
+    enum Way: Equatable {
+        /// push.another.im is the account's server's own: names, counts, calls
+        case own
+        case `public`
+        /// the server's services are not known yet
+        case undecided
+    }
+
+    /// The domain push.another.im belongs to.
+    static let homeDomain = "another.im"
+    static let renewal: TimeInterval = 24 * 3600
+    private static let firstDelay: TimeInterval = 60
+    private static let longestDelay: TimeInterval = 3600
+
+    private(set) var tags: AppPushTags
+    private let save: (AppPushTags) -> Void
+    /// the services of each account's server, as this session's sweep found them
+    private var swept: [String: [String]] = [:]
+    /// after a failure: when the next try may go, and the delay it waited
+    private var backoff: [String: (until: Date, delay: TimeInterval)] = [:]
+    private var inFlight: Set<String> = []
+
+    init(tags: AppPushTags = .load(), save: @escaping (AppPushTags) -> Void) {
+        self.tags = tags
+        self.save = save
+    }
+
+    static func isHome(_ account: String) -> Bool {
+        guard let domain = account.split(separator: "@").last?.split(separator: "/").first?.lowercased() else { return false }
+        return domain == homeDomain || domain.hasSuffix("." + homeDomain)
+    }
+
+    /// `search <Services>`: the sweep of the account's server is over.
+    func note(services: [String], account: String) {
+        swept[account.lowercased()] = services.map { $0.lowercased() }
+    }
+
+    func isSwept(_ account: String) -> Bool {
+        swept[account.lowercased()] != nil
+    }
+
+    func way(of account: String) -> Way {
+        if Self.isHome(account) { return .own }
+        let key = account.lowercased()
+        if tags.own.contains(key) { return .own }
+        guard let services = swept[key] else { return .undecided }
+        guard services.contains(AppPushConfiguration.serviceJID) else { return .public }
+        change {
+            $0.forget(account: key)
+            $0.own.append(key)
+        }
+        return .own
+    }
+
+    /// Whether the register command is due: a new token or module, a day
+    /// since the last, and no failure still waited out.
+    func isDue(_ account: String, node: String, module: String, now: Date = Date()) -> Bool {
+        let key = account.lowercased()
+        if let wait = backoff[key], now < wait.until { return false }
+        guard let entry = tags.accounts[key], entry.node == node, entry.module == module, let at = entry.registeredAt else { return true }
+        // a clock set back counts as due
+        return abs(now.timeIntervalSince(at)) >= Self.renewal
+    }
+
+    /// Registers the APNs token when that is due. Throws what refused it.
+    /// Returns whether it registered.
+    @discardableResult
+    func register(_ account: String, node: String, module: String, api: TackyAPI, now: Date = Date()) async throws -> Bool {
+        let key = account.lowercased()
+        let flight = "\(key) \(node)"
+        guard isDue(key, node: node, module: module, now: now), inFlight.insert(flight).inserted else { return false }
+        defer { inFlight.remove(flight) }
+        // written first: a push may come before the answer does
+        var tag = ""
+        change { tag = $0.entry(account: key).tag }
+        do {
+            try await api.pushSetPublicTarget(account, serviceJID: AppPushConfiguration.serviceJID, node: node, module: module, tag: tag)
+        } catch {
+            let delay = min((backoff[key]?.delay ?? Self.firstDelay / 2) * 2, Self.longestDelay)
+            backoff[key] = (now.addingTimeInterval(delay), delay)
+            throw error
+        }
+        guard tags.accounts[key]?.tag == tag else {
+            // turned off or removed meanwhile
+            await api.pushRemoveTarget(account, serviceJID: AppPushConfiguration.serviceJID, node: node)
+            return false
+        }
+        backoff[key] = nil
+        change {
+            $0.accounts[key]?.node = node
+            $0.accounts[key]?.module = module
+            $0.accounts[key]?.registeredAt = now
+        }
+        return true
+    }
+
+    func forget(account: String) {
+        let key = account.lowercased()
+        swept[key] = nil
+        backoff[key] = nil
+        change { $0.forget(account: key) }
+    }
+
+    /// The store the targets were in is gone.
+    func forgetAll() {
+        swept = [:]
+        backoff = [:]
+        change { $0 = AppPushTags() }
+    }
+
+    private func change(_ edit: (inout AppPushTags) -> Void) {
+        var changed = tags
+        edit(&changed)
+        guard changed != tags else { return }
+        tags = changed
+        save(changed)
+    }
+}

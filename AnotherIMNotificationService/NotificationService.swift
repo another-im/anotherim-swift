@@ -16,6 +16,10 @@ import UserNotifications
 /// read point moves. The summary names the account and the chat. A chat's
 /// pushes carry one `apns-collapse-id`, so a newer notice replaces the
 /// older one and its count is the chat's latest, not a sum.
+///
+/// An account on a server without our mod_apush (`AppPushTags`) has pushes
+/// that say whose they are by a tag and nothing more: "New message" under the
+/// account's address (`senderless`).
 final class NotificationService: UNNotificationServiceExtension {
     private let logger = AppLogger()
 
@@ -33,12 +37,17 @@ final class NotificationService: UNNotificationServiceExtension {
             ["identifier": request.identifier]
         )
 
-        guard let envelope = AppPushEnvelope.sealed(in: request.content.userInfo) else {
+        let tags = AppPushTags.load()
+        let tagged = AppPushEnvelope.account(of: request.content.userInfo, tags: tags)
+        guard let envelope = AppPushEnvelope.sealed(in: request.content.userInfo, tags: tags) else {
             #if DEBUG
                 AppPushDiagnosticsStore.recordRegularDecrypt("missing envelope")
             #endif
-            logger.log("[nse]", .warn, "no envelope to believe", ["tagged": request.content.userInfo["apushTag"] == nil ? "0" : "1"])
-            contentHandler(request.content)
+            logger.log("[nse]", .warn, "no envelope to believe", [
+                "tagged": request.content.userInfo["apushTag"] == nil ? "0" : "1",
+                "known": tagged == nil ? "0" : "1"
+            ])
+            showUnopened(request, tagged: tagged, contentHandler: contentHandler)
             return
         }
 
@@ -50,7 +59,12 @@ final class NotificationService: UNNotificationServiceExtension {
                     AppPushDiagnosticsStore.recordRegularDecrypt("wrong payload kind=\(payload)")
                 #endif
                 logger.log("[nse]", .error, "a push other than a message on the alert channel")
-                contentHandler(request.content)
+                showUnopened(request, tagged: tagged, contentHandler: contentHandler)
+                return
+            }
+            guard AppPushEnvelope.believes(account: value.account, tagged: tagged) else {
+                logger.log("[nse]", .error, "a summary that names another account than the push's tag")
+                showUnopened(request, tagged: tagged, contentHandler: contentHandler)
                 return
             }
             summary = value
@@ -62,7 +76,7 @@ final class NotificationService: UNNotificationServiceExtension {
                 AppPushDiagnosticsStore.recordRegularDecrypt("failed error=\(error)")
             #endif
             logger.log("[nse]", .error, "push payload decryption or parsing failed", error: error)
-            contentHandler(request.content)
+            showUnopened(request, tagged: tagged, contentHandler: contentHandler)
             return
         }
 
@@ -110,6 +124,29 @@ final class NotificationService: UNNotificationServiceExtension {
         }
         content.badge = NSNumber(value: unread.total)
         content.userInfo[AppNoticeFold.idsKey] = summary.ids
+        fold(content, contentHandler: contentHandler)
+    }
+
+    /// A push with no summary to show: as it came, or, when its tag names an
+    /// account, that account's senderless notice.
+    private func showUnopened(
+        _ request: UNNotificationRequest,
+        tagged: String?,
+        contentHandler: @escaping (UNNotificationContent) -> Void
+    ) {
+        guard let tagged, let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
+            contentHandler(request.content)
+            return
+        }
+        content.title = tagged
+        content.body = AppPushTitle.senderlessBody()
+        content.threadIdentifier = AppPushThread.senderless(account: tagged)
+        // No sound: a stock server pushes a muted chat's messages like any
+        // other and nothing here tells them apart (anotherim-js docs/push.md,
+        // "A push that names no chat"). It still lights the screen, unless
+        // everything is muted. A newer one replaces the older (`fold`).
+        content.sound = nil
+        if AppMuteMirror.load().isAllMuted() { content.interruptionLevel = .passive }
         fold(content, contentHandler: contentHandler)
     }
 

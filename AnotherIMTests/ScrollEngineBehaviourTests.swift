@@ -184,14 +184,16 @@ final class ScrollEngineBehaviourTests: XCTestCase {
     // MARK: The viewport
 
     func testTheComposerGrowingPushesTheEndUp() {
-        let host = open(count: 100)
-        host.model.insets.bottom += 120
-        host.pump(0.05)
-        XCTAssertTrue(host.isAtBottom, host.geometry)
-        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
-        host.model.insets.bottom -= 120
-        host.pump(0.05)
-        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+        // a short chat hangs from the composer too
+        for count in [100, 2] {
+            let host = open(count: count)
+            for change: CGFloat in [120, -120] {
+                host.model.insets.bottom += change
+                host.pump(0.05)
+                XCTAssertTrue(host.isAtBottom, host.geometry)
+                XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1, host.geometry)
+            }
+        }
     }
 
     func testTheBarGrowingKeepsTheRowReadUnderIt() {

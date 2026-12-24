@@ -75,7 +75,7 @@ final class ChatShotsTests: XCTestCase {
         try await shoot("room-dark", style: .dark, room: true) { _ in }
     }
 
-    /// hats beside names: none, some, more than fit, four and five, "+N" without room, without a hue, an Arabic one
+    /// hats beside names: none, some, more than fit, four and five, "+N" without room, without a hue, an Arabic one; and over stickers
     func testTheHats() async throws {
         let garden = Self.hat("Gardener", 130), keys = Self.hat("Keeper of the keys", 330), night = Self.hat("Night watch", nil)
         let host = Self.hat("Host", 245), cook = Self.hat("Cook", 40)
@@ -85,19 +85,19 @@ final class ChatShotsTests: XCTestCase {
             ("quite an extraordinarily long nickname", [garden, keys]), ("quite an extraordinarily long nickname that never ends", [garden]),
             ("snail", [night]), ("сова", [Self.hat("حارس الليل", 245)])
         ]
-        for (name, size) in [("hats-normal", DynamicTypeSize.large), ("hats-ax3", .accessibility3)] {
+        for (name, size, height) in [("hats-normal", DynamicTypeSize.large, 1000.0), ("hats-ax3", .accessibility3, 1800), ("hats-sticker", .large, 852)] {
             for style in [UIUserInterfaceStyle.light, .dark] {
                 let env = AppEnvironment.makeForTesting(transport: FakeTransport())
                 let view = ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(rows.indices, id: \.self) { self.hatRow(rows[$0].0, rows[$0].1, env) }
+                        ForEach(rows.indices, id: \.self) { self.hatRow(rows[$0].0, rows[$0].1, env, sticker: name == "hats-sticker") }
                     }
                 }
-                .background(Color(uiColor: .systemGray5))
+                .background(SharedStyle.Colors.ChatBackground.base)
                 .dynamicTypeSize(size)
                 .environmentObject(env)
                 .environmentObject(env.avatars)
-                try await draw(AnyView(view), "\(name)-\(style == .dark ? "dark" : "light")", style: style, height: size == .large ? 1000 : 1800) {}
+                try await draw(AnyView(view), "\(name)-\(style == .dark ? "dark" : "light")", style: style, height: height) {}
             }
         }
     }
@@ -106,10 +106,12 @@ final class ChatShotsTests: XCTestCase {
         TackyTypes.Hat(hue: hue, title: title, uri: "https://example.org/hats#\(title)")
     }
 
-    private func hatRow(_ nick: String, _ hats: [TackyTypes.Hat], _ env: AppEnvironment) -> AnyView {
+    private func hatRow(_ nick: String, _ hats: [TackyTypes.Hat], _ env: AppEnvironment, sticker: Bool) -> AnyView {
+        let picture: JSONValue = ["url": "https://example.org/sun.png", "type": "image", "mime": "image/png", "thumb": .string(Self.pngURI(.clear, .systemOrange)), "width": 512, "height": 384]
         let message = TackyMessage([
             "timestamp": .number(Self.now), "jid": .string("\(roomJID)?join"), "id": .string(nick), "from_jid": .string("\(roomJID)/\(nick)"),
-            "nick": .string(nick), "is_outgoing": false, "server_status": "sent", "content": ["type": "text", "body": "Close the gate"]
+            "nick": .string(nick), "is_outgoing": false, "server_status": "sent", "sticker": .bool(sticker),
+            "content": sticker ? ["type": "media", "caption": "", "attachments": [picture]] : ["type": "text", "body": "Close the gate"]
         ])
         let authors = RoomAuthorsModel(room: roomJID)
         authors.setNames([message.fromJID: nick])

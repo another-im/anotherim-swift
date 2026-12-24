@@ -16,15 +16,33 @@ struct HatPill: View {
     }
 }
 
-/// A name with its wearer's hats after it, spaced as `RoomSelfLine`'s tags: three at most, then "+N" for those beyond
-/// three (anotherim-js views/hats.ts). Each is drawn whole or not at all, and only beside a whole name; one of the
-/// three with no room is not counted, and "+N" gives way before a hat does (style guide 4в29).
+/// A hat over a message, in small type on a faint fill of its own hue; without an angle grey, the "+N" (style guide 4в29).
+struct HatTag: View {
+    let title: String
+    let angle: Double?
+    var ground = HatColor.Ground.bubble
+
+    var body: some View {
+        let words = HatColor.words(angle, on: ground)
+        Text(title)
+            .font(SharedStyle.Fonts.caption2.weight(.medium))
+            .foregroundStyle(words)
+            .lineLimit(1)
+            .padding(SharedStyle.Label.tag)
+            .background(words.opacity(HatColor.tagFill), in: RoundedRectangle(cornerRadius: SharedStyle.Space.x4, style: .continuous))
+    }
+}
+
+/// A name with its wearer's hats after it: three at most, then "+N" for those beyond three (anotherim-js
+/// views/hats.ts). Each is drawn whole or not at all, and only beside a whole name; one of the three with no room is
+/// not counted, and "+N" gives way before a hat does (style guide 4в29).
 struct HatsBesideName<Name: View>: View {
     static var inline: Int { 3 }
 
     let hats: [TackyTypes.Hat]
     /// the name in words, read together with the hats
     let spoken: String
+    var ground = HatColor.Ground.bubble
     @ViewBuilder let name: Name
 
     var body: some View {
@@ -48,12 +66,12 @@ struct HatsBesideName<Name: View>: View {
     private var beyond: ArraySlice<TackyTypes.Hat> { hats.dropFirst(Self.inline) }
 
     private func line(_ shown: Int, counted: Bool) -> some View {
-        HStack(spacing: SharedStyle.Space.x8) {
+        HStack(spacing: SharedStyle.Space.x4) {
             name
-            HStack(spacing: SharedStyle.Space.x6) {
-                ForEach(0..<shown, id: \.self) { HatPill(title: hats[$0].title, angle: HatColor.angle(hats[$0])) }
+            Group {
+                ForEach(0..<shown, id: \.self) { HatTag(title: hats[$0].title, angle: HatColor.angle(hats[$0]), ground: ground) }
                 if counted {
-                    KitTag(text: "+\(beyond.count)")
+                    HatTag(title: "+\(beyond.count)", angle: nil, ground: ground)
                         .help(titles(beyond))
                 }
             }

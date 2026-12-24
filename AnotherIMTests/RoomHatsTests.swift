@@ -42,14 +42,14 @@ final class RoomHatsTests: XCTestCase {
         for size in [DynamicTypeSize.large, .accessibility3] {
             for worn in 1...hats.count {
                 let line = Self.line("owl", Array(hats.prefix(worn)), size)
-                let pills = hats.prefix(min(worn, 3)).map { Self.size(HatPill(title: $0.title, angle: 0), size).width }
-                let more = worn > 3 ? Self.size(KitTag(text: "+\(worn - 3)"), size).width : nil
+                let tags = hats.prefix(min(worn, 3)).map { Self.size(HatTag(title: $0.title, angle: 0), size).width }
+                let more = worn > 3 ? Self.size(HatTag(title: "+\(worn - 3)", angle: nil), size).width : nil
                 let name = Self.size(Self.name("owl"), size).width
                 // best first: three hats and "+N", three hats, two and "+N", …, the name alone
-                let whole = (0...pills.count).reversed().flatMap { shown in
-                    [more.map { pills.prefix(shown) + [$0] }, Array(pills.prefix(shown))].compactMap { $0 }
+                let whole = (0...tags.count).reversed().flatMap { shown in
+                    [more.map { tags.prefix(shown) + [$0] }, Array(tags.prefix(shown))].compactMap { $0 }
                 }
-                .map { $0.isEmpty ? name : $0.reduce(name + SharedStyle.Space.x8 - SharedStyle.Space.x6) { $0 + SharedStyle.Space.x6 + $1 } }
+                .map { $0.reduce(name) { $0 + SharedStyle.Space.x4 + $1 } }
                 for width in stride(from: name.rounded(.up), through: whole.reduce(0, max) + 20, by: 7) {
                     let fits = min(whole.first { $0 <= width + 1 } ?? name, width)
                     let drawn = Self.size(line, size, width: width).width
@@ -88,12 +88,64 @@ final class RoomHatsTests: XCTestCase {
         let hats = [Self.hat("Gardener"), Self.hat("حارس الليل"), Self.hat("ผู้ดูแล 🎩")]
         for size in [DynamicTypeSize.large, .accessibility3] {
             let bare = Self.size(Self.line("owl", [], size), size, width: 300).height
-            XCTAssertGreaterThan(bare, 0)
+            let tag = Self.size(HatTag(title: "Gardener", angle: 130), size).height
+            print("hats at \(size): the name's line \(bare), a tag \(tag)")
+            XCTAssertLessThanOrEqual(tag, bare, "a tag stays within the name's line")
             for hat in hats {
                 XCTAssertEqual(Self.size(Self.line("owl", [hat], size), size, width: 300).height, bare, "\(hat.title) at \(size)")
             }
             XCTAssertEqual(Self.size(Self.line("owl", hats + hats, size), size, width: 2000).height, bare)
         }
+    }
+
+    /// every hue and the grey "+N" on the tag's own fill, over the bubble and over the chat under a sticker's row
+    @MainActor
+    func testATagReads() {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for ground in [HatColor.Ground.bubble, .chat] {
+                var hues: [Double] = [], greys: [Double] = []
+                for accent in AppAccent.allCases {
+                    let traits = UITraitCollection { $0.userInterfaceStyle = style; $0.appAccent = accent }
+                    let shown = { (color: Color) in Self.channels(color, traits) }
+                    let base = shown(SharedStyle.Colors.ChatBackground.base)
+                    // the chat's ground is washed from its top to its middle
+                    let under = ground == .bubble
+                        ? [shown(SharedStyle.Colors.Chat.inbound)]
+                        : [base, Self.over(shown(SharedStyle.Colors.ChatBackground.overlay), base)]
+                    for back in under {
+                        let reads = { (angle: Double?) -> Double in
+                            let words = shown(HatColor.words(angle, on: ground))
+                            return Self.contrast(words, Self.over(Array(words.prefix(3)) + [HatColor.tagFill], back))
+                        }
+                        hues += (0..<360).map { reads(Double($0)) }
+                        greys.append(reads(nil))
+                    }
+                }
+                let all = hues + greys
+                print("hat tag, \(style == .dark ? "dark" : "light") \(ground): hues \(hues.min() ?? 0)...\(hues.max() ?? 0), +N \(greys.min() ?? 0)...\(greys.max() ?? 0)")
+                XCTAssertGreaterThanOrEqual(all.min() ?? 0, 4.5, "\(style.rawValue) \(ground)")
+            }
+        }
+    }
+
+    /// red, green, blue and alpha as the traits show the colour
+    private static func channels(_ color: Color, _ traits: UITraitCollection) -> [Double] {
+        var red = CGFloat.zero, green = CGFloat.zero, blue = CGFloat.zero, alpha = CGFloat.zero
+        UIColor(color).resolvedColor(with: traits).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return [red, green, blue, alpha].map(Double.init)
+    }
+
+    private static func over(_ top: [Double], _ back: [Double]) -> [Double] {
+        (0..<3).map { top[$0] * top[3] + back[$0] * (1 - top[3]) } + [1]
+    }
+
+    /// wcag 2's
+    private static func contrast(_ first: [Double], _ second: [Double]) -> Double {
+        let light = [first, second].map { color in
+            let linear = color.prefix(3).map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        return (max(light[0], light[1]) + 0.05) / (min(light[0], light[1]) + 0.05)
     }
 
     private static func hat(_ title: String, uri: String = "https://example.org/hats#a", hue: Double? = nil) -> TackyTypes.Hat {

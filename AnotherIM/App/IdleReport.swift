@@ -16,8 +16,9 @@ import Foundation
 ///
 /// Each account's `send_idle` is read when the app leaves: off, nothing is
 /// sent for it (and a stamp sent before it was turned off is cleared on the
-/// return). On a live call the app is in use though in the background: no
-/// stamp.
+/// return). On a call the person is in, the app is in use though in the
+/// background: no stamp. One that only rang here is not the person, and
+/// leaves the stamps alone.
 @MainActor
 final class IdleReport {
     static let shared = IdleReport(defaults: .standard)
@@ -30,6 +31,9 @@ final class IdleReport {
         didSet { defaults?.set(stamps, forKey: Self.stampsKey) }
     }
 
+    /// the person was here since the last stamp: only then is there a new time to say
+    private(set) var inUse = false
+
     /// `defaults` nil keeps the stamps for this object's life only.
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
@@ -39,24 +43,28 @@ final class IdleReport {
     /// The app went to the background: stamp this environment's enabled
     /// accounts, before their sockets are suspended.
     func wentAway(_ env: AppEnvironment, at date: Date) async {
-        guard env.isStoreOpen, let api = try? env.api() else { return }
+        let read = env.privacySettings.accounts
+        let sharing = env.accounts.filter { $0.enabled && env.privacySettings.isOn(.shareLastActive, account: $0.bareJID) }.map(\.bareJID.rawValue)
+        // a call declined before the store opened: the accounts stamped last, their choice not read yet
+        let unread = stamps.keys.filter { jid in !sharing.contains(jid) && !read.keys.contains { $0.rawValue == jid } }
         await wentAway(
             at: date,
-            accounts: env.accounts.filter { $0.enabled && env.privacySettings.isOn(.shareLastActive, account: $0.bareJID) }.map(\.bareJID.rawValue),
-            inCall: env.calls?.hasLiveCall == true,
-            api: api
+            accounts: sharing + unread.sorted(),
+            inCall: env.calls?.isPersonInCall == true,
+            api: env.isStoreOpen ? try? env.api() : nil
         )
     }
 
-    /// Stamp `accounts` with `date`, unless a call is live.
-    func wentAway(at date: Date, accounts: [String], inCall: Bool, api: TackyAPI) async {
+    /// Stamp `accounts` with `date`, unless the person is in a call; with the store closed (`api` nil) the stamps are only kept.
+    func wentAway(at date: Date, accounts: [String], inCall: Bool, api: TackyAPI?) async {
         guard !inCall else { return }
+        inUse = false
         let since = Self.microseconds(date)
         stamps.merge(accounts.map { ($0, since) }) { _, new in new }
         for acc in accounts {
             // Back in front meanwhile (a quick return): the rest stays unsaid.
             guard stamps[acc] != nil else { continue }
-            await api.presenceSetIdle(acc, sinceMicroseconds: since)
+            await api?.presenceSetIdle(acc, sinceMicroseconds: since)
         }
     }
 
@@ -75,6 +83,7 @@ final class IdleReport {
     /// The store is gone, and its accounts with it.
     func forget() {
         stamps = [:]
+        inUse = false
     }
 
     /// In use again, the sockets resumed: clear what was stamped.
@@ -84,6 +93,7 @@ final class IdleReport {
     }
 
     func cameBack(api: TackyAPI) async {
+        inUse = true
         guard !stamps.isEmpty else { return }
         let accounts = stamps.keys.sorted()
         stamps = [:]

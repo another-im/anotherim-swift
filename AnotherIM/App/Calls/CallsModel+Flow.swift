@@ -434,6 +434,7 @@ extension CallsModel {
             complete(actionID, success: false)
             return
         }
+        onPersonActed?()
         guard granted else {
             log("answer refused: permission denied", account: current.account, sid: current.id)
             showNotice(String(localized: .callFinishPermission))
@@ -467,6 +468,7 @@ extension CallsModel {
             complete(actionID, success: true)
             return
         }
+        onPersonActed?()
         if viaCallKit {
             ledger.endedByCallKit = true
         }

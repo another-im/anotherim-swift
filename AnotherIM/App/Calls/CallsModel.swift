@@ -95,6 +95,8 @@ final class CallsModel: ObservableObject {
     var openStoreToAnswer: (() async -> Bool)?
     /// A call is over (or a pushed one rang out): a store a call opened on the lock screen is locked again.
     var onCallOver: (() async -> Void)?
+    /// The person answered, declined or hung up; never a ring that ran out or was ended elsewhere.
+    var onPersonActed: (() -> Void)?
 
     /// From an answer to the call's propose arriving: the store opened, the accounts connected, the archive caught up.
     static let answeredPushTimeout: Duration = .seconds(30)
@@ -399,6 +401,13 @@ extension CallsModel {
     /// A call in flight, a 1:1 or a group call: a second is refused as busy.
     var hasLiveCall: Bool {
         hasLiveOneToOneCall || isInGroupCall
+    }
+
+    /// a call the person answered or placed, not one that only rings here
+    var isPersonInCall: Bool {
+        if isInGroupCall || pendingOutgoing != nil || isPlacingCall { return true }
+        if pendingVoIPPushes.values.contains(where: { $0.action == .answer }) { return true }
+        return call.map { $0.isLive && !$0.isRingingIn } ?? false
     }
 
     var hasLiveOneToOneCall: Bool {

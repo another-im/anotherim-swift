@@ -325,6 +325,7 @@ extension CallsModel {
             callKit.complete(actionID, success: true)
         }
         pendingVoIPPushes[sid] = pending
+        onPersonActed?()
         return true
     }
 

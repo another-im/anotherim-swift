@@ -221,6 +221,8 @@ struct ChatFailedLine: View {
         if !message.error.isEmpty, message.failReason != "not-in-room", !message.isRefusedByBlock { return message.error }
         switch message.failReason {
         case "upload": return String(localized: "Chat.message.failed.upload", defaultValue: "Upload failed")
+        case "otr": return String(localized: "SecretChat.failed.notEncrypted", defaultValue: "Not sent: the secret chat had ended")
+        case "otr_fingerprint_changed": return String(localized: "SecretChat.failed.keyChanged", defaultValue: "Not sent: their key changed")
         case "encrypt": return String(localized: "Chat.message.failed.encrypt", defaultValue: "Could not encrypt")
         case "policy-violation": return String(localized: "Chat.message.failed.refused", defaultValue: "The server refused it")
         case "too-large": return String(localized: "Chat.message.failed.tooLarge", defaultValue: "Too long for your server")

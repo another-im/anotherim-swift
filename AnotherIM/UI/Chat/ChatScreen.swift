@@ -171,6 +171,10 @@ struct ChatScreen: View {
         .overlay {
             if viewModel.isInitialLoading && viewModel.items.isEmpty {
                 ProgressView()
+            } else if viewModel.secret != nil, viewModel.items.isEmpty {
+                SecretChatEmpty(name: viewModel.title)
+                    .padding(.top, barHeight)
+                    .padding(.bottom, inputHeight)
             }
         }
         .overlay {
@@ -215,6 +219,9 @@ struct ChatScreen: View {
         }
         .onChange(of: viewModel.movedTo) { _, jid in
             if let jid { followMove(to: jid) }
+        }
+        .onChange(of: viewModel.isGone) { _, gone in
+            if gone { close() }
         }
         .onChange(of: viewModel.lastError) { _, error in
             guard let error else { return }
@@ -427,7 +434,7 @@ private extension ChatScreen {
                     isInputFocused = false
                     viewModel.selection.toggle(message)
                 },
-                canReport: !viewModel.isPrivateInRoom
+                canReport: !viewModel.isPrivateChat
                     && ReportRequest.offers(message, chat: viewModel.peer, account: viewModel.owner, isRoom: viewModel.isGroupChat),
                 onReport: {
                     report(message)
@@ -482,6 +489,8 @@ private extension ChatScreen {
                 ChatBlockedGate(isPrivateChat: viewModel.isPrivateInRoom) {
                     Task { await viewModel.unblock() }
                 }
+            } else if let secret = viewModel.secret, !secret.takesWords {
+                SecretChatGate(secret: secret, name: viewModel.title, act: secretAct)
             } else if presenceGate != .open {
                 ChatPresenceGate(
                     state: presenceGate,
@@ -512,6 +521,7 @@ private extension ChatScreen {
                         text: draftBinding,
                         isEnabled: viewModel.canSend,
                         canAttach: viewModel.canAttach,
+                        isTextOnly: viewModel.isSecretChat,
                         allowsFileAttachments: env.attachmentSettings.accessFromFiles,
                         autofocusAllowed: env.interfaceSettings.chatAutofocus,
                         attachmentLimit: Self.attachmentLimit,
@@ -541,7 +551,7 @@ private extension ChatScreen {
                             if sent { jumpToLatest() }
                             return sent
                         },
-                        voiceNotes: ComposerVoiceNotes(
+                        voiceNotes: viewModel.isSecretChat ? nil : ComposerVoiceNotes(
                             isInCall: { env.calls?.hasLiveCall ?? false },
                             callChanges: env.calls?.objectWillChange,
                             send: { url, milliseconds in
@@ -549,7 +559,7 @@ private extension ChatScreen {
                                 await viewModel.sendVoiceNote(fileURL: url, durationMilliseconds: milliseconds)
                             }
                         ),
-                        stickers: ComposerStickers(library: viewModel.stickerLibrary) { sticker, replyTo in
+                        stickers: viewModel.isSecretChat ? nil : ComposerStickers(library: viewModel.stickerLibrary) { sticker, replyTo in
                             let sent = await viewModel.sendSticker(sticker, replyTo: replyTo)
                             if sent { jumpToLatest() }
                             return sent
@@ -557,7 +567,7 @@ private extension ChatScreen {
                         forwarding: viewModel.pendingForward,
                         onCancelForwarding: { viewModel.pendingForward = nil },
                         onDropFiles: takeDropped,
-                        sendAsFace: viewModel.sendAs.others.isEmpty
+                        sendAsFace: viewModel.sendAs.others.isEmpty || viewModel.isSecretChat
                             ? nil
                             : ChatSendAsFace(sendAs: viewModel.sendAs, avatars: env.avatars, onPick: sendAs)
                     )
@@ -717,6 +727,11 @@ private extension ChatScreen {
         var line: ChatHeaderLine
         if viewModel.isPrivateInRoom {
             line = .privateMessage(room: viewModel.privateRoomName)
+        } else if let secret = viewModel.secret {
+            line = viewModel.isBlocked
+                ? .contact(presence: viewModel.peerPresence.line, isTyping: false, isBlocked: true)
+                : .secret(SecretWords.header(secret.phase, name: viewModel.title))
+            line.isSecret = true
         } else if let room = viewModel.room {
             line = .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
         } else {
@@ -765,7 +780,8 @@ private extension ChatScreen {
 
     /// the bar's own menu: a group's or a contact's
     var headerMenu: [KitMenuEntry] {
-        viewModel.room.map(roomMenu) ?? contactMenu
+        if let secret = viewModel.secret { return secretMenu(secret) }
+        return viewModel.room.map(roomMenu) ?? contactMenu
     }
 
     func roomMenu(_ room: RoomViewModel) -> [KitMenuEntry] {
@@ -1756,6 +1772,55 @@ private extension ChatScreen {
 
     private func reportTarget() async -> ReportTarget? {
         await env.reportTarget(viewModel.peer, name: viewModel.title, account: viewModel.owner, messages: viewModel.messages)
+    }
+}
+
+// MARK: - A secret chat
+private extension ChatScreen {
+    func secretMenu(_ secret: SecretSession) -> [KitMenuEntry] {
+        var entries: [KitMenuEntry] = [
+            .item(KitMenuItem(id: "info", title: String(localized: .contactInfoTitle), systemImage: "person.crop.circle", action: showConversationInfo)),
+            searchItem,
+            pinItem
+        ]
+        entries += notifyItems
+        entries.append(.separator("secret"))
+        switch secret.phase {
+        case .awaiting, .encrypted, .keyChanged:
+            entries.append(.item(KitMenuItem(id: "secret.end", title: SecretWords.end, systemImage: "lock.open") { confirmSecret(.end) }))
+
+        case .requested, .plaintext, .finished:
+            break
+        }
+        entries.append(.item(KitMenuItem(id: "secret.delete", title: SecretWords.delete, systemImage: "trash", role: .destructive) { confirmSecret(.delete) }))
+        return entries
+    }
+
+    func confirmSecret(_ act: SecretChatAct) {
+        isInputFocused = false
+        if act == .end {
+            router.confirmSecretEnd(name: viewModel.title) { secretAct(.end) }
+        } else {
+            router.confirmSecretDelete(keepsHistory: viewModel.keepsClearedHistory) { secretAct(.delete) }
+        }
+    }
+
+    func secretAct(_ act: SecretChatAct) {
+        let (owner, jid) = (viewModel.owner.rawValue, viewModel.chatJID)
+        Task {
+            do {
+                let api = try env.api()
+                switch act {
+                case .accept: try await api.otrAccept(owner, jid: jid)
+                case .decline: try await api.otrDecline(owner, jid: jid)
+                case .cancel, .end: try await api.otrEnd(owner, jid: jid)
+                case .restart: _ = try await api.otrStart(owner, jid: jid)
+                case .delete: try await api.otrForget(owner, jid: jid)
+                }
+            } catch {
+                router.showStatusToast(.warning(title: SecretWords.error(error)))
+            }
+        }
     }
 }
 

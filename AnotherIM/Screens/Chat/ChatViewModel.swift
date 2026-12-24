@@ -126,7 +126,10 @@ final class ChatViewModel: ObservableObject {
     /// The composer's words; edited through `setDraftText` so the draft rule hears it.
     /// Every new draft, typed or put there, reaches the link chip.
     @Published private(set) var draftText = "" {
-        didSet { linkPreviews.typed(draftText) }
+        didSet {
+            // a link typed in a secret chat is fetched by nobody
+            if !isSecretChat { linkPreviews.typed(draftText) }
+        }
     }
     /// The composer's link preview chip (ComposerLinkPreviewChip.swift).
     private(set) lazy var linkPreviews = ComposerLinkPreviews(appEnv: appEnv, acc: owner.rawValue)
@@ -445,6 +448,11 @@ final class ChatViewModel: ObservableObject {
         contactRequestChange = contactRequest.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        if let secret {
+            marksChange.append(secret.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() })
+            // the change is made after it is told
+            marksChange.append(secret.$state.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateCanSend() })
+        }
         // The header reads the peer's line: its changes redraw it.
         presenceChange = peerPresence.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
@@ -487,6 +495,8 @@ final class ChatViewModel: ObservableObject {
     /// where a room's private message went when its occupant changed nick (`chatlist <Moved>`, js
     /// `fix/096-pm-nick-change`): the screen opens it in this one's place
     @Published private(set) var movedTo: String?
+    /// the secret chat was deleted, or a first request withdrawn: there is no chat to show
+    @Published private(set) var isGone = false
 
     /// a private message's occupant, by nick; "" in any other chat
     var privateNick: String {
@@ -546,7 +556,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     var canAttach: Bool {
-        !isBlocked && (try? appEnv.attachmentService()) != nil
+        !isBlocked && !isSecretChat && (try? appEnv.attachmentService()) != nil
     }
 
     // MARK: - Lifecycle
@@ -615,6 +625,9 @@ final class ChatViewModel: ObservableObject {
                 keptPlace = appEnv.chatPlaces[placeKey]
             }
 
+            if let secret {
+                Task { await secret.start(runtime: runtime) }
+            }
             if !isGroupChat { peerPresence.start(api: runtime.api, connected: isOnline) }
             if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
                 Task { [weak self] in await self?.contactRequest.start(runtime: runtime) }
@@ -743,6 +756,7 @@ final class ChatViewModel: ObservableObject {
         selection.clear()
         disappearing.stop()
         contactRequest.stop()
+        secret?.stop()
         sendAs.stop()
         isActive = false
         cancelAll()
@@ -2041,7 +2055,7 @@ final class ChatViewModel: ObservableObject {
     /// off or not read yet (js typing.ts `#sending`; the backend gates too);
     /// a state already said is still ended, by its pause or by leaving.
     private func updateTypingState(_ text: String) {
-        guard appEnv.privacySettings.isOn(.sendChatStates, account: owner) else { return }
+        guard !isSecretChat, appEnv.privacySettings.isOn(.sendChatStates, account: owner) else { return }
         typingTask?.cancel()
         typingTask = nil
         guard canSend, !isSelfChat, let api = try? appEnv.api() else { return }
@@ -2085,7 +2099,9 @@ final class ChatViewModel: ObservableObject {
     func sendMessage(_ text: String, replyTo: TackyMessage? = nil, options: ChatSendOptions = ChatSendOptions()) async -> Bool {
         // In a room the mentions' offsets are counted on the body as the backend will send it.
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let body = isGroupChat ? RoomMentions.xmlSafe(trimmed) : trimmed
+        let words = isGroupChat ? RoomMentions.xmlSafe(trimmed) : trimmed
+        // libtacky sends no reply in a secret chat: the quote goes in the words
+        let body = secret != nil && !words.isEmpty && replyTo != nil ? SecretChat.reply(words, to: replyTo?.body ?? "") : words
         guard !body.isEmpty else { return false }
         guard canSend else {
             lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
@@ -2101,7 +2117,7 @@ final class ChatViewModel: ObservableObject {
         composingSent = false
         let mentions = room.map { outgoingMentions(in: body, room: $0) } ?? []
         pickedMentions = []
-        let linkPreview = linkPreviews.take(body)
+        let linkPreview = isSecretChat ? nil : linkPreviews.take(body)
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
         // The composer does not wait for the reply: it comes once the row is
@@ -2485,7 +2501,7 @@ final class ChatViewModel: ObservableObject {
     // MARK: - Permissions
 
     func canRetry(_ message: TackyMessage) -> Bool {
-        message.isOutgoing && message.isFailed && !message.retracted && !isBlocked
+        message.isOutgoing && message.isFailed && !message.retracted && !isBlocked && (secret == nil || canSend)
     }
 
     func canReply(_ message: TackyMessage) -> Bool {
@@ -2493,7 +2509,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func canReact(_ message: TackyMessage) -> Bool {
-        canSend && !message.retracted && message.call == nil
+        canSend && !isSecretChat && !message.retracted && message.call == nil
     }
 
     /// Our own words, or the caption under our own file. A kind this app
@@ -2508,7 +2524,7 @@ final class ChatViewModel: ObservableObject {
     /// In a room a retraction names the room's stanza-id, which our own row
     /// has only once the room's echo came back; before that libtacky refuses it.
     func canRetract(_ message: TackyMessage) -> Bool {
-        !isBlocked && message.isOutgoing && !message.retracted && message.call == nil
+        !isBlocked && (secret == nil || canSend) && message.isOutgoing && !message.retracted && message.call == nil
             && (!isGroupChat || !message.serverID.isEmpty)
     }
 
@@ -2518,7 +2534,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func canForward(_ message: TackyMessage) -> Bool {
-        !message.retracted && message.call == nil && (!message.body.isEmpty || !message.attachments.isEmpty)
+        !isSecretChat && !message.retracted && message.call == nil && (!message.body.isEmpty || !message.attachments.isEmpty)
     }
 
     func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
@@ -2878,8 +2894,9 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func updateCanSend() {
-        if canSend != !isBlocked { canSend = !isBlocked }
-        let callable = !isBlocked && CallReach(entry, owner: owner, connected: true) == .ready
+        let sends = !isBlocked && secret?.takesWords != false
+        if canSend != sends { canSend = sends }
+        let callable = !isBlocked && secret == nil && CallReach(entry, owner: owner, connected: true) == .ready
         if canCall != (callable && isOnline) { canCall = callable && isOnline }
         callBack.update(shown: callable, ready: canCall)
     }
@@ -2974,7 +2991,7 @@ final class ChatViewModel: ObservableObject {
         secret == nil ? chatJID : peer.rawValue
     }
 
-    private var isSecretChat: Bool {
+    var isSecretChat: Bool {
         secret != nil || SecretChat.isSecret(jid: chatJID, kind: entry?.kind)
     }
 
@@ -3206,6 +3223,7 @@ final class ChatViewModel: ObservableObject {
         case .chatListRemove(let jid):
             guard isThisChat(jid) else { return }
             entry = nil
+            if secret != nil { isGone = true }
             updateCanSend()
 
         case .chatListMoved(let from, let to):

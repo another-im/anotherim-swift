@@ -79,6 +79,12 @@ final class SecretSession: ObservableObject {
         }
     }
 
+    /// encrypted, with a key the person has seen: any other moment libtacky stores what is written as failed
+    var takesWords: Bool {
+        if case .encrypted = phase { return true }
+        return false
+    }
+
     func start(runtime: XMPPRuntime) async {
         guard eventsTask == nil else { return }
         let owner = owner

@@ -17,13 +17,13 @@ extension ChatsListViewModel {
     /// first row and backward on the last; nothing when no row opens a chat.
     nonisolated static func step(
         _ rows: [ChatListItem],
-        from current: (owner: BareJID, peer: BareJID)?,
+        from current: (owner: BareJID, chat: String)?,
         by delta: Int
     ) -> ChatListItem? {
         let rows = rows.filter { $0.peer != nil }
         guard !rows.isEmpty else { return nil }
         let from = current.flatMap { current in
-            rows.firstIndex { $0.owner == current.owner && $0.peer == current.peer }
+            rows.firstIndex { $0.owner == current.owner && RoomAddress.sameChat($0.entry.jid, current.chat) }
         }
         guard let from else { return delta >= 0 ? rows.first : rows.last }
         let count = rows.count

@@ -1,6 +1,39 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "SecretChat.notice.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Secret message"
+          }
+        }
+      }
+    },
+    "SecretChat.notice.request" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Someone asks for a secret chat"
+          }
+        }
+      }
+    },
+    "SecretChat.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Secret chat"
+          }
+        }
+      }
+    },
     "Chat.hide.folded" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

@@ -42,6 +42,16 @@ final class NoticeTapTests: XCTestCase {
         XCTAssertNil(NoticeTapRoute.row(thread: "ann@example.org.uk|bob@example.org", account: ann, rows: rows), "another account's thread")
     }
 
+    func testASecretChatsThreadIsNotItsContacts() {
+        let rows = [row("bob@example.org"), row("bob@example.org/Phone", ["kind": "secret", "peer": "bob@example.org"])]
+        func found(_ thread: String) -> String? {
+            NoticeTapRoute.row(thread: thread, account: ann, rows: rows)?.jid
+        }
+        XCTAssertEqual(found("ann@example.org|bob@example.org/Phone"), "bob@example.org/Phone")
+        XCTAssertEqual(found("ann@example.org|bob@example.org"), "bob@example.org")
+        XCTAssertNil(found("ann@example.org|bob@example.org/tablet"), "a chat that is no more opens no other")
+    }
+
     func testTheInboxHoldsTheLastTapUntilTaken() {
         let inbox = NoticeTapInbox()
         inbox.receive(thread: "")

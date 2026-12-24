@@ -13,6 +13,7 @@ import UserNotifications
 /// - `notify <Sealed>`: a message kept sealed while the messages are closed
 ///   (a Mac's locked screen): who wrote and how many, as a push says it, by
 ///   js's rules for it (`onSealed`).
+/// - `otr <Request>`: a contact asks for a secret chat. Nothing told of a secret chat names who it is with.
 /// - `notify <MissedCall>`: a call nobody here answered.
 ///
 /// A muted chat posts nothing, a mention let through its mute aside, and
@@ -34,6 +35,8 @@ final class LocalNotices {
         let quiet: Bool
         /// our nick in a room, from its bookmark
         let nick: String
+        /// a secret chat its peer asked for, not answered yet
+        var isAsking = false
     }
 
     /// The notices go through here: the system's, or a test's.
@@ -70,7 +73,7 @@ final class LocalNotices {
 
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .notify, .notifySealed, .notifySealedRead, .notifyMissedCall, .messageOwnRead:
+        case .notify, .notifySealed, .notifySealedRead, .notifyMissedCall, .messageOwnRead, .otrRequest:
             return true
 
         case .chatListItem, .chatListRemove, .accountRemoved, .storageDestroyed:
@@ -100,6 +103,9 @@ final class LocalNotices {
         case .notifyMissedCall(let call):
             await post(call)
 
+        case .otrRequest(let jid, _):
+            if let account = event.account { await postRequest(account: account.rawValue, jid: jid) }
+
         case .notifySealedRead(let chat):
             guard let account = event.account else { return }
             let jid = ChatEntry.stripJoin(chat)
@@ -114,10 +120,16 @@ final class LocalNotices {
             sealed[AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate(chat, account: account.rawValue))] = nil
 
         case .chatListItem(let entry):
-            if let account = event.account { note(account: account, entry: entry) }
+            guard let account = event.account else { return }
+            let asked = chat(account: account.rawValue, jid: entry.jid)?.isAsking == true
+            note(account: account, entry: entry)
+            // answered here, or given up: the question is no more
+            if asked, chat(account: account.rawValue, jid: entry.jid)?.isAsking != true { await withdraw(Self.secretThread(account.rawValue, entry.jid)) }
 
         case .chatListRemove(let jid):
-            if let account = event.account { chats[Self.key(account.rawValue), default: [:]][AppPushThread.chatJID(ChatEntry.stripJoin(jid))] = nil }
+            guard let account = event.account else { return }
+            let gone = chats[Self.key(account.rawValue), default: [:]].removeValue(forKey: AppPushThread.chatJID(ChatEntry.stripJoin(jid)))
+            if gone?.kind == "secret" { await withdraw(Self.secretThread(account.rawValue, jid)) }
 
         case .accountRemoved:
             if let account = event.account { chats[Self.key(account.rawValue)] = nil }
@@ -147,16 +159,24 @@ final class LocalNotices {
         let item = ChatListItem(owner: account, entry: entry)
         // a name its person chose and nobody vouched for comes with the address (js stranger-name.ts)
         let name = entry.strangerAddress.map { "\(item.displayName) (\($0))" } ?? item.displayName
-        return Chat(name: name, isRoom: entry.isRoom, kind: entry.kind, quiet: entry.quiet, nick: entry.raw["nick"].stringValue)
+        return Chat(name: name, isRoom: entry.isRoom, kind: entry.kind, quiet: entry.quiet, nick: entry.raw["nick"].stringValue, isAsking: entry.isAskingSecret)
     }
 
     private func chat(account: String, jid: String) -> Chat? {
         chats[Self.key(account)]?[AppPushThread.chatJID(jid)]
     }
 
-    /// whether `jid` is a room's occupant, by the list's room, else the mute mirror's
+    /// whether `jid` is a room's occupant, by the list's room, else the mute mirror's, or a secret chat
     private func isPrivate(_ jid: String, account: String) -> Bool {
-        AppPushThread.isPrivate(jid) { chat(account: account, jid: $0)?.isRoom ?? mutes().isRoom($0) }
+        isSecret(jid, account: account) || AppPushThread.isPrivate(jid) { chat(account: account, jid: $0)?.isRoom ?? mutes().isRoom($0) }
+    }
+
+    private func isSecret(_ jid: String, account: String) -> Bool {
+        chat(account: account, jid: jid)?.kind == "secret"
+    }
+
+    private static func secretThread(_ account: String, _ jid: String) -> String {
+        AppPushThread.identifier(account: account, chat: jid, isPrivate: true)
     }
 
     /// by the room, not the chat: a nick change moves a private message to another address before its notice, which
@@ -189,8 +209,11 @@ final class LocalNotices {
         // someone hidden in the room: no notice, a mention neither (js `fromHidden`)
         if inRoom, !jid.contains("/"), !nick.isEmpty, await hides(account, bare, nick, occupantID) { return }
         if inRoom, jid.contains("/"), await blocks(account, jid, occupantID) { return }
+        let isSecret = isSecret(jid, account: account)
         let title: String
-        if inRoom {
+        if isSecret {
+            title = Self.secretTitle
+        } else if inRoom {
             let room = chat(account: account, jid: bare)?.name ?? Self.localPart(bare)
             title = nick.isEmpty ? room : "\(nick) · \(room)"
         } else {
@@ -199,7 +222,9 @@ final class LocalNotices {
         // a Telegram secret chat's words stay on the device that owns it
         let text = row?.kind == "mtproto" ? "" : (event.body ?? "").withoutInvisibleControls
         let words: String
-        if event.spoiler ?? false {
+        if isSecret {
+            words = Self.secretBody
+        } else if event.spoiler ?? false {
             // libtacky's body is a spoiler's hint, else the word "Spoiler", never its words (js notifications.ts)
             words = ChatMessagePreview.spoilerWord(text == "Spoiler" ? "" : text)
         } else {
@@ -209,7 +234,7 @@ final class LocalNotices {
         let edited = event.edited ?? false
         let body = edited ? String(localized: "Notice.edited", defaultValue: "Edited: \(words)") : words
         let quiet = edited || (event.silent ?? false) || ((event.quiet ?? false) && !mention)
-        let thread = AppPushThread.identifier(account: account, chat: jid, isPrivate: inRoom && jid.contains("/"))
+        let thread = AppPushThread.identifier(account: account, chat: jid, isPrivate: isSecret || (inRoom && jid.contains("/")))
         await deliver(LocalNotice(
             identifier: LocalNotice.identifier(thread: thread),
             thread: thread,
@@ -227,7 +252,13 @@ final class LocalNotices {
     private func post(_ event: TackyTypes.NotifySealedEvent) async {
         let account = event.acc
         let bare = AppPushThread.bareJID(ChatEntry.stripJoin(event.chat))
-        guard !account.isEmpty, !bare.isEmpty, event.kind != "secret" else { return }
+        guard !account.isEmpty, !bare.isEmpty else { return }
+        if event.kind == "secret" {
+            let mirror = mutes()
+            if mirror.isAllMuted() || mirror.isMuted(account: account, jid: event.chat) { return }
+            let ids = [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
+            return await deliverSecret(account: account, jid: event.chat, body: Self.secretBody, sound: !event.silent, ids: ids)
+        }
         let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
         // a private message's thread is its own, room/nick, as the call tier may name it bare (js `onSealed`)
         // and by the nick as sent, not as shown
@@ -269,6 +300,30 @@ final class LocalNotices {
             sound: !event.silent && row?.quiet != true,
             ids: [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
         ), account: account)
+    }
+
+    /// js `onSecretRequest`: a contact muted asks without a notice
+    private func postRequest(account: String, jid: String) async {
+        let mirror = mutes()
+        if mirror.isAllMuted() || mirror.isMuted(account: account, jid: jid) || mirror.isMuted(account: account, jid: AppPushThread.bareJID(jid)) { return }
+        let body = String(localized: "SecretChat.notice.request", defaultValue: "Someone asks for a secret chat")
+        await deliverSecret(account: account, jid: jid, body: body, sound: true, ids: [])
+    }
+
+    /// a secret chat known only by its address: the lock may be closed over its row, or the row still on its way
+    private func deliverSecret(account: String, jid: String, body: String, sound: Bool, ids: [String]) async {
+        let thread = Self.secretThread(account, jid)
+        await deliver(LocalNotice(
+            identifier: LocalNotice.identifier(thread: thread), thread: thread, title: Self.secretTitle, body: body, sound: sound, ids: ids
+        ), account: account)
+    }
+
+    private static var secretTitle: String {
+        String(localized: "SecretChat.title", defaultValue: "Secret chat")
+    }
+
+    private static var secretBody: String {
+        String(localized: "SecretChat.notice.message", defaultValue: "Secret message")
     }
 
     /// By the chat's mute like a message (HANDBOOK notify <MissedCall>), a notice of its own in the chat's thread.

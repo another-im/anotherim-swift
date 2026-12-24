@@ -47,7 +47,7 @@ enum NoticeTapRoute {
 
     /// the account's chat list row whose thread is this one
     static func row(thread: String, account: BareJID, rows: [ChatEntry]) -> ChatEntry? {
-        rows.first { AppPushThread.identifier(account: account.rawValue, chat: $0.bareJID, isPrivate: $0.isPrivateInRoom) == thread }
+        rows.first { AppPushThread.identifier(account: account.rawValue, chat: $0.bareJID, isPrivate: $0.jid.contains("/")) == thread }
     }
 }
 
@@ -73,7 +73,9 @@ struct NoticeTapPresenter: ViewModifier {
         if chatPane == nil, env.chatLooking.isOnScreen(thread: thread) { return }
         let rows = (try? await env.xmppRuntime().api.chatList(owner.rawValue)) ?? []
         let row = NoticeTapRoute.row(thread: thread, account: owner, rows: rows)
-        if let entry = row ?? ChatEntry.privateMessage(jid: chat), let chat = ChatViewModel(appEnv: env, owner: owner, privateChat: entry) {
+        // with no row, an address with a resource is a room's private message or a secret chat that is no more
+        let isInRoom = AppPushThread.isPrivate(chat) { bare in rows.contains { $0.isRoom && $0.bareJID.lowercased() == bare } || AppMuteMirror.load().isRoom(bare) }
+        if let entry = row ?? (isInRoom ? ChatEntry.privateMessage(jid: chat) : nil), let chat = ChatViewModel(appEnv: env, owner: owner, privateChat: entry) {
             router.showChat(in: chatPane, chat)
         } else if let peer = try? BareJID(row?.bareJID ?? chat) {
             router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: row, isRoom: row?.isRoom ?? AppMuteMirror.load().isRoom(peer.rawValue)))

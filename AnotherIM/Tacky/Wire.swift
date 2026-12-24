@@ -346,6 +346,28 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         return raw["pm"].boolValue || (!groupchat && jid.contains("/") && !jid.hasSuffix("?join"))
     }
 
+    /// an OTR secret chat's row, its `jid` the full JID of the one device it is with
+    var isSecret: Bool {
+        kind == "secret"
+    }
+
+    /// they ask for the secret chat, and wait for accept or decline
+    var isAskingSecret: Bool {
+        isSecret && raw["otr_state"].stringValue == "pending"
+    }
+
+    /// a chat that stands beside its peer's ordinary one under an address with a resource
+    var isPrivateChat: Bool {
+        isPrivateInRoom || isSecret
+    }
+
+    /// whom a secret chat is with, bare; nil on any other row
+    var secretPeer: BareJID? {
+        guard isSecret else { return nil }
+        let peer = raw["peer"].stringValue
+        return try? BareJID(peer.isEmpty ? JIDText.bare(jid) : peer)
+    }
+
     /// the occupant id the last message came with; "" when it is ours or came without one
     var lastOccupantID: String {
         lastMessage.map { $0.isOutgoing ? "" : $0.occupantID } ?? ""

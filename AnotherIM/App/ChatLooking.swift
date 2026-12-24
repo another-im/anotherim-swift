@@ -82,7 +82,7 @@ final class ChatLooking {
 
     /// whether a screen of the chat of `thread` is on top, the app in front or not
     func isOnScreen(thread: String) -> Bool {
-        // a chat's address has a resource only for a room's private message, `room@service/nick`
+        // a chat's address has a resource only for a room's private message, `room@service/nick`, and a secret chat
         screens.keys.contains { AppPushThread.identifier(account: $0.account, chat: ChatEntry.stripJoin($0.jid), isPrivate: $0.jid.contains("/")) == thread }
     }
 

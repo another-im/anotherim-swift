@@ -25,8 +25,8 @@ struct HistorySyncRow: View {
         case .verify:
             String(localized: "History.line.verify", defaultValue: "Verify another device to get older messages")
 
-        case .waiting(let name):
-            String(localized: "History.line.waiting", defaultValue: "Waiting for approval on \(name)")
+        case .outdated(let name):
+            String(localized: "History.line.outdated", defaultValue: "Update the app on \(name) to share history with it")
 
         case .fetching(let done, let total):
             if total > 0 {

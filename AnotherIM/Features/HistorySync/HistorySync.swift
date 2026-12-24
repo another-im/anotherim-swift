@@ -4,8 +4,8 @@ import Foundation
 enum HistoryLine: Equatable {
     /// No other device is verified, so nothing is asked of anyone.
     case verify
-    /// A device older than libtacky 1.4 was asked and its user has not said yes.
-    case waiting(name: String)
+    /// A device of the account is on a libtacky before 1.4, which shares nothing with this one until it is updated.
+    case outdated(name: String)
     /// A device's whole history is pulled, `done` of `total` chats (0 of 0 before they are listed).
     case fetching(done: Int, total: Int)
     case current
@@ -132,9 +132,8 @@ final class HistorySync: ObservableObject {
     func line(_ account: BareJID) -> HistoryLine? {
         guard on[account] != false, let status = status[account], status.mode != "off" else { return nil }
         guard status.verified > 0 else { return status.online > 0 || status.unreadable > 0 ? .verify : nil }
-        if let device = status.waiting.first {
-            let label = devices[account]?.first { $0.device == device }?.label ?? ""
-            return .waiting(name: Self.deviceName(label, device: device))
+        if let device = status.outdated.first {
+            return .outdated(name: Self.deviceName(device.label, device: device.device))
         }
         if let progress = progress[account] { return .fetching(done: progress.done, total: progress.total) }
         if status.pulling { return .fetching(done: 0, total: 0) }

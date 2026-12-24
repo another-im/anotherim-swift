@@ -5,10 +5,10 @@ import XCTest
 final class HistorySyncTests: XCTestCase {
     private let me = try! BareJID("me@example.org") // swiftlint:disable:this force_try
 
-    private func status(verified: Int, waiting: [Int] = [], pulling: Bool = false, unreadable: Int = 0) -> JSONValue {
+    private func status(verified: Int, outdated: [JSONValue] = [], pulling: Bool = false, unreadable: Int = 0) -> JSONValue {
         [
             "mode": "auto", "online": 1, "pulling": .bool(pulling), "unreadable": .number(Double(unreadable)),
-            "verified": .number(Double(verified)), "waiting": .array(waiting.map { .number(Double($0)) })
+            "verified": .number(Double(verified)), "outdated": .array(outdated)
         ]
     }
 
@@ -23,7 +23,7 @@ final class HistorySyncTests: XCTestCase {
             case ("history", "devices"):
                 let device: JSONValue = [
                     "device": 7, "label": "Laptop", "fingerprint": "ab",
-                    "jid": "", "kept": 0, "pull": "none", "waiting": true
+                    "jid": "", "kept": 0, "pull": "none"
                 ]
                 return .array([device])
 
@@ -37,9 +37,10 @@ final class HistorySyncTests: XCTestCase {
         XCTAssertEqual(sync.on[me], true)
         XCTAssertEqual(sync.line(me), .verify)
 
-        answer.value = status(verified: 1, waiting: [7])
+        // a device still on libtacky 1.3: 1.5 shares nothing with it
+        answer.value = status(verified: 1, outdated: [["device": 9, "jid": "me@example.org/old", "label": "Old phone"]])
         await sync.refresh(me)
-        XCTAssertEqual(sync.line(me), .waiting(name: "Laptop"))
+        XCTAssertEqual(sync.line(me), .outdated(name: "Old phone"))
 
         answer.value = status(verified: 1, pulling: true)
         await sync.refresh(me)

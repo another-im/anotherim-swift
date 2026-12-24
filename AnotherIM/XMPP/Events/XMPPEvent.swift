@@ -165,7 +165,7 @@ enum XMPPEventKind: Equatable, Sendable {
     case verifySession(TackyTypes.VerifySession)
     /// Devices of the account nobody decided about, seen online now.
     case verifyUndecided([TackyTypes.OmemoTrust])
-    /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Waiting`, `Received`.
+    /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Received`, `DeviceOutdated`.
     case historyChanged(name: String, done: Int, total: Int)
     /// A message OMEMO could not open. The event's `reason` is a code word
     /// (not_for_us, crypto, payload, malformed, untrusted, downgrade, sce,
@@ -427,7 +427,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("verify", "Session"): return .verifySession(TackyTypes.VerifySession(fromWire: args))
         case ("verify", "Undecided"): return .verifyUndecided(args["devices"].arrayValue.map(TackyTypes.OmemoTrust.init(fromWire:)))
 
-        case ("history", "Progress"), ("history", "Pulled"), ("history", "Waiting"), ("history", "Received"):
+        case ("history", "Progress"), ("history", "Pulled"), ("history", "Received"), ("history", "DeviceOutdated"):
             return .historyChanged(name: event.name.trimmingCharacters(in: CharacterSet(charactersIn: "<>")),
                                    done: args["done"].intValue, total: args["total"].intValue)
 

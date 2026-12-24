@@ -18054,17 +18054,6 @@
         }
       }
     },
-    "Rooms.hats.tag" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hat: %@"
-          }
-        }
-      }
-    },
     "Rooms.hats.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18072,6 +18061,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hats"
+          }
+        }
+      }
+    },
+    "Rooms.hats.worn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, hats: %2$@"
           }
         }
       }

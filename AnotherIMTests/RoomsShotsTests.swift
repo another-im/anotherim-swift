@@ -70,7 +70,7 @@ final class RoomsShotsTests: XCTestCase {
         try await shootAll("room-keys", env: env, large: false) { NavigationStack { RoomEncryptionScreen(room: room) } }
         try await shootAll("hats", env: env) { RoomHatsSheet(api: try? env.api(), owner: room.owner, room: room.roomJID) }
         try await shootAll("hat-edit", env: env, large: false) {
-            RoomHatEditSheet(api: nil, draft: HatDraft(uri: "urn:uuid:1", title: "Садовники", angle: 130, isNew: false), autoAngle: 40) { _, _ in }
+            RoomHatEditSheet(draft: HatDraft(uri: "urn:uuid:1", title: "Садовники", angle: 130, isNew: false)) { _, _ in }
         }
     }
 

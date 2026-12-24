@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// A hat's name on the hat's colour, white; grey words on a pale ground while it has none (style guide 4в29).
+/// A hat's name on the hat's colour, white; without a colour, grey words on a pale ground: the "+N" of the hats not
+/// shown (style guide 4в29).
 struct HatPill: View {
     let title: String
-    /// its hue angle; nil while the colour is unknown
     let angle: Double?
 
     var body: some View {
@@ -17,21 +17,65 @@ struct HatPill: View {
     }
 }
 
-/// A hat beside its wearer's name over a room message: smaller and quieter than `HatPill`, the name in the hat's
-/// colour on a faint ground of it; grey while it has none.
-struct HatTag: View {
-    let hat: TackyTypes.Hat
+/// A name with its wearer's hats after it: three at most, then "+N" (anotherim-js views/hats.ts). A hat is drawn whole
+/// or not at all, and only beside a whole name; "+N" counts every hat not drawn (style guide 4в29).
+struct HatsBesideName<Name: View>: View {
+    static var inline: Int { 3 }
+
+    let hats: [TackyTypes.Hat]
+    /// the name in words, read together with the hats
+    let spoken: String
+    @ViewBuilder let name: Name
 
     var body: some View {
-        let tint = HatColor.angle(hat.hue).map(HatColor.color)
-        Text(hat.title)
-            .font(SharedStyle.Fonts.caption2.weight(.semibold))
-            .foregroundStyle(tint ?? SharedStyle.Colors.Text.sub)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .padding(SharedStyle.Label.badge)
-            .background((tint ?? SharedStyle.Colors.Elements.inactive).opacity(0.15), in: Capsule())
-            .accessibilityLabel(String(localized: "Rooms.hats.tag", defaultValue: "Hat: \(hat.title)"))
+        if hats.isEmpty {
+            name
+        } else {
+            HatSlack {
+                ViewThatFits(in: .horizontal) {
+                    ForEach((0...min(hats.count, Self.inline)).reversed(), id: \.self) { line($0) }
+                    name
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(String(localized: "Rooms.hats.worn", defaultValue: "\(spoken), hats: \(titles(hats))"))
+        }
+    }
+
+    private func line(_ shown: Int) -> some View {
+        HStack(spacing: SharedStyle.Space.x4) {
+            name
+            Group {
+                ForEach(0..<shown, id: \.self) { HatPill(title: hats[$0].title, angle: HatColor.angle(hats[$0])) }
+                if shown < hats.count {
+                    HatPill(title: "+\(hats.count - shown)", angle: nil)
+                        .help(titles(hats.dropFirst(shown)))
+                }
+            }
+            // hats come and go with the presence: the row stays the height it was measured at
+            .frame(height: 0)
+        }
+        .fixedSize()
+    }
+
+    private func titles(_ hats: some Sequence<TackyTypes.Hat>) -> String {
+        hats.map(\.title).joined(separator: ", ")
+    }
+}
+
+/// The bubble measures its line, then draws it in just that width, where a rounding costs a hat: a point to spare.
+private struct HatSlack: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
+        let size = subviews.first?.sizeThatFits(spared(proposal)) ?? .zero
+        return CGSize(width: min(size.width, proposal.width ?? size.width), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
+        subviews.first?.place(at: bounds.origin, proposal: spared(ProposedViewSize(bounds.size)))
+    }
+
+    private func spared(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: proposal.width.map { $0 + 1 }, height: proposal.height)
     }
 }
 
@@ -47,8 +91,6 @@ struct RoomHatsSheet: View {
 
     @State private var hats: [TackyTypes.Hat]?
     @State private var worn: [TackyTypes.Hat] = []
-    /// Auto's angle for each hat with no hue of its own, by URI
-    @State private var autoAngles: [String: Double] = [:]
     @State private var editing: HatDraft?
     @State private var puttingOn: TackyTypes.Hat?
     @State private var address = ""
@@ -88,7 +130,7 @@ struct RoomHatsSheet: View {
         })
         .task { await load() }
         .sharedSheet(item: $editing) { draft in
-            RoomHatEditSheet(api: api, draft: draft, autoAngle: autoAngles[draft.uri]) { title, angle in
+            RoomHatEditSheet(draft: draft) { title, angle in
                 try await api?.mucCreateHat(owner.rawValue, jid: room, title: title, uri: draft.uri, hue: angle)
                 await load()
             }
@@ -127,7 +169,7 @@ struct RoomHatsSheet: View {
     @ViewBuilder
     private func rows(_ hat: TackyTypes.Hat) -> some View {
         HStack(spacing: SharedStyle.Space.x8) {
-            HatPill(title: hat.title, angle: HatColor.angle(hat.hue) ?? autoAngles[hat.uri])
+            HatPill(title: hat.title, angle: HatColor.angle(hat))
                 .frame(maxWidth: .infinity, alignment: .leading)
             KitMenuButton(entries: { menu(hat) }, label: {
                 Image(systemName: "ellipsis.circle")
@@ -206,9 +248,6 @@ struct RoomHatsSheet: View {
             let (list, wearers) = try await (defined, assigned)
             hats = list
             worn = wearers.filter { !($0.jid ?? "").isEmpty }
-            for hat in list where HatColor.angle(hat.hue) == nil && autoAngles[hat.uri] == nil {
-                autoAngles[hat.uri] = try? await api.colorFor(hat.uri).angle
-            }
         } catch {
             if hats == nil { hats = [] }
             self.error = ErrorText.message(error)
@@ -229,18 +268,16 @@ struct HatDraft: Identifiable {
 /// Save makes the hat or changes it under its URI.
 struct RoomHatEditSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let api: TackyAPI?
     let draft: HatDraft
-    /// Auto's angle, when already known
-    let autoAngle: Double?
     let save: (String, Double?) async throws -> Void
 
     @State private var name = ""
     @State private var picked: Double?
-    @State private var auto: Double?
     @State private var saving = false
     @State private var error: String?
 
+    /// Auto's angle
+    private var auto: Double { HatColor.angle(uri: draft.uri) }
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
@@ -269,22 +306,17 @@ struct RoomHatEditSheet: View {
         .onAppear {
             name = draft.title
             picked = draft.angle
-            auto = autoAngle
-        }
-        .task {
-            if auto == nil, let api { auto = try? await api.colorFor(draft.uri).angle }
         }
     }
 
     private func swatch(_ angle: Double?) -> some View {
-        let shown = angle ?? auto
         let chosen = picked == angle
         let side = SharedStyle.Fonts.element(28)
         return Button {
             picked = angle
         } label: {
             ZStack {
-                Circle().fill(shown.map(HatColor.color) ?? SharedStyle.Colors.Elements.inactive.opacity(0.3))
+                Circle().fill(HatColor.color(angle ?? auto))
                 if angle == nil {
                     Circle().strokeBorder(SharedStyle.Colors.Text.sub, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
                 }

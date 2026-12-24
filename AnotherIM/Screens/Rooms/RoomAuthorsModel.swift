@@ -99,10 +99,10 @@ final class RoomAuthorsModel: ObservableObject {
 
     func setHats(_ hats: [String: [TackyTypes.Hat]]) {
         let hats = hats.mapValues { worn in
-            worn.map { hat in
+            worn.compactMap { hat in
                 var hat = hat
                 hat.title = hat.title.withoutInvisibleControls
-                return hat
+                return hat.title.isEmpty ? nil : hat
             }
         }
         if self.hats != hats { self.hats = hats }

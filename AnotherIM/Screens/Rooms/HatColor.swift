@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 
 /// A hat's colour: its XEP-0392 hue angle drawn in HSLuv, or, with none, the angle of its URI.
@@ -9,6 +10,17 @@ enum HatColor {
     static func angle(_ hue: Double?) -> Double? {
         guard let hue, hue.isFinite else { return nil }
         return (hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    /// The hue the room gives the hat, else its URI's.
+    static func angle(_ hat: TackyTypes.Hat) -> Double {
+        angle(hat.hue) ?? angle(uri: hat.uri)
+    }
+
+    /// XEP-0392 5.1, as libtacky's color.tcl: no request for each hat.
+    static func angle(uri: String) -> Double {
+        let digest = Array(Insecure.SHA1.hash(data: Data(uri.utf8)))
+        return Double(Int(digest[1]) << 8 | Int(digest[0])) / 65536 * 360
     }
 
     static func color(_ angle: Double) -> Color {

@@ -179,8 +179,11 @@ final class ChatShotsTests: XCTestCase {
             case ("muc", "room_info"): ["jid": .string(roomJID), "fetched": true, "name": "Garden club", "occupants": 4]
 
             case ("muc", "occupants"): [
-                ["nick": "tlasol", "role": "moderator", "affiliation": "owner", "show": "online"],
-                ["nick": "owl", "role": "participant", "affiliation": "member", "show": "online"],
+                [
+                    "nick": "tlasol", "role": "moderator", "affiliation": "owner", "show": "online",
+                    "hats": [["uri": "https://example.org/hats#gardener", "title": "Gardener", "hue": 130], ["uri": "https://example.org/hats#keys", "title": "Keeper of the keys", "hue": 330]]
+                ],
+                ["nick": "owl", "role": "participant", "affiliation": "member", "show": "online", "hats": [["uri": "https://example.org/hats#night", "title": "Night watch"]]],
                 ["nick": "asx", "role": "participant", "affiliation": "member", "show": "away"],
                 ["nick": .string(ownNick), "role": "participant", "affiliation": "member", "show": "online"]
             ]

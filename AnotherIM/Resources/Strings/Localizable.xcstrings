@@ -18054,6 +18054,17 @@
         }
       }
     },
+    "Rooms.hats.tag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hat: %@"
+          }
+        }
+      }
+    },
     "Rooms.hats.title" : {
       "extractionState" : "manual",
       "localizations" : {

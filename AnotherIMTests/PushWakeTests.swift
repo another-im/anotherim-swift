@@ -184,6 +184,7 @@ extension TieredPinGateTests {
         let center = CountingCenter()
         env.localNotices.center = center
         env.localNotices.mutes = { AppMuteMirror() }
+        env.localNotices.burst = .zero
         let wake = Task { await env.handleWakePush(account: Self.waker) }
         await waitUntil { transport.calls("conn", "resume").count == 1 }
         connect(transport)

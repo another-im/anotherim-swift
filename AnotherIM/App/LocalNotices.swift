@@ -69,9 +69,15 @@ final class LocalNotices {
         didSet { toldHere = keeper.load() }
     }
 
-    /// How long what `notify <Notify>` tells is gathered before it is shown: libtacky tells a catch-up's messages
-    /// of a chat in one go. Zero shows each as it comes.
+    /// How long what libtacky tells (`<Notify>`, and `<Sealed>` outside a walk) is gathered before it is shown,
+    /// counted from the last of it: a catch-up's messages of a chat come in one go, a room's history at a join
+    /// and what a server had queued one after another. Zero shows each as it comes.
     var burst: Duration = .milliseconds(300)
+    /// the longest a burst is gathered, from its first message, however many follow
+    var burstLimit: Duration = .milliseconds(1500)
+    /// when the burst at hand is due, and when it began
+    private var heldUntil: ContinuousClock.Instant?
+    private var heldSince: ContinuousClock.Instant?
 
     private var chats: [String: [String: Chat]] = [:]
     /// per thread, the messages a sealed notice counted since the chat was last read
@@ -105,6 +111,8 @@ final class LocalNotices {
         let sound: Bool
         /// news whenever it comes: a correction of a message told long ago
         let isNews: Bool
+        /// told by the call tier (`<Sealed>`): its notice names a count, never the words
+        var isSealed = false
     }
 
     private struct Burst {
@@ -113,6 +121,8 @@ final class LocalNotices {
         let account: String
         var newest: Date?
         var messages: [Told] = []
+        /// the notice is a sealed one: it has nothing to add to a notice that told of the same messages
+        var isSealed = false
     }
 
     /// How much later than a message a push's notice may say it came and still be about it: the walk's stamps are
@@ -427,10 +437,9 @@ final class LocalNotices {
             walked[thread] = Walked(notice: kept, account: account, at: at)
             return
         }
-        var live = notice
-        // the same message again (a session that began anew tells what it had told): its notice without a sound
-        if toldHere.told(thread).map({ at <= $0 }) == true { live.sound = false }
-        await deliver(live, account: account, at: at)
+        // outside a walk too what a server had queued comes at once, several a chat, and a push may have told of
+        // it: gathered and judged as `<Notify>` is
+        await hold(notice, account: account, told: Told(at: at, ids: notice.ids, sound: notice.sound, isNews: false, isSealed: true))
     }
 }
 
@@ -553,15 +562,23 @@ extension LocalNotices {
         if entry.messages.count == 1 || told.at.map({ $0 >= entry.newest ?? .distantPast }) != false {
             entry.notice = notice
             entry.newest = told.at ?? entry.newest
+            entry.isSealed = told.isSealed
         }
         held[notice.thread] = entry
         guard burst > .zero else { return await tellHeld() }
+        // from the last message, and no longer than the limit from the first
+        let clock = ContinuousClock.now
+        let since = heldSince ?? clock
+        heldSince = since
+        heldUntil = min(clock + burst, since + burstLimit)
         guard holdTask == nil else { return }
         // a wake's last message must not wait for the next time iOS lets the app run
         let running = UIApplication.shared.beginBackgroundTask(withName: "notices")
-        holdTask = Task { @MainActor [weak self, burst] in
+        holdTask = Task { @MainActor [weak self] in
             defer { UIApplication.shared.endBackgroundTask(running) }
-            do { try await Task.sleep(for: burst) } catch { return }
+            while let due = self?.heldUntil, due > .now {
+                do { try await Task.sleep(until: due, clock: .continuous) } catch { return }
+            }
             await self?.tellHeld()
         }
     }
@@ -575,6 +592,8 @@ extension LocalNotices {
     /// The burst is over: each chat it told of gets its notice.
     func tellHeld() async {
         holdTask = nil
+        heldUntil = nil
+        heldSince = nil
         guard !held.isEmpty else { return }
         let delivered = await center.delivered()
         let pushed = keeper.pushed()
@@ -584,8 +603,9 @@ extension LocalNotices {
         var telling: [Telling] = []
         for (thread, entry) in due {
             let fresh = entry.messages.filter { $0.isNews || !isTold(thread, at: $0.at, ids: $0.ids, delivered: delivered, pushed: pushed) }
-            // told and put away since: nothing more to say. told and still up: the same notice by name
-            if fresh.isEmpty, !delivered.contains(where: { $0.thread == thread }) { continue }
+            // told and put away since: nothing more to say. told and still up: the same notice by name, which a
+            // sealed notice does not have, so the one that told stays
+            if fresh.isEmpty, entry.isSealed || !delivered.contains(where: { $0.thread == thread }) { continue }
             telling.append(Telling(burst: entry, rings: fresh.contains(where: \.sound), isRepeat: fresh.isEmpty))
         }
         // one sound for all the chats of a burst, at the newest

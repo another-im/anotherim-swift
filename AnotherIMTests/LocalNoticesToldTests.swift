@@ -147,8 +147,90 @@ extension LocalNoticesTests {
         ]
         transport.emit("notify", "Sealed", sealed)
         transport.emit("notify", "Sealed", sealed)
-        await waitUntil { await MainActor.run { center.posted.count == 2 } }
-        XCTAssertEqual(center.posted.map(\.sound), [true, false])
+        await gathered(center)
+        XCTAssertEqual(center.posted.map(\.sound), [true], "one notice for the two")
+        // a session that began anew tells it once more: nothing
+        transport.emit("notify", "Sealed", sealed)
+        await gathered(center)
+        XCTAssertEqual(center.posted.count, 1)
+    }
+
+    private func sealedRoom(_ transport: FakeTransport, _ offset: Int, room: String = "den@rooms.example.org") {
+        transport.emit("notify", "Sealed", [
+            "acc": "me@example.org", "chat": .string(room), "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false,
+            "timestamp": .number(Double(Self.base + offset) * 1_000_000), "id": .string("m\(offset)"), "server_id": .string("a\(offset)")
+        ])
+    }
+
+    /// a call's wake on the tester's phone: the server sent what it had queued for two rooms, three messages each,
+    /// outside any archive walk, and each rang, though pushes had told of one room's
+    func testWhatAServerHadQueuedComesSealedOutsideAWalkAndRingsOnceForWhatNoPushTold() async throws {
+        var mutes = AppMuteMirror()
+        mutes.setRooms(account: "me@example.org", ["den@rooms.example.org", "pub@rooms.example.org"])
+        let started = try await launch(mirror: mutes)
+        notices = started.notices
+        started.notices.burst = .milliseconds(60)
+        let (center, transport) = (started.center, started.transport)
+        let den = "me@example.org|den@rooms.example.org"
+        // the push for the den's newest is still up; the pub's messages no push told of
+        center.shown = [AppNoticeFold.Delivered(identifier: "q3Jx0Lw2c9yTgk1vR8mN5A", thread: den, ids: ["m3", "a3"], isLocal: false, date: Date(timeIntervalSince1970: Double(Self.base + 4)))]
+        for offset in 1 ... 3 {
+            sealedRoom(transport, offset)
+            sealedRoom(transport, offset, room: "pub@rooms.example.org")
+        }
+        await gathered(center)
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|pub@rooms.example.org"], "one notice, and the push's own stays")
+        XCTAssertEqual(center.posted.map(\.sound), [true])
+        XCTAssertTrue(center.removed.isEmpty)
+        XCTAssertEqual(center.posted.first?.ids, ["m3", "a3"])
+    }
+
+    /// every return to the front joins the rooms again, and a room sends its last messages each time
+    func testARoomsHistorySentAgainAtEachJoinIsToldOnce() async throws {
+        let rig = try await gathering()
+        let (center, transport) = (rig.center, rig.transport)
+        let room = "den@rooms.example.org?join"
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": .string(room), "kind": "room", "name": "Den", "nick": "me"]])
+        await settle()
+        for offset in 1 ... 10 { told(transport, offset, jid: room, ["nick": "bob"]) }
+        await gathered(center)
+        XCTAssertEqual(center.posted.count, 1, "a room no push ever told of: once, when its history is first seen")
+        XCTAssertEqual(center.posted.first?.sound, true)
+
+        // the next return, the notice still up: its place is kept, without a sound or a banner
+        for offset in 1 ... 10 { told(transport, offset, jid: room, ["nick": "bob"]) }
+        await gathered(center)
+        XCTAssertEqual(center.posted.count, 2)
+        XCTAssertEqual(center.posted.last?.sound, false)
+        XCTAssertEqual(center.posted.last?.isRepeat, true)
+
+        // and the one after, the notice put away: nothing at all
+        center.shown = []
+        for offset in 1 ... 10 { told(transport, offset, jid: room, ["nick": "bob"]) }
+        await gathered(center)
+        XCTAssertEqual(center.posted.count, 2)
+
+        // until the room has something new
+        for offset in 2 ... 11 { told(transport, offset, jid: room, ["nick": "bob"]) }
+        await gathered(center)
+        XCTAssertEqual(center.posted.count, 3)
+        XCTAssertEqual(center.posted.last?.body.hasSuffix("message 11"), true)
+        XCTAssertEqual(center.posted.last?.sound, true)
+    }
+
+    func testABurstThatGoesOnIsToldAtItsEndAndNoLaterThanItsLimit() async throws {
+        let rig = try await gathering()
+        let (center, transport) = (rig.center, rig.transport)
+        rig.notices.burst = .milliseconds(120)
+        rig.notices.burstLimit = .milliseconds(400)
+        // a join's history, a message every 50 ms for longer than the limit
+        for offset in 1 ... 12 {
+            told(transport, offset)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        await settle()
+        XCTAssertTrue((2 ... 3).contains(center.posted.count), "one at the limit and one for the rest, not twelve: \(center.posted.count)")
     }
 
     func testAChatReadWhileItsMessagesAreGatheredIsToldNothing() async throws {

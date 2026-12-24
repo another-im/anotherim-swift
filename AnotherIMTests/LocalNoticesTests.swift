@@ -607,10 +607,10 @@ extension LocalNoticesTests {
 
 /// what the call tier's archive walk tells (libtacky 1.5), kept until the walk ends
 extension LocalNoticesTests {
-    private func walked(_ transport: FakeTransport, at seconds: Int = 1_780_000_000, chat: String = "ann@example.org") {
+    private func walked(_ transport: FakeTransport, at seconds: Int = 1_780_000_000, chat: String = "ann@example.org", id: String = "1") {
         transport.emit("notify", "Sealed", [
             "acc": "me@example.org", "chat": .string(chat), "kind": "chat", "encrypted": true, "silent": false,
-            "timestamp": .number(Double(seconds) * 1_000_000), "id": "m1", "server_id": "a1"
+            "timestamp": .number(Double(seconds) * 1_000_000), "id": .string("m\(id)"), "server_id": .string("a\(id)")
         ])
     }
 
@@ -626,7 +626,7 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted[0].body, AppPushTitle.body(count: 2))
         XCTAssertTrue(center.posted[0].sound)
         // a message that comes live afterwards is told as it comes
-        walked(transport, at: 1_780_000_120)
+        walked(transport, at: 1_780_000_120, id: "2")
         await waitUntil { await MainActor.run { center.posted.count == 2 } }
     }
 

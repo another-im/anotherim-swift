@@ -267,7 +267,7 @@ final class PrivacySettingsTests: XCTestCase {
         await report.cameBack(api: api)
         let cleared = transport.calls("presence", "set_idle").suffix(2)
         XCTAssertEqual(cleared.map { $0.args["since"].int64Value }, [0, 0])
-        XCTAssertTrue(report.stamped.isEmpty)
+        XCTAssertTrue(report.stamps.isEmpty)
 
         // Nothing stamped, nothing to clear.
         await report.cameBack(api: api)
@@ -281,6 +281,21 @@ final class PrivacySettingsTests: XCTestCase {
         await report.wentAway(at: .now, accounts: [account], inCall: true, api: api)
         await report.cameBack(api: api)
         XCTAssertTrue(transport.calls("presence", "set_idle").isEmpty)
+    }
+
+    func testTheStampOutlivesTheProcessUntilTheReturn() async throws {
+        let (backend, _) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "IdleReportTests"))
+        defaults.removePersistentDomain(forName: "IdleReportTests")
+        defer { defaults.removePersistentDomain(forName: "IdleReportTests") }
+        let away = Date(timeIntervalSince1970: 1_700_000_000)
+        await IdleReport(defaults: defaults).wentAway(at: away, accounts: [account], inCall: false, api: api)
+
+        let next = IdleReport(defaults: defaults)
+        XCTAssertEqual(next.stamps, [account: IdleReport.microseconds(away)])
+        await next.cameBack(api: api)
+        XCTAssertTrue(IdleReport(defaults: defaults).stamps.isEmpty)
     }
 
     // MARK: - The archive switch once online

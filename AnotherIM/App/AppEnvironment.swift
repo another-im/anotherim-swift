@@ -1731,6 +1731,11 @@ extension AppEnvironment {
         }
         var settled = false
         if (try? await runtime.api.storageStatus())?.isReadable == true {
+            // the wake is not the person: the presence it connects with says away since when they left
+            if !isForeground {
+                await runtime.setApplicationActive(false)
+                await IdleReport.shared.sayAgain(self)
+            }
             await runtime.api.connResume(account.rawValue)
             await runtime.networkChanged()
             settled = await PushWake.settle(
@@ -1745,7 +1750,6 @@ extension AppEnvironment {
         pushWakes -= 1
         // away again, so the server pushes the next message; the last of several wakes does it
         guard pushWakes == 0, !isForeground, calls?.hasLiveCall != true else { return settled }
-        await leaveScreen()
         await suspendAccountsWhileAway()
         await relockAfterBackgroundWake()
         return settled
@@ -2274,6 +2278,7 @@ extension AppEnvironment {
         calls?.forgetCallers()
         showUnread([:])
         publicPush.forgetAll()
+        IdleReport.shared.forget()
     }
 
     private func saveMuteMirror(_ mirror: AppMuteMirror) {

@@ -749,10 +749,8 @@ extension AppEnvironment {
         await readMessageStyling()
         // A room's pin also lives in its bookmark, for the account's other clients.
         await RoomPinMirror.shared.attach(runtime)
-        // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
-        // this app has no UI for them: an offer would be a chat row it cannot
-        // open. Off, an OTR message is the foreign-encryption notice.
-        await runtime.api.settingSet("otr_enabled", value: "0")
+        // said, not left to the default: the versions before the secret chats' screens wrote 0
+        await runtime.api.settingSet("otr_enabled", value: "1")
         // No direct file transfers in this app: an incoming offer is never
         // accepted by itself (no size passes a cap of 0), and none of ours
         // offers the device's own address.

@@ -537,6 +537,11 @@ struct AccountEndpoint: Equatable, Sendable {
 
 // MARK: - Catch-ups
 extension XMPPRuntime {
+    /// Connected, with no catch-up of the account's or of a chat's running.
+    func isSettled(_ account: BareJID) -> Bool {
+        states[account] == .ready && catchups[account]?.isEmpty != false
+    }
+
     /// Whether a catch-up covers the chat now: the account's archive walk,
     /// or the chat's own.
     func isCatchingUp(_ account: BareJID, chat: String) -> Bool {

@@ -31,15 +31,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// too should it come in the clear): the chat was read or answered on
     /// another device, so its delivered notices are withdrawn; and a
     /// call-end push, should one come this way rather than through PushKit:
-    /// the ring stops. A wake has nothing to show and needs nothing here.
+    /// the ring stops. A message from a server without our mod_apush comes
+    /// with `content-available` beside its alert: the app connects and tells
+    /// who wrote. A wake has nothing to show and needs nothing here.
     func application(
         _: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
         let tags = AppPushTags.load()
         let payload = AppPushEnvelope.sealed(in: userInfo, tags: tags).flatMap { try? AppPushEncryption.decryptPayload($0) }
-        guard AppPushEnvelope.believes(account: payload?.account ?? "", tagged: AppPushEnvelope.account(of: userInfo, tags: tags)) else {
-            return .noData
+        let tagged = AppPushEnvelope.account(of: userInfo, tags: tags)
+        guard AppPushEnvelope.believes(account: payload?.account ?? "", tagged: tagged) else {
+            // a message that says only whose it is; a wake-up has no alert
+            guard let tagged, payload == nil, (userInfo["aps"] as? [AnyHashable: Any])?["alert"] != nil else { return .noData }
+            return await env.handleSenderlessPush(account: tagged) ? .newData : .noData
         }
         if case .callEnd(let end) = payload {
             logger.log("[push]", .trace, "call-end push", ["id": end.sessionID])

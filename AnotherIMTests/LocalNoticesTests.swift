@@ -388,3 +388,29 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.shown.count, 3)
     }
 }
+
+// MARK: Beside a push that named no chat
+extension LocalNoticesTests {
+    func testANoticeByNameTakesTheAccountsSenderlessOneAwayAndRings() async throws {
+        let (center, transport) = try await start()
+        center.shown = [
+            AppNoticeFold.Delivered(identifier: "p1", thread: AppPushThread.senderless(account: "me@example.org"), ids: [], isLocal: false),
+            AppNoticeFold.Delivered(identifier: "p2", thread: AppPushThread.senderless(account: "other@example.org"), ids: [], isLocal: false)
+        ]
+        notify(transport)
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.removed, ["p1"])
+        XCTAssertTrue(center.posted[0].sound)
+    }
+
+    func testAMutedChatsMessageLeavesTheSenderlessNotice() async throws {
+        var mirror = AppMuteMirror()
+        mirror.set(account: "me@example.org", jid: "ann@example.org", until: "never")
+        let (center, transport) = try await start(mirror: mirror)
+        center.shown = [AppNoticeFold.Delivered(identifier: "p1", thread: AppPushThread.senderless(account: "me@example.org"), ids: [], isLocal: false)]
+        notify(transport)
+        await settle()
+        XCTAssertTrue(center.posted.isEmpty)
+        XCTAssertTrue(center.removed.isEmpty)
+    }
+}

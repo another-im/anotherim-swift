@@ -452,6 +452,30 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.first?.title, "Secret chat")
         XCTAssertEqual(center.posted.first?.body, "Someone asks for a secret chat")
     }
+
+    private func secretChatOnScreen() throws -> AppEnvironment {
+        let transport = FakeTransport()
+        transport.answerRequests { _ in .null }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        env.chatLooking.opened(account: try BareJID("me@example.org"), chat: "ann@example.org/Phone")
+        return env
+    }
+
+    func testARequestInTheOpenSecretChatIsLookedAtAfterALaunchToo() async throws {
+        let env = try secretChatOnScreen()
+        await env.handleScenePhase(.active)
+        await env.handleScenePhase(.inactive, atLaunch: true)
+        XCTAssertTrue(env.chatLooking.isLooking(thread: secretThread), "the launch ends with the phase it began in")
+        XCTAssertFalse(env.chatLooking.isLooking(thread: thread), "the contact's own chat is another")
+        await env.handleScenePhase(.inactive)
+        XCTAssertFalse(env.chatLooking.isLooking(thread: secretThread))
+    }
+
+    func testASceneThatNeverChangedIsAsTheLaunchDrewIt() async throws {
+        let env = try secretChatOnScreen()
+        await env.handleScenePhase(.active, atLaunch: true)
+        XCTAssertTrue(env.chatLooking.isLooking(thread: secretThread))
+    }
 }
 
 // MARK: Beside a push that named no chat

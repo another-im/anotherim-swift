@@ -41,7 +41,7 @@ struct AnotherIMApp: App {
                 .task {
                     await appDelegate.env.bootstrap()
                     await appDelegate.env.bootstrapPushNotifications()
-                    await appDelegate.env.handleScenePhase(scenePhase)
+                    await appDelegate.env.handleScenePhase(scenePhase, atLaunch: true)
                 }
         }
         .commands {

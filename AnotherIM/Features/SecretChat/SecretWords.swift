@@ -71,17 +71,20 @@ enum SecretWords {
         #endif
     }
 
-    /// the line under the name
-    static func header(_ phase: SecretSession.Phase, name: String) -> String {
+    /// the line under the name: what the gate says, in short, and nothing of what the strip asks
+    static func header(_ phase: SecretSession.Phase, failure: SecretSession.Failure?) -> String {
         switch phase {
         case .requested: String(localized: "SecretChat.header.asks", defaultValue: "Asks for a secret chat")
-        case .awaiting: String(localized: "SecretChat.header.settingUp", defaultValue: "Setting up encryption…")
-        case .plaintext: String(localized: "SecretChat.header.notStarted", defaultValue: "Not started")
-        case .encrypted(.untrusted), .keyChanged: String(localized: "SecretChat.header.unverified", defaultValue: "Encrypted, not verified")
-        case .encrypted(.smp): String(localized: "SecretChat.header.secret", defaultValue: "Encrypted, verified with a secret")
-        case .encrypted(.manual): String(localized: "SecretChat.header.fingerprint", defaultValue: "Encrypted, fingerprint verified")
-        case .finished(byPeer: true): String(localized: "SecretChat.header.endedBy", defaultValue: "Ended by \(name)")
-        case .finished(byPeer: false): String(localized: "SecretChat.header.ended", defaultValue: "Ended")
+        case .awaiting: String(localized: "SecretChat.header.waiting", defaultValue: "Waiting…")
+        case .encrypted(.untrusted), .keyChanged: title
+        case .encrypted: String(localized: "SecretChat.header.verified", defaultValue: "Verified")
+
+        case .plaintext, .finished:
+            switch failure {
+            case .noAnswer: String(localized: "SecretChat.header.noAnswer", defaultValue: "Did not answer")
+            case .unreachable: String(localized: "SecretChat.header.unreachable", defaultValue: "Could not be reached")
+            case .unreadable, .peer, nil: String(localized: "SecretChat.header.ended", defaultValue: "Ended")
+            }
         }
     }
 

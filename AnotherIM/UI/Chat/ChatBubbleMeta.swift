@@ -31,7 +31,8 @@ struct ChatBubbleMeta: View {
             if message.isDisappearing && !message.retracted {
                 ChatTimerPie(ttl: message.ttl, expiresAt: message.expiresAt, color: tint.opacity(0.7))
             }
-            if message.isEncrypted && !message.retracted {
+            // a secret chat is encrypted all through: its lock is in the header
+            if message.isEncrypted && message.encryption != "otr" && !message.retracted {
                 Image(systemName: "lock.fill")
                     .foregroundStyle(tint)
                     .accessibilityLabel(String(localized: "Chat.message.encrypted", defaultValue: "Encrypted"))

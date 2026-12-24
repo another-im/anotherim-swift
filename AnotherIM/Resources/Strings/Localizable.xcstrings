@@ -265,68 +265,46 @@
         }
       }
     },
-    "SecretChat.header.endedBy" : {
+    "SecretChat.header.noAnswer" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Ended by %@"
+            "value" : "Did not answer"
           }
         }
       }
     },
-    "SecretChat.header.fingerprint" : {
+    "SecretChat.header.unreachable" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Encrypted, fingerprint verified"
+            "value" : "Could not be reached"
           }
         }
       }
     },
-    "SecretChat.header.notStarted" : {
+    "SecretChat.header.verified" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Not started"
+            "value" : "Verified"
           }
         }
       }
     },
-    "SecretChat.header.secret" : {
+    "SecretChat.header.waiting" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Encrypted, verified with a secret"
-          }
-        }
-      }
-    },
-    "SecretChat.header.settingUp" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Setting up encryption…"
-          }
-        }
-      }
-    },
-    "SecretChat.header.unverified" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Encrypted, not verified"
+            "value" : "Waiting…"
           }
         }
       }

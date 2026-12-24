@@ -205,16 +205,32 @@ struct ChatListRow: View {
     private func questionLine(
         _ words: String, accept: (title: String, action: ChatListRowAction), decline: (title: String, action: ChatListRowAction)
     ) -> some View {
-        HStack(spacing: SharedStyle.Space.x6) {
-            Text(words)
-                .font(SharedStyle.Fonts.rowPreview)
-                .foregroundStyle(model.isOpen ? .white : SharedStyle.Colors.Elements.active)
-                .lineLimit(1)
-            Spacer(minLength: SharedStyle.Space.x4)
-            Button(accept.title) { onAction(accept.action) }
-                .buttonStyle(.kitChip)
-            Button(decline.title, role: .destructive) { onAction(decline.action) }
-                .buttonStyle(.kitChipDestructive)
+        let question = Text(words)
+            .font(SharedStyle.Fonts.rowPreview)
+            .foregroundStyle(model.isOpen ? .white : SharedStyle.Colors.Elements.active)
+            .lineLimit(1)
+        let agree = Button(accept.title) { onAction(accept.action) }.buttonStyle(.kitChip)
+        let refuse = Button(decline.title, role: .destructive) { onAction(decline.action) }.buttonStyle(.kitChipDestructive)
+        // large text or a narrow screen: the answers go under the question, then one under the other
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: SharedStyle.Space.x6) {
+                question
+                Spacer(minLength: SharedStyle.Space.x4)
+                agree
+                refuse
+            }
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
+                question
+                HStack(spacing: SharedStyle.Space.x6) {
+                    agree
+                    refuse
+                }
+            }
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x12) {
+                question
+                agree
+                refuse
+            }
         }
     }
 

@@ -28,6 +28,15 @@ final class SecretWordsTests: XCTestCase {
         XCTAssertEqual(SecretWords.gate(.awaiting, failure: .noAnswer, name: "Ann"), "Waiting for Ann…")
     }
 
+    func testTheHeaderAndTheGateTellOneStory() {
+        XCTAssertEqual(SecretWords.header(.plaintext, failure: nil), "Ended")
+        XCTAssertEqual(SecretWords.header(.finished(byPeer: true), failure: nil), "Ended")
+        XCTAssertEqual(SecretWords.header(.plaintext, failure: .noAnswer), "Did not answer")
+        XCTAssertEqual(SecretWords.header(.awaiting, failure: nil), "Waiting…")
+        XCTAssertEqual(SecretWords.header(.encrypted(.manual), failure: nil), "Verified")
+        XCTAssertEqual(SecretWords.header(.encrypted(.untrusted), failure: nil), "Secret chat", "the strip asks to verify")
+    }
+
     func testAReplyCarriesItsQuoteInTheWords() {
         XCTAssertEqual(SecretChat.reply("да", to: "> старое\nнорма\n\nсъедена"), "> норма\n> съедена\nда")
         XCTAssertEqual(SecretChat.reply("да", to: ""), "да")

@@ -106,10 +106,10 @@ enum SecretWords {
 
     static func words(_ failure: SecretSession.Failure, name: String) -> String {
         switch failure {
-        case .noAnswer: String(localized: "SecretChat.failure.noAnswer", defaultValue: "\(name) did not answer. Secret chats may be off on their device")
+        case .noAnswer: String(localized: "SecretChat.failure.noAnswer", defaultValue: "\(name) did not answer. Their app may be closed")
         case .unreachable: String(localized: "SecretChat.failure.unreachable", defaultValue: "\(name)’s device could not be reached. It may have gone offline")
         case .unreadable: String(localized: "SecretChat.failure.unreadable", defaultValue: "A message arrived that could not be read; the other side was told")
-        case .peer(let text): String(localized: "SecretChat.failure.peer", defaultValue: "The other side reported an error: “\(text.prefix(200))”")
+        case .peer: String(localized: "SecretChat.failure.peer", defaultValue: "Something went wrong on \(name)’s device. Your messages may not have arrived")
         }
     }
 

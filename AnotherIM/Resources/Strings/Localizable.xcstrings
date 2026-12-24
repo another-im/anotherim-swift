@@ -150,7 +150,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ did not answer. Secret chats may be off on their device"
+            "value" : "%@ did not answer. Their app may be closed"
           }
         }
       }
@@ -161,7 +161,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The other side reported an error: “%@)”"
+            "value" : "Something went wrong on %@’s device. Your messages may not have arrived"
           }
         }
       }

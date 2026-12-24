@@ -26,15 +26,15 @@ final class SecretSession: ObservableObject {
 
     enum Failure: Equatable {
         case noAnswer, unreachable, unreadable
-        /// the peer chose these words: only ever shown as theirs
-        case peer(String)
+        /// said by the peer's device, in words of its own: not shown, as they could be anything
+        case peer
 
         init(_ text: String) {
             switch text {
             case "no answer from the device": self = .noAnswer
             case "the device could not be reached": self = .unreachable
             case "an unreadable encrypted message arrived; the peer was told": self = .unreadable
-            default: self = .peer(text)
+            default: self = .peer
             }
         }
     }

@@ -80,7 +80,7 @@ struct SecretVerifySheet: View {
         case .asked(let question): asked(question)
 
         case .running:
-            Section {
+            KitSection {
                 HStack(spacing: SharedStyle.Space.x12) {
                     ProgressView()
                     Text(String(localized: "SecretChat.verify.running", defaultValue: "Waiting for \(name)’s answer…"))
@@ -118,7 +118,7 @@ struct SecretVerifySheet: View {
                 $answer
             )
         }
-        Section {
+        KitSection {
             KitActionRow(title: String(localized: "SecretChat.verify.ask", defaultValue: "Verify"), isWorking: busy) {
                 run { try await $0.otrSmpStart($1, jid: $2, secret: trimmed(answer), question: trimmed(question)) }
             }
@@ -140,7 +140,7 @@ struct SecretVerifySheet: View {
             }
             field(String(localized: "SecretChat.verify.yourAnswer", defaultValue: "Your answer"), $answer)
         }
-        Section {
+        KitSection {
             KitActionRow(title: SecretWords.answer, isWorking: busy) {
                 run { try await $0.otrSmpRespond($1, jid: $2, secret: trimmed(answer)) }
             }
@@ -158,7 +158,7 @@ struct SecretVerifySheet: View {
     }
 
     private var again: some View {
-        Section {
+        KitSection {
             KitActionRow(title: SecretWords.tryAgain) { secret.closeCheck() }
         }
     }
@@ -186,7 +186,7 @@ struct SecretVerifySheet: View {
             ) {
                 SharedOMEMOKeyGroups(fingerprint: ownKey)
             }
-            Section {
+            KitSection {
                 if secret.state.trust == .untrusted || secret.phase == .keyChanged {
                     KitActionRow(title: String(localized: "OwnVerify.match", defaultValue: "They match"), isWorking: busy) { verify(key, true) }
                 } else {

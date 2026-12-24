@@ -76,7 +76,7 @@ struct SecretChatEmpty: View {
 struct SecretChatStrip: View {
     @ObservedObject var secret: SecretSession
     let name: String
-    let onVerify: () -> Void
+    let act: (SecretChatAct) -> Void
 
     static func isShown(_ secret: SecretSession) -> Bool {
         secret.takesWords && (secret.check != .none || secret.failure != nil || secret.phase == .encrypted(.untrusted))
@@ -86,7 +86,7 @@ struct SecretChatStrip: View {
         if Self.isShown(secret) {
             KitStrip {
                 switch secret.check {
-                case .asked(let question): line(SecretWords.asks(question, name: name), button: SecretWords.answer, onVerify)
+                case .asked(let question): line(SecretWords.asks(question, name: name), button: SecretWords.answer) { act(.verify) }
 
                 case .running:
                     ProgressView()
@@ -97,16 +97,19 @@ struct SecretChatStrip: View {
                 case .failed:
                     line(SecretWords.mismatch, button: SecretWords.tryAgain) {
                         secret.closeCheck()
-                        onVerify()
+                        act(.verify)
                     }
 
                 case .aborted: line(SecretWords.cancelled, close: secret.closeCheck)
 
                 case .none:
-                    if let failure = secret.failure {
+                    if secret.failure == .peer {
+                        // their device lost the keys: what is written here is lost too
+                        line(SecretWords.words(.peer, name: name), button: SecretWords.restart) { act(.restart) }
+                    } else if let failure = secret.failure {
                         line(SecretWords.words(failure, name: name), close: secret.closeFailure)
                     } else {
-                        line(String(localized: "SecretChat.strip.unverified", defaultValue: "Make sure it is \(name) at the other end"), button: SecretWords.verify, onVerify)
+                        line(String(localized: "SecretChat.strip.unverified", defaultValue: "Make sure it is \(name) at the other end"), button: SecretWords.verify) { act(.verify) }
                     }
                 }
             }
@@ -127,7 +130,8 @@ struct SecretChatStrip: View {
         words(text)
         Button(button, action: action)
             .buttonStyle(.kitChip)
-            .accessibilityIdentifier("chat.secret.verify")
+            .fixedSize()
+            .accessibilityIdentifier("chat.secret.strip")
     }
 
     @ViewBuilder

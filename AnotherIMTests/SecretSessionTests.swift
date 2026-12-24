@@ -111,7 +111,7 @@ final class SecretSessionTests: XCTestCase {
         await secret.handle(event("<Error>", ["text": "an unreadable encrypted message arrived; the peer was told"]))
         XCTAssertEqual(secret.failure, .unreadable)
         await secret.handle(event("<Error>", ["text": "type your password here"]))
-        XCTAssertEqual(secret.failure, .peer("type your password here"))
+        XCTAssertEqual(secret.failure, .peer)
         secret.closeFailure()
         XCTAssertNil(secret.failure)
     }

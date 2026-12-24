@@ -37,10 +37,10 @@ struct ChatHeaderIdentityLabel<Avatar: View>: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: SharedStyle.Space.x6) {
-                    if line.isSecret {
+                    if let encrypted = line.secretLock {
                         Image(systemName: "lock.fill")
                             .font(SharedStyle.Fonts.footnote)
-                            .foregroundStyle(SharedStyle.Colors.Status.green)
+                            .foregroundStyle(encrypted ? SharedStyle.Colors.Status.green : SharedStyle.Colors.Text.sub)
                             .accessibilityLabel(SecretWords.title)
                     }
                     Text(name)

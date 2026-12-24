@@ -24,7 +24,7 @@ final class SecretWordsTests: XCTestCase {
     func testTheGateSaysWhyNothingIsWritten() {
         XCTAssertEqual(SecretWords.gate(.finished(byPeer: true), failure: nil, name: "Ann"), "Ann ended the secret chat")
         XCTAssertEqual(SecretWords.gate(.plaintext, failure: nil, name: "Ann"), "The secret chat has ended")
-        XCTAssertEqual(SecretWords.gate(.finished(byPeer: false), failure: .noAnswer, name: "Ann"), "Ann did not answer. Secret chats may be off on their device")
+        XCTAssertEqual(SecretWords.gate(.finished(byPeer: false), failure: .noAnswer, name: "Ann"), "Ann did not answer. Their app may be closed")
         XCTAssertEqual(SecretWords.gate(.awaiting, failure: .noAnswer, name: "Ann"), "Waiting for Ann…")
     }
 

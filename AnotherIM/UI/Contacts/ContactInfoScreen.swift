@@ -218,7 +218,7 @@ private extension ContactInfoScreen {
     }
 
     var secretSection: some View {
-        Section {
+        KitSection {
             KitActionRow(title: SecretWords.start, systemImage: "lock.fill", isWorking: startsSecret, action: askSecret)
                 .accessibilityIdentifier("contact.secret")
         }

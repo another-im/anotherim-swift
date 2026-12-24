@@ -94,8 +94,9 @@ struct ChatScreen: View {
             ),
             scrollCommand: scrollCommand,
             scrollCommandToken: scrollCommandToken,
-            // "Format text" turned over: every styled row is another height.
-            measureToken: stylingOn ? 1 : 0,
+            // "Format text" turned over: every styled row is another height; a secret chat encrypted or ended: a
+            // row's Reply, Edit and Delete come and go
+            measureToken: (stylingOn ? 1 : 0) + (viewModel.isSecretChat && viewModel.canSend ? 2 : 0),
             onReachedTop: viewModel.loadOlder,
             onIsAtBottomChanged: { atBottom in
                 isAtBottom = atBottom
@@ -202,8 +203,8 @@ struct ChatScreen: View {
             scrollCommandToken &+= 1
         }
         // ⌘F: from inside the chat, or with no list beside it, this chat's search
-        .focusedValue(\.chatSearchOpener, ChatSearchOpener(open: viewModel.search.open))
-        .focusedSceneValue(\.chatSearchOpener, isWideWindow ? nil : ChatSearchOpener(open: viewModel.search.open))
+        .focusedValue(\.chatSearchOpener, viewModel.isSecretChat ? nil : ChatSearchOpener(open: viewModel.search.open))
+        .focusedSceneValue(\.chatSearchOpener, isWideWindow || viewModel.isSecretChat ? nil : ChatSearchOpener(open: viewModel.search.open))
         .sharedSheet(isPresented: $showsChannelNotify) {
             if let room = channelNotifyRoom {
                 Muc2ChannelNotifySheet(
@@ -741,7 +742,7 @@ private extension ChatScreen {
             line = viewModel.isBlocked
                 ? .contact(presence: viewModel.peerPresence.line, isTyping: false, isBlocked: true)
                 : .secret(SecretWords.header(secret.phase, name: viewModel.title))
-            line.isSecret = true
+            line.secretLock = secret.takesWords
         } else if let room = viewModel.room {
             line = .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
         } else {
@@ -970,7 +971,7 @@ private extension ChatScreen {
                     Task { await decline() }
                 }
                 if let secret = viewModel.secret {
-                    SecretChatStrip(secret: secret, name: viewModel.title) { secretAct(.verify) }
+                    SecretChatStrip(secret: secret, name: viewModel.title, act: secretAct)
                 }
                 if showsSecurityStatus, let state = viewModel.securityState {
                     ChatScreenSecurityStatusView(
@@ -1794,7 +1795,7 @@ private extension ChatScreen {
     func secretMenu(_ secret: SecretSession) -> [KitMenuEntry] {
         var entries: [KitMenuEntry] = [
             .item(KitMenuItem(id: "info", title: String(localized: .contactInfoTitle), systemImage: "person.crop.circle", action: showConversationInfo)),
-            searchItem,
+            // no search: libtacky keeps a secret chat out of its index
             pinItem
         ]
         entries += notifyItems

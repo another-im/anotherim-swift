@@ -118,7 +118,7 @@ struct ChatListRow: View {
                         decline: (String(localized: "Rooms.invite.decline", defaultValue: "Decline"), .declineInvite)
                     )
                 } else if entry.isAskingSecret {
-                    questionLine(SecretWords.listLine(entry), accept: (SecretWords.accept, .acceptSecret), decline: (SecretWords.decline, .declineSecret))
+                    questionLine(SecretWords.title, accept: (SecretWords.accept, .acceptSecret), decline: (SecretWords.decline, .declineSecret))
                 } else {
                     HStack(alignment: .top, spacing: SharedStyle.Space.x8) {
                         preview

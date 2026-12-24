@@ -24,8 +24,8 @@ struct ChatHeaderLine: Equatable {
     let dotTone: String?
     /// The disappearing-messages timer in seconds, its mark before the words; 0 for none.
     var timer = 0
-    /// a secret chat: the green lock before the name
-    var isSecret = false
+    /// a secret chat's lock before the name, green only while encrypted; nil in any other chat
+    var secretLock: Bool?
 
     /// A 1:1 chat's (or the chat with ourselves): blocked, else typing, else the presence line.
     static func contact(presence: PersonLine, isTyping: Bool, isBlocked: Bool) -> ChatHeaderLine {
@@ -45,7 +45,7 @@ struct ChatHeaderLine: Equatable {
     }
 
     static func secret(_ words: String) -> ChatHeaderLine {
-        ChatHeaderLine(text: words, style: .plain, dotTone: nil, isSecret: true)
+        ChatHeaderLine(text: words, style: .plain, dotTone: nil)
     }
 
     /// A room's: its subtitle, which names the typists while anyone types

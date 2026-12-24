@@ -24,24 +24,28 @@ enum AppNoticeFold {
         let isLocal: Bool
         let title: String
         let body: String
+        /// when it was delivered, where the system says
+        let date: Date?
 
-        init(identifier: String, thread: String, ids: [String], isLocal: Bool, title: String = "", body: String = "") {
+        init(identifier: String, thread: String, ids: [String], isLocal: Bool, title: String = "", body: String = "", date: Date? = nil) {
             self.identifier = identifier
             self.thread = thread
             self.ids = ids
             self.isLocal = isLocal
             self.title = title
             self.body = body
+            self.date = date
         }
 
-        init(identifier: String, thread: String, userInfo: [AnyHashable: Any], title: String, body: String) {
+        init(identifier: String, thread: String, userInfo: [AnyHashable: Any], title: String, body: String, date: Date? = nil) {
             self.init(
                 identifier: identifier,
                 thread: thread,
                 ids: userInfo[AppNoticeFold.idsKey] as? [String] ?? [],
                 isLocal: userInfo[AppNoticeFold.localKey] as? Bool ?? false,
                 title: title,
-                body: body
+                body: body,
+                date: date
             )
         }
     }

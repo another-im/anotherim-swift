@@ -251,7 +251,9 @@ final class AppEnvironment: ObservableObject {
         // locks it again (`unlockToAnswer`).
         calls?.openStoreToAnswer = { [weak self] in await self?.unlockToAnswer() ?? false }
         calls?.onCallOver = { [weak self] in
-            await self?.relockAfterBackgroundWake()
+            // the call was all that let a woken app run: iOS freezes it a moment after the call's end, the lock half
+            // done and the accounts' sockets left open for a server that then pushes nothing until they time out
+            await self?.whileLetRun("call-over") { await self?.relockAfterBackgroundWake() }
             self?.suspendAfterCall()
         }
         calls?.onPersonActed = { [weak self] in

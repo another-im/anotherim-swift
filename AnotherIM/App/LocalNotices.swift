@@ -25,6 +25,12 @@ import UserNotifications
 /// takes its place (AppNoticeFold), and the chat's read point moving
 /// withdraws it (ChatNotificationWithdrawal on `message <OwnRead>`, here on
 /// `notify <SealedRead>`).
+///
+/// What the call tier's archive walk tells (libtacky 1.5: a `<Sealed>` for
+/// each message it seals, between `message <CatchupStarted>` and
+/// `<CatchupDone>` with no chat) is kept until the walk ends: a later page
+/// may show the chat read on another device, and a message a push named
+/// already, whose notice is still up, is left to that notice.
 @MainActor
 final class LocalNotices {
     /// What a chat is called and how it alerts, from its list row.
@@ -55,6 +61,21 @@ final class LocalNotices {
     private var occupantIDs: [String: String] = [:]
     /// per account, when a message of its was last judged here: told, left out for its mute, or read on another device
     private var judged: [String: ContinuousClock.Instant] = [:]
+    /// the accounts whose archive walk runs
+    private var walking: Set<String> = []
+    /// per thread, the notice a walk owes the chat once it ends
+    private var walked: [String: Walked] = [:]
+
+    private struct Walked {
+        let notice: LocalNotice
+        let account: String
+        /// the newest message's archive stamp
+        let at: Date
+    }
+
+    /// How much later than a message a push's notice may say it came and still be about it: the walk's stamps are
+    /// the server's, brought to this clock.
+    static let pushLead: TimeInterval = 10
     var now: () -> ContinuousClock.Instant = { .now }
     private var eventsTask: Task<Void, Never>?
     private let logger = AppLogger()
@@ -81,6 +102,12 @@ final class LocalNotices {
 
         case .chatListItem, .chatListRemove, .accountRemoved, .storageDestroyed:
             return true
+
+        case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
+            return jid.isEmpty
+
+        case .connectionState(let state):
+            return !state.permitsOnlineActions
 
         case .messageNew(_, let message):
             return !message.isOutgoing && !message.occupantID.isEmpty
@@ -121,7 +148,9 @@ final class LocalNotices {
             // the notices go with the list's withdrawal; the count starts over
             guard let account = event.account else { return }
             let chat = ChatEntry.stripJoin(jid)
-            sealed[AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate(chat, account: account.rawValue))] = nil
+            let thread = AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate(chat, account: account.rawValue))
+            sealed[thread] = nil
+            walked[thread] = nil
 
         case .chatListItem(let entry):
             guard let account = event.account else { return }
@@ -135,10 +164,20 @@ final class LocalNotices {
             let gone = chats[Self.key(account.rawValue), default: [:]].removeValue(forKey: AppPushThread.chatJID(ChatEntry.stripJoin(jid)))
             if gone?.kind == "secret" { await withdraw(Self.secretThread(account.rawValue, jid)) }
 
+        case .messageCatchupStarted:
+            if let account = event.account { walking.insert(Self.key(account.rawValue)) }
+
+        case .messageCatchupDone, .connectionState:
+            // a walk a drop cut off says no more: what it told is told now
+            guard let account = event.account, walking.remove(Self.key(account.rawValue)) != nil else { return }
+            await tellWalked(account: account.rawValue)
+
         case .accountRemoved:
             if let account = event.account {
                 chats[Self.key(account.rawValue)] = nil
                 judged[Self.key(account.rawValue)] = nil
+                walking.remove(Self.key(account.rawValue))
+                walked = walked.filter { $0.value.account != Self.key(account.rawValue) }
             }
 
         case .storageDestroyed:
@@ -146,6 +185,8 @@ final class LocalNotices {
             sealed = [:]
             occupantIDs = [:]
             judged = [:]
+            walking = []
+            walked = [:]
 
         default:
             break
@@ -320,14 +361,22 @@ final class LocalNotices {
             let room = row?.name ?? Self.localPart(bare)
             title = nick.isEmpty ? room : "\(nick) · \(room)"
         }
-        await deliver(LocalNotice(
+        let notice = LocalNotice(
             identifier: LocalNotice.identifier(thread: thread),
             thread: thread,
             title: title,
             body: AppPushTitle.body(count: count),
             sound: !event.silent && event.quiet != true && (row?.quiet != true || event.mention == true),
             ids: [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
-        ), account: account)
+        )
+        if walking.contains(Self.key(account)) {
+            let rings = notice.sound || walked[thread]?.notice.sound == true
+            var kept = notice
+            kept.sound = rings
+            walked[thread] = Walked(notice: kept, account: account, at: Date(timeIntervalSince1970: Double(event.timestamp) / 1_000_000))
+            return
+        }
+        await deliver(notice, account: account)
     }
 
     /// js `onSecretRequest`: a contact muted asks without a notice
@@ -372,10 +421,34 @@ final class LocalNotices {
             folds: false
         ), account: account)
     }
+}
+
+// MARK: How it is told
+
+extension LocalNotices {
+    /// The walk of `account` is over: one notice for each chat it told of that was not read since. A chat whose
+    /// push's notice is up and no older than the walk's newest message of it keeps that notice: the server counted
+    /// the message there, under the name the roster gives, and it rang then.
+    private func tellWalked(account: String) async {
+        let key = Self.key(account)
+        let owed = walked.filter { Self.key($0.value.account) == key }.sorted { $0.value.at < $1.value.at }
+        guard !owed.isEmpty else { return }
+        let delivered = await center.delivered()
+        for (thread, entry) in owed {
+            walked[thread] = nil
+            let pushed = delivered.contains { shown in
+                guard shown.thread == thread, !shown.isLocal, let date = shown.date else { return false }
+                return date.timeIntervalSince(entry.at) >= -Self.pushLead
+            }
+            if pushed { continue }
+            await deliver(entry.notice, account: entry.account)
+        }
+    }
 
     /// The chat was read: its notices go (ChatNotificationWithdrawal's rule) and the count starts over.
     private func withdraw(_ thread: String) async {
         sealed[thread] = nil
+        walked[thread] = nil
         let delivered = await center.delivered().map { (identifier: $0.identifier, thread: $0.thread) }
         let withdrawn = ChatNotificationWithdrawal.identifiers(in: thread, of: delivered)
         if !withdrawn.isEmpty { center.remove(withdrawn) }
@@ -464,7 +537,8 @@ final class SystemNoticeCenter: LocalNoticeCenter {
                 thread: $0.request.content.threadIdentifier,
                 userInfo: $0.request.content.userInfo,
                 title: $0.request.content.title,
-                body: $0.request.content.body
+                body: $0.request.content.body,
+                date: $0.date
             )
         }
     }

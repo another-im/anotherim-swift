@@ -600,3 +600,80 @@ extension LocalNoticesTests {
         XCTAssertFalse(notices.judgedLately(account: "me@example.org"))
     }
 }
+
+/// what the call tier's archive walk tells (libtacky 1.5), kept until the walk ends
+extension LocalNoticesTests {
+    private func walked(_ transport: FakeTransport, at seconds: Int = 1_780_000_000, chat: String = "ann@example.org") {
+        transport.emit("notify", "Sealed", [
+            "acc": "me@example.org", "chat": .string(chat), "kind": "chat", "encrypted": true, "silent": false,
+            "timestamp": .number(Double(seconds) * 1_000_000), "id": "m1", "server_id": "a1"
+        ])
+    }
+
+    func testAWalksMessagesAreToldOnceWhenItEnds() async throws {
+        let (center, transport) = try await start()
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        walked(transport)
+        walked(transport, at: 1_780_000_060)
+        await settle()
+        XCTAssertTrue(center.posted.isEmpty, "a later page may show the chat read")
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 2])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted[0].body, AppPushTitle.body(count: 2))
+        XCTAssertTrue(center.posted[0].sound)
+        // a message that comes live afterwards is told as it comes
+        walked(transport, at: 1_780_000_120)
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+    }
+
+    func testAWalksMessageOfAChatReadOnAnotherDeviceIsNotTold() async throws {
+        let (center, transport) = try await start()
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        walked(transport)
+        walked(transport, chat: "bob@example.org")
+        transport.emit("notify", "SealedRead", ["acc": "me@example.org", "chat": "ann@example.org", "timestamp": 2])
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 2])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        await settle()
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|bob@example.org"], "the chat read elsewhere neither rings nor shows")
+    }
+
+    func testAWalksMessageAPushNamedAlreadyLeavesThePushsNotice() async throws {
+        let (center, transport) = try await start()
+        let pushed = Date(timeIntervalSince1970: 1_780_000_061)
+        center.shown = [
+            // the push of a newer message of the chat replaced the one of this message: the ids are not this one's
+            AppNoticeFold.Delivered(identifier: "q3Jx0Lw2c9yTgk1vR8mN5A", thread: thread, ids: ["m9", "a9"], isLocal: false, date: pushed),
+            AppNoticeFold.Delivered(identifier: "old", thread: "me@example.org|bob@example.org", ids: ["m0"], isLocal: false, date: pushed)
+        ]
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        walked(transport)
+        walked(transport, at: 1_780_000_060)
+        // one that came well after bob's last push: the server pushed none for it
+        walked(transport, at: 1_780_000_300, chat: "bob@example.org")
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 3])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        await settle()
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|bob@example.org"])
+        XCTAssertEqual(center.removed, ["old"], "ann's notice stays as the push put it")
+        XCTAssertTrue(center.shown.contains { $0.identifier == "q3Jx0Lw2c9yTgk1vR8mN5A" })
+    }
+
+    func testAWalkADropCutOffTellsWhatItHeld() async throws {
+        let (center, transport) = try await start()
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        walked(transport)
+        await settle()
+        XCTAssertTrue(center.posted.isEmpty)
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "disconnected"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertTrue(center.posted[0].sound)
+    }
+
+    func testAChatsOwnCatchUpHoldsNothing() async throws {
+        let (center, transport) = try await start()
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": "room@conference.example.org"])
+        walked(transport)
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+    }
+}

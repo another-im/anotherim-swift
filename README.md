@@ -221,6 +221,22 @@ pushed notice itself (a random id or that tag), so the extension files it
 under the chat's thread identifier (`AppPushThread`, `<account>|<chat>`)
 and the app withdraws a chat's notices by that thread.
 
+An account on a server that does not have `push.another.im` as its own App
+Server is registered at its public path (apushd PROTOCOL-register-0.md,
+`PublicPush`), as in anotherim-js: libtacky's `push set_public_target` gets a
+secret for the APNs token and enables it at the account's server
+(XEP-0357), which any server with ejabberd's `mod_push` or Prosody's
+`mod_cloud_notify` can push through. Which way an account goes is decided
+when libtacky has walked its server's services (`search <Services>`);
+accounts on another.im never take the public one. That server gets the
+token, the secret and a random tag, not the envelope key nor the PushKit
+token, so such a push says neither who wrote nor how many, and **calls do
+not ring while the app is not running**. The extension shows "New message"
+under the account's address, without a sound, one per account; it goes when
+the account connects. push.another.im sees the account's address when it
+registers and its server's domain with each push. A push whose tag the app
+did not make is not believed (`AppPushEnvelope`).
+
 The four modules are in anotherim-server's `push/settings.sh`, which writes
 apushd's `settings.json`: `anotherimIOSdev` and `anotherimIOSprod` with
 `"pushType": "alert"` and the bundle id as `topic`, `anotherimIOSVoipdev`

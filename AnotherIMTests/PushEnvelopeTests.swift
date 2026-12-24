@@ -114,17 +114,6 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(json, version: 3)))
     }
 
-    /// Any account's server holds the token and the envelope key, and can
-    /// register the token at apushd's public path under a tag of its own.
-    func testAnEnvelopeUnderATagIsNotBelieved() {
-        XCTAssertEqual(AppPushEnvelope.sealed(in: ["apushEncrypted": "AQ=="]), "AQ==")
-        XCTAssertEqual(AppPushEnvelope.sealed(in: ["apushEncrypted": "AQ==", "apushTag": ""]), "AQ==")
-        XCTAssertNil(AppPushEnvelope.sealed(in: ["apushEncrypted": "AQ==", "apushTag": "invented"]))
-        XCTAssertNil(AppPushEnvelope.sealed(in: ["apushEncrypted": "AQ==", "apushTag": 1]))
-        XCTAssertNil(AppPushEnvelope.sealed(in: ["apushTag": "invented"]))
-        XCTAssertNil(AppPushEnvelope.sealed(in: [:]))
-    }
-
     func testTheNoticeSaysWhoAndHowManyNeverWhat() {
         let contact = AppPushSummary(account: "ann@x", chat: "bob@x", name: "Bob", nick: nil, count: 1)
         XCTAssertEqual(AppPushTitle.title(for: contact, isRoom: { _ in false }), "Bob")

@@ -10366,6 +10366,17 @@
         }
       }
     },
+    "Push.someMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New message"
+          }
+        }
+      }
+    },
     "Registration.btn" : {
       "extractionState" : "manual",
       "localizations" : {

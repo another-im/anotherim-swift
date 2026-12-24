@@ -1288,6 +1288,12 @@ extension TackyAPI {
         await backend.tell(TackyWire.Push.setTarget(acc: acc, node: node, options: options.mapValues(JSONValue.string), serviceJid: serviceJID))
     }
 
+    /// Register at a public App Server and declare the target there; throws
+    /// what the App Server or the account's server refused it with.
+    func pushSetPublicTarget(_ acc: String, serviceJID: String, node: String, module: String, tag: String) async throws {
+        _ = try await backend.request(TackyWire.Push.setPublicTarget(acc: acc, module: module, node: node, serviceJid: serviceJID, tag: tag))
+    }
+
     func pushRemoveTarget(_ acc: String, serviceJID: String, node: String) async {
         await backend.notify(TackyWire.Push.removeTarget(acc: acc, node: node, serviceJid: serviceJID))
     }

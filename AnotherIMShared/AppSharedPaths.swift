@@ -33,6 +33,7 @@ enum AppSharedPaths {
     private static let storageGenerationFileName = "storage-generation"
     private static let muteMirrorFileName = "mutes.json"
     private static let unreadMirrorFileName = "unread.json"
+    private static let pushTagsFileName = "push-tags.json"
     private static let attachmentsDirectoryName = "attachments"
 
     static func containerURL() throws -> URL {
@@ -134,6 +135,11 @@ enum AppSharedPaths {
 
     static func unreadMirrorURL() throws -> URL {
         try applicationSupportURL().appendingPathComponent(unreadMirrorFileName)
+    }
+
+    /// The tags of the accounts registered at push.another.im's public path (`AppPushTags`).
+    static func pushTagsURL() throws -> URL {
+        try applicationSupportURL().appendingPathComponent(pushTagsFileName)
     }
 
     /// Wipe what an older storage generation left, once. Returns whether it

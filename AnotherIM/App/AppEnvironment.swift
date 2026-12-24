@@ -1225,6 +1225,7 @@ extension AppEnvironment {
         await refreshAppState()
         clientScopeRevision &+= 1
     }
+        await endSecretChats()
 
     /// What the app keeps of the store's beside it, which a start over must not leave behind: the
     /// downloaded files, the avatar cache, the stickers' pictures and the callers' copy.
@@ -2252,6 +2253,8 @@ extension AppEnvironment {
         case .certificateUntrusted(let certificate):
             noteUntrustedCertificate(certificate)
 
+                // started again since the going away that ended it
+                if entry.isLiveSecret { secretsLeft.remove(SecretChat.key(account.rawValue, entry.jid)) }
         case .blockingChanged(let list):
             if let account = event.account { noteBlocked(account: account, list: list) }
 
@@ -2496,15 +2499,16 @@ extension AppEnvironment {
     }
 
     /// away, a phone's sockets drop and the keys go with the open messages, while the other side still sees the device
-    /// online and writes into nothing: it is told while there is a socket. a Mac's window hidden stays connected
+    /// online and writes into nothing: it is told while there is a socket. so too wherever the messages close or the
+    /// store locks (a Mac's locked screen or sleep, Lock now, the auto-lock): libtacky drops a secret chat's keys
+    /// with the account's client and tells nobody. a Mac's window hidden stays connected and keeps them
     func endSecretChats() async {
-        #if !targetEnvironment(macCatalyst)
-            guard let runtime, let live = heldLiveSecrets?() else { return }
-            secretsLeft = Set(live.map { SecretChat.key($0.owner.rawValue, $0.chat) })
-            for secret in live {
-                try? await runtime.api.otrEnd(secret.owner.rawValue, jid: secret.chat)
-            }
-        #endif
+        guard let runtime, let live = heldLiveSecrets?(), !live.isEmpty else { return }
+        secretsLeft.formUnion(live.map { SecretChat.key($0.owner.rawValue, $0.chat) })
+        for secret in live {
+            // bounded: a lock or the messages' closing waits for it
+            try? await runtime.api.otrEnd(secret.owner.rawValue, jid: secret.chat, timeout: .seconds(3))
+        }
     }
 
     /// a call that rang or ran while the app was away brought the accounts up (`prepareForIncomingVoIPPush`); once
@@ -2718,6 +2722,7 @@ extension AppEnvironment {
         awayBackgroundTask = .invalid
     }
 
+        await endSecretChats()
     /// Back in front after the messages closed while away: K2 from the hold
     /// opens them again (`unlock -mainKey` from `call`), with no prompt. A
     /// close still waiting (a call, a transfer) is cancelled instead. Where

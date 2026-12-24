@@ -159,6 +159,46 @@ extension TieredPinGateTests {
     }
 }
 
+/// the secret chats, whose keys go with the open messages
+extension TieredPinGateTests {
+    /// libtacky drops a secret chat's keys with the account's client and tells nobody: the other side would write on
+    /// into nothing
+    func testASecretChatIsEndedBeforeTheMessagesCloseOrTheStoreLocks() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+        let me = try BareJID("me@example.org")
+        let chat = "ann@example.org/phone"
+        let key = SecretChat.key(me.rawValue, chat)
+        env.heldLiveSecrets = { [(me, chat)] }
+        transport.clear()
+
+        await env.closeMainWhileAway()
+        var order = transport.sentMethods
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "otr end")), try XCTUnwrap(order.firstIndex(of: "storage close_main")))
+        XCTAssertEqual(transport.last("otr", "end")?.args, ["acc": .string(me.rawValue), "jid": .string(chat)])
+        XCTAssertTrue(env.secretsLeft.contains(key))
+
+        // the next going away finds none live and still says this one was left; started again, it no longer does
+        env.heldLiveSecrets = { [] }
+        await env.endSecretChats()
+        XCTAssertTrue(env.secretsLeft.contains(key))
+        await env.reopenAfterAway()
+        transport.emit("chatlist", "Item", ["acc": .string(me.rawValue), "item": ["jid": .string(chat), "kind": "secret", "otr_state": "encrypted"]])
+        await waitUntil { await MainActor.run { !env.secretsLeft.contains(key) } }
+
+        env.heldLiveSecrets = { [(me, chat)] }
+        transport.clear()
+        await env.lock()
+        order = transport.sentMethods
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "otr end")), try XCTUnwrap(order.firstIndex(of: "storage lock")))
+        XCTAssertTrue(env.secretsLeft.contains(key))
+    }
+}
+
 private final class HeldFrame: @unchecked Sendable {
     private let lock = NSLock()
     private var held: FakeTransport.SentFrame?

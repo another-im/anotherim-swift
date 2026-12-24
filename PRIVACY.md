@@ -35,6 +35,8 @@ To wake the app when a message or call arrives, the app registers with our push 
 - **Not received:** we do not receive your messages, contacts or password.
 - **Retention:** we keep the registration while push is on for your account. Turning notifications off for an account, signing out or removing the app ends it.
 
+If your account is on a server that does not work with our push service directly, the app registers it with push.another.im in a simpler way. We then receive your account's address and the device's APNs token for messages, but no key and no token for calls. Your server receives a secret that lets it ask us to wake your device, and a random mark the app made for that account. Such a notification carries that mark and no summary: it says "New message" without a sender, and we see your server's domain with each one. Calls to such an account do not ring while the app is closed. The registration ends the same way.
+
 Apple handles delivery under its own policy.
 
 ## Calls

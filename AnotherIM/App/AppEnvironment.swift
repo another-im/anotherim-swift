@@ -158,6 +158,15 @@ final class AppEnvironment: ObservableObject {
     /// auto-lock counts from here (`autolockIfAway`). A continuous clock, so
     /// neither a sleep nor a change of the wall clock shortens the delay.
     private var backgroundedAt: ContinuousClock.Instant?
+    /// The auto-lock's delay in seconds as the backend last said it or was
+    /// told it (`autolockIfAway`), nil until then. Only this app writes it.
+    private var autolockDelay: Int?
+    /// The backend asked about the delay beside a return the app judged by
+    /// itself (`confirmAutolock`).
+    private var autolockAsk: Task<Void, Never>?
+    /// Counts the returns: a close of the messages asked for while away is
+    /// dropped when its answer comes after one (`closeMainWhileAway`).
+    private var returns = 0
     /// K2 for opening the messages again without a prompt while the app
     /// lives (`closeMainWhileAway`, `reopenAfterAway`).
     let mainKeyHold = AppMainKeyHold()
@@ -721,6 +730,7 @@ extension AppEnvironment {
 
     private func takeLockInfo(_ read: StorageLockInfo?) {
         if lockInfo != read { lockInfo = read }
+        if let read, read.saysAutolock { autolockDelay = read.autolockSeconds }
     }
 
     /// The accounts read again: the lists hear only of a change, once, whoever read it first.
@@ -904,7 +914,7 @@ extension AppEnvironment {
                 try await runtime.api.storageSplit(mainKey: presenceKey)
                 mainKeyHold.hold(presenceKey)
             }
-            try? await runtime.api.storageSetAutolock(seconds: 0)
+            await turnAutolockOff(runtime)
             pinGatePassed = true
             storageNotices.plaintextHandled()
             await onUnlocked()
@@ -1247,6 +1257,8 @@ extension AppEnvironment {
     /// Lock now: the backend drops every session and the key.
     func lock() async {
         pinGatePassed = false
+        autolockAsk?.cancel()
+        autolockAsk = nil
         mainKeyHold.drop()
         closedWhileAway = false
         await attachments?.lock()
@@ -1388,7 +1400,7 @@ extension AppEnvironment {
                     logger.log("[storage]", .error, "the restored store was not split; it stays one tier", error: error)
                 }
             }
-            try? await runtime.api.storageSetAutolock(seconds: 0)
+            await turnAutolockOff(runtime)
             // The backup brought the installation's settings with it: the
             // app's own go over them again.
             await storeOpened()
@@ -1439,11 +1451,24 @@ extension AppEnvironment {
         return copy
     }
 
+    /// A new store, or a restored one, has no auto-lock until the person
+    /// chooses one. Unsaid, the delay is unknown again and the next return
+    /// asks the backend.
+    private func turnAutolockOff(_ runtime: XMPPRuntime) async {
+        do {
+            try await runtime.api.storageSetAutolock(seconds: 0)
+            autolockDelay = 0
+        } catch {
+            autolockDelay = nil
+        }
+    }
+
     /// The auto-lock delay, kept by the backend and run by the app
     /// (`autolockIfAway`): 0 turns it off.
     func setAutolock(seconds: Int) async -> String? {
         do {
             try await runtime?.api.storageSetAutolock(seconds: seconds)
+            autolockDelay = seconds
             return nil
         } catch {
             return XMPPError.from(error).message
@@ -2583,6 +2608,8 @@ extension AppEnvironment {
     /// after `awayCloseDelay`.
     private func wentAway() async {
         isForeground = false
+        autolockAsk?.cancel()
+        autolockAsk = nil
         calls?.setForeground(false)
         startAutolockCount()
         scheduleAwayClose()
@@ -2738,6 +2765,8 @@ extension AppEnvironment {
             guard !macPower.asleep else { return }
             macPower.asleep = true
             isForeground = false
+            autolockAsk?.cancel()
+            autolockAsk = nil
             startAutolockCount()
             if !macPower.screenLocked { await leaveScreen() }
             await suspendAccountsWhileAway()
@@ -2774,10 +2803,18 @@ extension AppEnvironment {
     /// sealed for the messages' next opening. Coming back opens them again
     /// without a prompt (`reopenAfterAway`). Not while a call is on, nor on
     /// a store with no K2 to reopen it (one tier, or no key held).
+    ///
+    /// The store is asked first, and a backend at work may answer after the
+    /// person is back: a close decided while away is then dropped, or it
+    /// would shut the messages under the chat they are reading, with nothing
+    /// left to open them again before the next return (`returns`).
     func closeMainWhileAway() async {
+        let asked = returns
         guard pinGatePassed, !closedWhileAway, mainKeyHold.isHeld, calls?.hasLiveCall != true, let runtime,
               (try? await runtime.api.storageStatus()) == .unlocked,
-              (try? await runtime.api.storageLockInfo())?.split == true
+              (try? await runtime.api.storageLockInfo())?.split == true,
+              // again after the answers: back in front, locked by the person, closed by the other of two askers
+              asked == returns, pinGatePassed, !closedWhileAway, mainKeyHold.isHeld, calls?.hasLiveCall != true
         else { return }
         closedWhileAway = true
         await endSecretChats()
@@ -2830,6 +2867,7 @@ extension AppEnvironment {
     /// way out settles the root screen here: while closed it is `.loading`,
     /// which `bootstrap` would take for a first start.
     func reopenAfterAway() async {
+        returns &+= 1
         cancelAwayClose()
         guard closedWhileAway, let runtime else { return }
         personUnlocking = true
@@ -2873,18 +2911,38 @@ extension AppEnvironment {
     /// back from the background after at least the stored delay, the app is
     /// locked as by *Lock now* -- unless a call is live, which locking would
     /// drop. A suspended app runs no timer, so the check is made on return; an
-    /// app killed in the background starts locked anyway. no answer about the delay
-    /// locks the app too: it says nothing of being open
+    /// app killed in the background starts locked anyway.
+    ///
+    /// The delay is the one the backend last said or was told
+    /// (`autolockDelay`), and the time away is the app's own count, so the
+    /// return waits for no answer: a backend at work on what came while the
+    /// app was away answered `storage info` half a minute late, the ten
+    /// seconds given it ran out, and the store was locked for a person back
+    /// well within their delay. The backend is asked all the same, beside
+    /// the return (`confirmAutolock`). Where the delay was never heard the
+    /// return waits for it, the launch screen over the chats, and no answer
+    /// locks the app: it says nothing of being open.
     private func autolockIfAway() async {
         guard let since = backgroundedAt else { return }
         guard pinGatePassed, calls?.hasLiveCall != true, let runtime else {
             backgroundedAt = nil
             return
         }
-        let seconds = try? await runtime.api.storageLockInfo(timeout: Self.autolockAnswerTimeout).autolockSeconds
-        if let seconds, seconds <= 0 || ContinuousClock.now - since < .seconds(seconds) {
+        let seconds: Int?
+        if let known = autolockDelay {
+            seconds = known
+        } else {
+            let info = try? await runtime.api.storageLockInfo(timeout: Self.autolockAnswerTimeout)
+            seconds = info?.autolockSeconds
+            if let info, info.saysAutolock { autolockDelay = info.autolockSeconds }
+        }
+        let away = ContinuousClock.now - since
+        if let seconds, seconds <= 0 || away < .seconds(seconds) {
             // gone again while the backend was asked: the count goes on
-            if isForeground { backgroundedAt = nil }
+            if isForeground {
+                backgroundedAt = nil
+                confirmAutolock(runtime, away: away, known: seconds)
+            }
             return
         }
         backgroundedAt = nil
@@ -2898,6 +2956,34 @@ extension AppEnvironment {
 
     /// the launch screen covers the chats while the backend is asked, so not the two minutes of any other request
     private static let autolockAnswerTimeout: Duration = .seconds(10)
+
+    /// The return was judged by the delay the app remembered; the backend
+    /// is asked beside it, for as long as any request, and while the app
+    /// stays in front. A refusal or no answer at all is a store that says
+    /// nothing of being open, and the app locks as it did when it waited for
+    /// the answer. A delay other than the remembered one is taken, and locks
+    /// if the stay away was past it. Dropped when the app goes away again
+    /// (iOS stops the backend and the clock of its answer alike) and when
+    /// the store is locked meanwhile.
+    private func confirmAutolock(_ runtime: XMPPRuntime, away: Duration, known: Int) {
+        autolockAsk?.cancel()
+        autolockAsk = Task { [weak self] in
+            let info = try? await runtime.api.storageLockInfo()
+            guard let self, !Task.isCancelled, pinGatePassed, isForeground else { return }
+            autolockAsk = nil
+            if let info {
+                guard info.saysAutolock else { return }
+                let seconds = info.autolockSeconds
+                autolockDelay = seconds
+                guard seconds != known, seconds > 0, away >= .seconds(seconds) else { return }
+            } else {
+                logger.log("[storage]", .warn, "no answer about the auto-lock: locked")
+            }
+            guard calls?.hasLiveCall != true else { return }
+            if info == nil { rootState = .locked }
+            await lock()
+        }
+    }
 
     private func handleNetworkPathChange(_ change: NetworkPathChange) async {
         guard isForeground || calls?.hasLiveCall == true, isStoreOpen, let runtime else { return }

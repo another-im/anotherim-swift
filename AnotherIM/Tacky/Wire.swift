@@ -140,6 +140,8 @@ struct StorageLockInfo: Equatable, Sendable {
     /// The app's own delay, which libtacky only stores (alpha8): the app
     /// runs the timer and calls `storage lock` (AppEnvironment.autolockIfAway).
     let autolockSeconds: Int
+    /// Whether the answer named the delay at all: one that does not leaves it unknown, not off.
+    let saysAutolock: Bool
     /// Why the store is locked (`lockedBy`): `startup`, `manual`, or empty.
     let reason: String
     /// Whether the store is split in two tiers (libtacky 1.0.4): accounts.db
@@ -162,6 +164,7 @@ struct StorageLockInfo: Equatable, Sendable {
         slots = value["slots"].stringArray
         hardware = value["hardware"].stringArray
         autolockSeconds = value["autolock"].intValue
+        saysAutolock = !value["autolock"].isNull
         reason = value["lockedBy"].stringValue
         split = value["split"].boolValue
         tier = value["tier"].stringValue

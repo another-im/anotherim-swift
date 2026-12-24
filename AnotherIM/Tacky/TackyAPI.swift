@@ -1053,11 +1053,6 @@ extension TackyAPI {
     func colorBatch(jids: [String], nicks: [String]) async throws -> [String: String] {
         try await backend.call(TackyWire.Color.batch(jids: jids, nicks: nicks))
     }
-
-    /// One colour, with the angle and the bytes beside the hex.
-    func colorFor(_ text: String) async throws -> TackyTypes.ColorOfReply {
-        try await backend.call(TackyWire.Color.of(text: text))
-    }
 }
 
 // MARK: - Avatars

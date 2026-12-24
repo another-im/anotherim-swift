@@ -75,6 +75,55 @@ final class ChatShotsTests: XCTestCase {
         try await shoot("room-dark", style: .dark, room: true) { _ in }
     }
 
+    /// hats beside names: none, some, more than fit, more than three, without a hue, an Arabic one
+    func testTheHats() async throws {
+        let garden = Self.hat("Gardener", 130), keys = Self.hat("Keeper of the keys", 330), night = Self.hat("Night watch", nil)
+        let host = Self.hat("Host", 245), cook = Self.hat("Cook", 40)
+        let rows: [(String, [TackyTypes.Hat])] = [
+            ("owl", []), ("owl", [garden, keys]), ("asx", [host, cook, garden, night]), ("a rather long nick", [garden, keys]),
+            ("quite an extraordinarily long nickname", [garden, keys]), ("quite an extraordinarily long nickname that never ends", [garden]),
+            ("snail", [night]), ("сова", [Self.hat("حارس الليل", 245)])
+        ]
+        for (name, size) in [("hats-normal", DynamicTypeSize.large), ("hats-ax3", .accessibility3)] {
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+                let view = ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(rows.indices, id: \.self) { self.hatRow(rows[$0].0, rows[$0].1, env) }
+                    }
+                }
+                .background(Color(uiColor: .systemGray5))
+                .dynamicTypeSize(size)
+                .environmentObject(env)
+                .environmentObject(env.avatars)
+                try await draw(AnyView(view), "\(name)-\(style == .dark ? "dark" : "light")", style: style, height: size == .large ? 760 : 1200) {}
+            }
+        }
+    }
+
+    private static func hat(_ title: String, _ hue: Double?) -> TackyTypes.Hat {
+        TackyTypes.Hat(hue: hue, title: title, uri: "https://example.org/hats#\(title)")
+    }
+
+    private func hatRow(_ nick: String, _ hats: [TackyTypes.Hat], _ env: AppEnvironment) -> AnyView {
+        let message = TackyMessage([
+            "timestamp": .number(Self.now), "jid": .string("\(roomJID)?join"), "id": .string(nick), "from_jid": .string("\(roomJID)/\(nick)"),
+            "nick": .string(nick), "is_outgoing": false, "server_status": "sent", "content": ["type": "text", "body": "Close the gate"]
+        ])
+        let authors = RoomAuthorsModel(room: roomJID)
+        authors.setNames([message.fromJID: nick])
+        authors.setHats([nick: hats])
+        guard let container = ChatScreenLayout.buildItems([message], isGroupChat: true).compactMap({ item -> ChatMessageContainerItem? in
+            if case .message(let container) = item { return container } else { return nil }
+        }).first else { return AnyView(EmptyView()) }
+        return AnyView(ChatMessageRow(
+            avatars: env.avatars, owner: owner, chat: peer, container: container,
+            canRetry: false, canReply: false, canReact: false, canEdit: false, canRetract: false, canForward: false,
+            allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
+            onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}, authors: authors, isGroupChat: true
+        ))
+    }
+
     // MARK: - Rows
 
     private static let now = Date().timeIntervalSince1970 * 1_000_000 - 3_600_000_000
@@ -226,15 +275,19 @@ final class ChatShotsTests: XCTestCase {
         .environmentObject(env)
         .environmentObject(env.avatars)
         .modifier(TextScaleBody())
+        try await draw(AnyView(root), name, style: style) { prepare(model) }
+    }
+
+    private func draw(_ root: AnyView, _ name: String, style: UIUserInterfaceStyle, height: CGFloat = 852, _ prepare: () -> Void) async throws {
         let host = UIHostingController(rootView: root)
         host.overrideUserInterfaceStyle = style
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: height))
         window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window.overrideUserInterfaceStyle = style
         window.rootViewController = host
         window.makeKeyAndVisible()
         try await Task.sleep(for: .seconds(1.5))
-        prepare(model)
+        prepare()
         try await Task.sleep(for: .seconds(1.5))
         defer { window.isHidden = true }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in

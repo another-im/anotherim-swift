@@ -1,5 +1,6 @@
 @testable import AnotherIM
 import Combine
+import SwiftUI
 import XCTest
 
 final class RoomHatsTests: XCTestCase {
@@ -7,9 +8,7 @@ final class RoomHatsTests: XCTestCase {
     func testAHueIsDrawnAsTheWebAppDrawsIt() {
         let expected: [Double: String] = [0: "ea0064", 12: "ef0007", 130: "008a21", 245: "007cc2", 330: "de00aa"]
         for (angle, hex) in expected {
-            let rgb = HatColor.hsluv(angle)
-            let got = [rgb.red, rgb.green, rgb.blue].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
-            XCTAssertEqual(got, hex, "angle \(angle)")
+            XCTAssertEqual(self.hex(HatColor.hsluv(angle)), hex, "angle \(angle)")
         }
     }
 
@@ -18,6 +17,106 @@ final class RoomHatsTests: XCTestCase {
         XCTAssertEqual(HatColor.angle(-30), 330)
         XCTAssertNil(HatColor.angle(nil))
         XCTAssertNil(HatColor.angle(.nan))
+    }
+
+    /// the values libtacky's color.tcl, which anotherim-js asks, gives for the same addresses
+    func testAHatWithoutAHueTakesItsAddressesColourAsTheWebAppDoes() {
+        let expected = [
+            "https://example.org/hats#night": (20.4620361328125, "d14900"),
+            "urn:uuid:6f1c1a52-3f0e-4b3c-9d53-0d2f7a1f6a10": (256.036376953125, "0073ec"),
+            "https://example.org/шапка": (257.8546142578125, "0070f9")
+        ]
+        for (uri, (angle, hex)) in expected {
+            let hat = Self.hat("Night watch", uri: uri)
+            XCTAssertEqual(HatColor.angle(hat), angle, accuracy: 1e-9, uri)
+            XCTAssertEqual(self.hex(HatColor.hsluv(HatColor.angle(hat))), hex, uri)
+        }
+        XCTAssertEqual(HatColor.angle(Self.hat("Host", hue: 370)), 10, "the room's own hue first")
+    }
+
+    // MARK: Beside a name
+
+    @MainActor
+    func testHatsAreShownWholeOrNotAtAllAndTheNameFirst() {
+        let hats = ["Gardener", "Keeper of the keys", "Night watch", "Host", "Cook"].map { Self.hat($0) }
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            for worn in 1...hats.count {
+                let line = Self.line("owl", Array(hats.prefix(worn)), size)
+                let gap = SharedStyle.Space.x4
+                let name = Self.size(Self.name("owl"), size).width
+                // the name with 0...3 hats and the "+N" of the rest
+                let whole = (0...min(worn, 3)).map { shown in
+                    var pills = hats.prefix(shown).map { HatPill(title: $0.title, angle: 0) }
+                    if shown < worn { pills.append(HatPill(title: "+\(worn - shown)", angle: nil)) }
+                    return pills.reduce(name) { $0 + gap + Self.size($1, size).width }
+                }
+                for width in stride(from: name.rounded(.up), through: whole.reduce(0, max) + 20, by: 7) {
+                    let fits = min(whole.last { $0 <= width + 1 } ?? name, width)
+                    let drawn = Self.size(line, size, width: width).width
+                    XCTAssertEqual(drawn, fits, accuracy: 1, "\(worn) hats in \(width) at \(size)")
+                    XCTAssertEqual(Self.size(line, size, width: drawn).width, drawn, accuracy: 0.01, "the bubble, as wide as its line, draws the same line")
+                }
+            }
+        }
+    }
+
+    /// the bubble is as wide as the line it measured, then draws the line in that width: rounding must not cost a hat
+    @MainActor
+    func testTheBubbleDrawsTheHatsItMeasured() throws {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = UIWindow(windowScene: try XCTUnwrap(scene))
+        defer { window.isHidden = true }
+        for count in 1...24 {
+            let nick = String("owl in the garden at night".prefix(count))
+            let line = Self.line(nick, [Self.hat("Gardener"), Self.hat("Host")], .large)
+            var drawn = CGFloat.zero
+            let bubble = ChatBubbleColumn {
+                line.onGeometryChange(for: CGFloat.self, of: \.size.width) { drawn = $0 }
+                    .padding(.horizontal, SharedStyle.Bubble.side)
+            }
+            window.frame = CGRect(x: 0, y: 0, width: 393, height: 200)
+            window.rootViewController = UIHostingController(rootView: bubble.dynamicTypeSize(.large))
+            window.isHidden = false
+            window.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            XCTAssertEqual(drawn, Self.size(line, .large).width, accuracy: 0.5, nick)
+        }
+    }
+
+    @MainActor
+    func testHatsDoNotChangeTheLinesHeight() {
+        let hats = [Self.hat("Gardener"), Self.hat("حارس الليل"), Self.hat("ผู้ดูแล 🎩")]
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            let bare = Self.size(Self.line("owl", [], size), size, width: 300).height
+            XCTAssertGreaterThan(bare, 0)
+            for hat in hats {
+                XCTAssertEqual(Self.size(Self.line("owl", [hat], size), size, width: 300).height, bare, "\(hat.title) at \(size)")
+            }
+            XCTAssertEqual(Self.size(Self.line("owl", hats + hats, size), size, width: 2000).height, bare)
+        }
+    }
+
+    private static func hat(_ title: String, uri: String = "https://example.org/hats#a", hue: Double? = nil) -> TackyTypes.Hat {
+        TackyTypes.Hat(hue: hue, title: title, uri: uri)
+    }
+
+    @MainActor
+    private static func name(_ name: String) -> some View {
+        Text(name).font(SharedStyle.Fonts.messageSender).lineLimit(1)
+    }
+
+    @MainActor
+    private static func line(_ name: String, _ hats: [TackyTypes.Hat], _ size: DynamicTypeSize) -> some View {
+        HatsBesideName(hats: hats, spoken: name) { Self.name(name) }
+    }
+
+    @MainActor
+    private static func size(_ view: some View, _ size: DynamicTypeSize, width: CGFloat = 5000) -> CGSize {
+        UIHostingController(rootView: view.dynamicTypeSize(size)).sizeThatFits(in: CGSize(width: width, height: 5000))
+    }
+
+    private func hex(_ rgb: HatColor.Row) -> String {
+        [rgb.red, rgb.green, rgb.blue].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
     }
 }
 

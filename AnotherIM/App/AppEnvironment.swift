@@ -2669,6 +2669,8 @@ extension AppEnvironment {
         for secret in live {
             // bounded: a lock or the messages' closing waits for it
             try? await runtime.api.otrEnd(secret.owner.rawValue, jid: secret.chat, timeout: .seconds(3))
+            // a row from before the end, heard meanwhile, took it for started again
+            secretsLeft.insert(SecretChat.key(secret.owner.rawValue, secret.chat))
         }
     }
 

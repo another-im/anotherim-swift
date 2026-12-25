@@ -328,6 +328,31 @@ extension TieredPinGateTests {
         XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "otr end")), try XCTUnwrap(order.firstIndex(of: "storage lock")))
         XCTAssertTrue(env.secretsLeft.contains(key))
     }
+
+    func testARowFromBeforeTheEndDoesNotUndoThatWeLeft() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+        let me = try BareJID("me@example.org")
+        let chat = "ann@example.org/phone"
+        let key = SecretChat.key(me.rawValue, chat)
+        env.heldLiveSecrets = { [(me, chat)] }
+        let answer = transport.onSend
+        let held = HeldFrame()
+        transport.onSend = { frame in
+            if frame.module == "otr", frame.method == "end" { held.frame = frame } else { answer?(frame) }
+        }
+        let ending = Task { await env.endSecretChats() }
+        await waitUntil { held.frame != nil }
+        transport.emit("chatlist", "Item", ["acc": .string(me.rawValue), "item": ["jid": .string(chat), "kind": "secret", "otr_state": "encrypted"]])
+        await waitUntil { await MainActor.run { !env.secretsLeft.contains(key) } }
+        answer?(try XCTUnwrap(held.frame))
+        await ending.value
+        XCTAssertTrue(env.secretsLeft.contains(key))
+    }
 }
 
 private final class HeldFrame: @unchecked Sendable {

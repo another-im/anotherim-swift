@@ -21,10 +21,14 @@ struct AppToldMirror: Codable, Equatable, Sendable {
 
     /// thread -> seconds since 1970
     var chats: [String: Double] = [:]
+    /// thread -> when that was noted: a message may be older than what is kept
+    var noted: [String: Double] = [:]
+    /// thread -> up to when it was rung for, 0 for never; only where the last push came without a sound
+    var rung: [String: Double] = [:]
     /// a missed call's notice (`LocalNotice.identifier(missedCall:thread:)`) -> when it was told
     var calls: [String: Double] = [:]
 
-    /// What is kept: a chat silent for this long is read or forgotten.
+    /// What is kept: a chat told of nothing new for this long is read or forgotten.
     static let kept: TimeInterval = 30 * 24 * 3600
     static let mostChats = 500
     static let mostCalls = 100
@@ -34,6 +38,8 @@ struct AppToldMirror: Codable, Equatable, Sendable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         chats = try container.decodeIfPresent([String: Double].self, forKey: .chats) ?? [:]
+        noted = try container.decodeIfPresent([String: Double].self, forKey: .noted) ?? [:]
+        rung = try container.decodeIfPresent([String: Double].self, forKey: .rung) ?? [:]
         calls = try container.decodeIfPresent([String: Double].self, forKey: .calls) ?? [:]
     }
 
@@ -41,12 +47,24 @@ struct AppToldMirror: Codable, Equatable, Sendable {
         chats[thread].map(Date.init(timeIntervalSince1970:))
     }
 
+    /// Whether the last push of `thread` came without a sound.
+    func isSilent(_ thread: String) -> Bool {
+        rung[thread] != nil
+    }
+
+    /// Up to when `thread` was told of with a sound.
+    func rang(_ thread: String) -> Date? {
+        (rung[thread] ?? chats[thread]).map(Date.init(timeIntervalSince1970:))
+    }
+
     /// `thread` was told of up to `date`; an earlier date than the one kept changes nothing. Whether it changed.
     @discardableResult
-    mutating func note(_ thread: String, at date: Date) -> Bool {
+    mutating func note(_ thread: String, at date: Date, rings: Bool = true, now: Date = Date()) -> Bool {
         let seconds = date.timeIntervalSince1970
         guard seconds > chats[thread] ?? -.infinity else { return false }
+        rung[thread] = rings ? nil : rung[thread] ?? chats[thread] ?? 0
         chats[thread] = seconds
+        noted[thread] = now.timeIntervalSince1970
         return true
     }
 
@@ -58,10 +76,22 @@ struct AppToldMirror: Codable, Equatable, Sendable {
         calls[identifier] = date.timeIntervalSince1970
     }
 
+    /// What was told of `account`'s chats and calls goes with it.
+    mutating func forget(account: String) {
+        let own = AppPushThread.identifier(account: account, chat: "")
+        chats = chats.filter { !$0.key.hasPrefix(own) }
+        noted = noted.filter { !$0.key.hasPrefix(own) }
+        rung = rung.filter { !$0.key.hasPrefix(own) }
+        calls = calls.filter { !$0.key.hasPrefix("call|" + own) }
+    }
+
     /// The old entries go, and the oldest of too many.
     mutating func prune(now: Date) {
         let floor = now.timeIntervalSince1970 - Self.kept
-        chats = Self.pruned(chats, floor: floor, most: Self.mostChats)
+        // a file from before `noted` has the message's own time alone
+        noted = Self.pruned(chats.merging(noted) { $1 }, floor: floor, most: Self.mostChats)
+        chats = chats.filter { noted[$0.key] != nil }
+        rung = rung.filter { noted[$0.key] != nil }
         calls = Self.pruned(calls, floor: floor, most: Self.mostCalls)
     }
 

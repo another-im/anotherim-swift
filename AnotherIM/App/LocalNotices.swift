@@ -86,12 +86,17 @@ final class LocalNotices {
     private var occupantIDs: [String: String] = [:]
     /// per account, when a message of its was last judged here: told, left out for its mute, or read on another device
     private var judged: [String: ContinuousClock.Instant] = [:]
+    /// the accounts online now, and per account when its session last came online
+    private var online: Set<String> = []
+    private var onlineSince: [String: Date] = [:]
     /// the accounts whose archive walk runs
     private var walking: Set<String> = []
     /// per thread, the notice a walk owes the chat once it ends
     private var walked: [String: Walked] = [:]
     /// per thread, what a burst of `<Notify>` owes the chat
     private var held: [String: Burst] = [:]
+    /// per thread, up to when it was last read, for a burst that is being told
+    private var readUpTo: [String: Date] = [:]
     private var holdTask: Task<Void, Never>?
     /// what this app's notices told of
     private var toldHere = AppToldMirror()
@@ -153,14 +158,11 @@ final class LocalNotices {
         case .notify, .notifySealed, .notifySealedRead, .notifyMissedCall, .messageOwnRead, .otrRequest:
             return true
 
-        case .chatListItem, .chatListRemove, .accountRemoved, .storageDestroyed:
+        case .chatListItem, .chatListRemove, .accountRemoved, .storageDestroyed, .connectionState:
             return true
 
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
             return jid.isEmpty
-
-        case .connectionState(let state):
-            return !state.permitsOnlineActions
 
         case .messageNew(_, let message):
             return !message.isOutgoing && !message.occupantID.isEmpty
@@ -197,14 +199,20 @@ final class LocalNotices {
             // the call tier names a private message read elsewhere by its room alone: what it told of the room's people goes too
             for told in [thread] + sealed.keys.filter({ $0.hasPrefix(thread + "/") }) { await withdraw(told) }
 
-        case .messageOwnRead(let jid, _):
-            // the notices go with the list's withdrawal; the count starts over
+        case .messageOwnRead(let jid, let timestamp):
+            // the notices go with the list's withdrawal; the count starts over. what came after the read point is still told
             guard let account = event.account else { return }
             let chat = ChatEntry.stripJoin(jid)
             let thread = AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate(chat, account: account.rawValue))
+            let read = timestamp > 0 ? Self.date(microseconds: timestamp) : .distantFuture
+            let before = readUpTo.updateValue(read, forKey: thread)
             sealed[thread] = nil
-            walked[thread] = nil
-            held[thread] = nil
+            if let entry = walked[thread], entry.at <= read { walked[thread] = nil }
+            if let entry = held[thread] {
+                let left = Self.unread(entry.messages, from: before, to: read)
+                held[thread]?.messages = left
+                if left.isEmpty { held[thread] = nil }
+            }
 
         case .chatListItem(let entry):
             guard let account = event.account else { return }
@@ -221,25 +229,40 @@ final class LocalNotices {
         case .messageCatchupStarted:
             if let account = event.account { walking.insert(Self.key(account.rawValue)) }
 
+        case .connectionState(let state) where state.permitsOnlineActions:
+            // said again by a pull too: only the first is when it came
+            guard let account = event.account, online.insert(Self.key(account.rawValue)).inserted else { return }
+            onlineSince[Self.key(account.rawValue)] = Date()
+
         case .messageCatchupDone, .connectionState:
             // a walk a drop cut off says no more: what it told is told now
-            guard let account = event.account, walking.remove(Self.key(account.rawValue)) != nil else { return }
+            guard let account = event.account else { return }
+            if case .connectionState = event.kind { online.remove(Self.key(account.rawValue)) }
+            guard walking.remove(Self.key(account.rawValue)) != nil else { return }
             await tellWalked(account: account.rawValue)
 
         case .accountRemoved:
             if let account = event.account {
                 chats[Self.key(account.rawValue)] = nil
                 judged[Self.key(account.rawValue)] = nil
+                online.remove(Self.key(account.rawValue))
+                onlineSince[Self.key(account.rawValue)] = nil
                 walking.remove(Self.key(account.rawValue))
                 walked = walked.filter { Self.key($0.value.account) != Self.key(account.rawValue) }
                 held = held.filter { Self.key($0.value.account) != Self.key(account.rawValue) }
+                toldHere.forget(account: account.rawValue)
+                keepTold()
+                keeper.forgetPushed(account.rawValue)
             }
 
         case .storageDestroyed:
             chats = [:]
             sealed = [:]
             occupantIDs = [:]
+            readUpTo = [:]
             judged = [:]
+            online = []
+            onlineSince = [:]
             walking = []
             walked = [:]
             held = [:]
@@ -278,29 +301,6 @@ final class LocalNotices {
 
     private func chat(account: String, jid: String) -> Chat? {
         chats[Self.key(account)]?[AppPushThread.chatJID(jid)]
-    }
-
-    /// whether `jid` is a room's occupant, by the list's room, else the mute mirror's, or a secret chat
-    private func isPrivate(_ jid: String, account: String) -> Bool {
-        isSecret(jid, account: account) || AppPushThread.isPrivate(jid) { chat(account: account, jid: $0)?.isRoom ?? mutes().isRoom($0) }
-    }
-
-    private func isSecret(_ jid: String, account: String) -> Bool {
-        chat(account: account, jid: jid)?.kind == "secret"
-    }
-
-    private static func secretThread(_ account: String, _ jid: String) -> String {
-        AppPushThread.identifier(account: account, chat: jid, isPrivate: true)
-    }
-
-    /// by the room, not the chat: a nick change moves a private message to another address before its notice, which
-    /// comes without `message_id` then
-    private static func messageKey(_ account: String, _ jid: String, _ timestamp: Int64) -> String {
-        "\(key(account))|\(key(RoomAddress.room(jid)))|\(timestamp)"
-    }
-
-    private static func key(_ jid: String) -> String {
-        jid.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     // MARK: What is told
@@ -446,6 +446,29 @@ final class LocalNotices {
 // MARK: How it is told
 
 extension LocalNotices {
+    /// whether `jid` is a room's occupant, by the list's room, else the mute mirror's, or a secret chat
+    private func isPrivate(_ jid: String, account: String) -> Bool {
+        isSecret(jid, account: account) || AppPushThread.isPrivate(jid) { chat(account: account, jid: $0)?.isRoom ?? mutes().isRoom($0) }
+    }
+
+    private func isSecret(_ jid: String, account: String) -> Bool {
+        chat(account: account, jid: jid)?.kind == "secret"
+    }
+
+    private static func secretThread(_ account: String, _ jid: String) -> String {
+        AppPushThread.identifier(account: account, chat: jid, isPrivate: true)
+    }
+
+    /// by the room, not the chat: a nick change moves a private message to another address before its notice, which
+    /// comes without `message_id` then
+    private static func messageKey(_ account: String, _ jid: String, _ timestamp: Int64) -> String {
+        "\(key(account))|\(key(RoomAddress.room(jid)))|\(timestamp)"
+    }
+
+    private static func key(_ jid: String) -> String {
+        jid.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
     /// js `onSecretRequest`: a contact muted asks without a notice
     private func postRequest(account: String, jid: String) async {
         let mirror = mutes()
@@ -530,9 +553,9 @@ extension LocalNotices {
             // read meanwhile, on the way through the chats before it
             guard walked[thread] != nil else { continue }
             walked[thread] = nil
-            if isTold(thread, at: entry.at, ids: [], delivered: delivered, pushed: pushed, here: false) { continue }
             var notice = entry.notice
             if toldHere.told(thread).map({ entry.at <= $0 }) == true { notice.sound = false }
+            if isTold(thread, account: entry.account, at: entry.at, ids: [], sound: notice.sound, delivered: delivered, pushed: pushed, here: false) { continue }
             await deliver(notice, account: entry.account, at: entry.at)
         }
     }
@@ -540,17 +563,28 @@ extension LocalNotices {
     /// Whether the message of `thread` stamped `at` was told of: by a notice still up that names it (`ids`) or
     /// that a push brought no earlier than it, by a push since, whose notice may be gone (the extension notes when
     /// it showed one), or (`here`) by a notice of this app's. A push's time is this clock's and a message's stamp
-    /// the server's, hence `pushLead`.
-    private func isTold(_ thread: String, at: Date?, ids: [String], delivered: [AppNoticeFold.Delivered], pushed: AppToldMirror, here: Bool = true) -> Bool {
+    /// the server's, hence `pushLead`. For a message that rings (`sound`) a push without a sound does not count: the
+    /// server could not see that an encrypted one names us.
+    private func isTold(
+        _ thread: String, account: String, at: Date?, ids: [String], sound: Bool,
+        delivered: [AppNoticeFold.Delivered], pushed: AppToldMirror, here: Bool = true
+    ) -> Bool {
+        let delivered = sound && pushed.isSilent(thread) ? delivered.filter(\.isLocal) : delivered
         let wanted = Set(ids.filter { !$0.isEmpty })
         if !wanted.isEmpty, delivered.contains(where: { $0.thread == thread && !wanted.isDisjoint(with: $0.ids) }) { return true }
         guard let at else { return false }
         if here, let told = toldHere.told(thread), at <= told { return true }
-        if let told = pushed.told(thread), told.timeIntervalSince(at) >= -Self.pushLead { return true }
+        if let told = sound ? pushed.rang(thread) : pushed.told(thread), isAbout(at, push: told, account: account) { return true }
         return delivered.contains { shown in
             guard shown.thread == thread, !shown.isLocal, let date = shown.date else { return false }
-            return date.timeIntervalSince(at) >= -Self.pushLead
+            return isAbout(at, push: date, account: account)
         }
+    }
+
+    /// a session online gets its messages itself: a push from before it came online is about none stamped since
+    private func isAbout(_ message: Date, push: Date, account: String) -> Bool {
+        if let since = onlineSince[Self.key(account)], push < since, message > since { return false }
+        return push.timeIntervalSince(message) >= -Self.pushLead
     }
 
     // MARK: A burst
@@ -583,6 +617,14 @@ extension LocalNotices {
         }
     }
 
+    /// what is left to tell once the chat's read point is said to be `read`, `before` the last one heard. libtacky
+    /// says the point again, unmoved, right after a correction of a message read already: that reads nothing
+    private static func unread(_ messages: [Told], from before: Date?, to read: Date) -> [Told] {
+        let covered = messages.filter { ($0.at ?? .distantPast) <= read }
+        let moved = before.map { $0 < read } ?? false || covered.contains { !$0.isNews }
+        return messages.filter { ($0.at ?? .distantPast) > read || ($0.isNews && !moved) }
+    }
+
     private struct Telling {
         let burst: Burst
         let rings: Bool
@@ -602,7 +644,7 @@ extension LocalNotices {
         held = [:]
         var telling: [Telling] = []
         for (thread, entry) in due {
-            let fresh = entry.messages.filter { $0.isNews || !isTold(thread, at: $0.at, ids: $0.ids, delivered: delivered, pushed: pushed) }
+            let fresh = entry.messages.filter { $0.isNews || !isTold(thread, account: entry.account, at: $0.at, ids: $0.ids, sound: $0.sound, delivered: delivered, pushed: pushed) }
             // told and put away since: nothing more to say. told and still up: the same notice by name, which a
             // sealed notice does not have, so the one that told stays
             if fresh.isEmpty, entry.isSealed || !delivered.contains(where: { $0.thread == thread }) { continue }
@@ -610,8 +652,12 @@ extension LocalNotices {
         }
         // one sound for all the chats of a burst, at the newest
         let ringer = telling.lastIndex(where: \.rings)
+        let before = readUpTo
         for (index, entry) in telling.enumerated() {
             var notice = entry.burst.notice
+            // read meanwhile, on the way through the chats before it
+            if let read = readUpTo[notice.thread], read != before[notice.thread],
+               Self.unread(entry.burst.messages, from: before[notice.thread], to: read).isEmpty { continue }
             notice.sound = index == ringer
             notice.isRepeat = entry.isRepeat
             await deliver(notice, account: entry.burst.account, at: entry.burst.newest)
@@ -620,6 +666,7 @@ extension LocalNotices {
 
     /// The chat was read: its notices go (ChatNotificationWithdrawal's rule) and the count starts over.
     private func withdraw(_ thread: String) async {
+        readUpTo[thread] = Date()
         sealed[thread] = nil
         walked[thread] = nil
         held[thread] = nil
@@ -629,7 +676,7 @@ extension LocalNotices {
     }
 
     /// AppNoticeFold: the chat's other notices give way, and a message told
-    /// of already (by a push) is shown again without a sound.
+    /// of already (by a push that rang) is shown again without a sound.
     /// The account's push that named no chat gives way to any notice that does.
     /// `at`: the stamp of the message told of, kept so it is rung for once (`AppToldMirror`).
     private func deliver(_ notice: LocalNotice, account: String, at: Date? = nil) async {
@@ -641,7 +688,7 @@ extension LocalNotices {
             let decision = AppNoticeFold.fold(
                 thread: notice.thread, ids: notice.ids, keep: notice.identifier, delivered: await center.delivered()
             )
-            if decision.told != nil { notice.sound = false }
+            if let told = decision.told, told.isLocal || !keeper.pushed().isSilent(notice.thread) { notice.sound = false }
             if !decision.remove.isEmpty { center.remove(decision.remove) }
         }
         logger.log("[notify]", .trace, "local notice", ["thread": notice.thread, "sound": notice.sound ? "1" : "0"])
@@ -667,26 +714,6 @@ extension LocalNotices {
     private static func localPart(_ jid: String) -> String {
         jid.split(separator: "@", maxSplits: 1).first.map(String.init) ?? jid
     }
-}
-
-/// Where LocalNotices reads and keeps what was told of (`AppToldMirror`).
-struct ToldKeeper {
-    /// what the notification service extension noted of the pushes it showed
-    var pushed: @MainActor () -> AppToldMirror
-    var load: @MainActor () -> AppToldMirror
-    var save: @MainActor (AppToldMirror) -> Void
-    var erase: @MainActor () -> Void
-
-    /// nothing outlives the process: the tests', and a preview's
-    static let memory = ToldKeeper(pushed: { AppToldMirror() }, load: { AppToldMirror() }, save: { _ in }, erase: {})
-
-    /// the two files in the app-group container
-    static let files = ToldKeeper(
-        pushed: { AppToldMirror.load(.push) },
-        load: { AppToldMirror.load(.app) },
-        save: { try? $0.save(.app) },
-        erase: { AppToldMirror.erase() }
-    )
 }
 
 /// One notice as LocalNotices posts it.

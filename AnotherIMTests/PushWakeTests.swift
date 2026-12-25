@@ -262,6 +262,22 @@ extension TieredPinGateTests {
         XCTAssertTrue(env.pinGatePassed, "and the return opens them with no prompt")
     }
 
+    /// the store as a wake for a call leaves it, the lock screen over it
+    func testAStartOverWithTheCallTierAloneOpenWithdrawsThePushTargets() async throws {
+        let defaults = UserDefaults.standard
+        let before = defaults.string(forKey: "push.declaredToken.regular")
+        defaults.set("aa11", forKey: "push.declaredToken.regular")
+        defer { defaults.set(before, forKey: "push.declaredToken.regular") }
+        let app = try await wokenApp()
+        let opened = await app.env.unlockToAnswer()
+        XCTAssertTrue(opened)
+        XCTAssertEqual(app.store.status, "call")
+        _ = await app.env.resetStore()
+        let order = app.transport.sentMethods
+        XCTAssertEqual(app.transport.last("push", "remove_target")?.args["acc"], .string(Self.waker))
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "push remove_target")), try XCTUnwrap(order.firstIndex(of: "storage destroy")))
+    }
+
     func testAWakeUpInFrontOpensNothing() async throws {
         let app = try await wokenApp()
         await app.env.handleScenePhase(.active)
@@ -326,6 +342,31 @@ extension TieredPinGateTests {
         await env.lock()
         order = transport.sentMethods
         XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "otr end")), try XCTUnwrap(order.firstIndex(of: "storage lock")))
+        XCTAssertTrue(env.secretsLeft.contains(key))
+    }
+
+    func testARowFromBeforeTheEndDoesNotUndoThatWeLeft() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+        let me = try BareJID("me@example.org")
+        let chat = "ann@example.org/phone"
+        let key = SecretChat.key(me.rawValue, chat)
+        env.heldLiveSecrets = { [(me, chat)] }
+        let answer = transport.onSend
+        let held = HeldFrame()
+        transport.onSend = { frame in
+            if frame.module == "otr", frame.method == "end" { held.frame = frame } else { answer?(frame) }
+        }
+        let ending = Task { await env.endSecretChats() }
+        await waitUntil { held.frame != nil }
+        transport.emit("chatlist", "Item", ["acc": .string(me.rawValue), "item": ["jid": .string(chat), "kind": "secret", "otr_state": "encrypted"]])
+        await waitUntil { await MainActor.run { !env.secretsLeft.contains(key) } }
+        answer?(try XCTUnwrap(held.frame))
+        await ending.value
         XCTAssertTrue(env.secretsLeft.contains(key))
     }
 }

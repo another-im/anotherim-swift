@@ -209,7 +209,7 @@ extension CallsModel {
             saveCallers()
 
         case .messageBlocked(let from, _):
-            strangerRefused(from)
+            strangerRefused(from, account: event.account?.rawValue ?? "")
 
         default:
             break

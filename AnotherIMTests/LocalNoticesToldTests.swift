@@ -102,6 +102,58 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.first?.isRepeat, false)
     }
 
+    private func connected(_ transport: FakeTransport) async {
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        await settle()
+    }
+
+    /// a push, the app opened and online 2.5 s later, and the peer's next message 3 s after that
+    func testAMessageThatComesOnceTheAccountIsOnlineRingsThoughAPushCameJustBefore() async throws {
+        let now = Date()
+        let push = now.addingTimeInterval(-2.5)
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: push)
+        for isUp in [false, true] {
+            let rig = try await gathering(pushed: pushed)
+            let (center, transport) = (rig.center, rig.transport)
+            if isUp { center.shown = [AppNoticeFold.Delivered(identifier: "p", thread: thread, ids: ["m0", "a0"], isLocal: false, date: push)] }
+            await connected(transport)
+            told(transport, 1, ["timestamp": .number((now.timeIntervalSince1970 + 3) * 1_000_000)])
+            await gathered(center)
+            XCTAssertEqual(center.posted.map(\.sound), [true], "the server sends no push for it, the push's notice up: \(isUp)")
+            XCTAssertEqual(center.posted.map(\.isRepeat), [false])
+        }
+    }
+
+    func testWhatAPushToldOfJustBeforeTheAccountCameOnlineStaysQuiet() async throws {
+        let now = Date()
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: now.addingTimeInterval(-4))
+        let rig = try await gathering(pushed: pushed)
+        await connected(rig.transport)
+        // two seconds later than the push by the server's clock
+        told(rig.transport, 1, ["timestamp": .number((now.timeIntervalSince1970 - 2) * 1_000_000)])
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+    }
+
+    /// the server pushes for a session it holds as online while the phone is away
+    func testAPushThatCameWhileTheSessionWasOnlineKeepsItsLead() async throws {
+        let rig = try await gathering()
+        await connected(rig.transport)
+        let push = Date()
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: push)
+        var keeper = ToldKeeper.memory
+        keeper.pushed = { pushed }
+        rig.notices.keeper = keeper
+        // the same session said again moves nothing
+        await connected(rig.transport)
+        told(rig.transport, 1, ["timestamp": .number((push.timeIntervalSince1970 + 5) * 1_000_000)])
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+    }
+
     func testAPushOfAnotherChatTellsNothingOfThisOne() async throws {
         var pushed = AppToldMirror()
         pushed.note("me@example.org|bob@example.org", at: Date(timeIntervalSince1970: Double(Self.base + 100)))
@@ -243,6 +295,66 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|bob@example.org"])
     }
 
+    private func read(_ transport: FakeTransport, upTo offset: Int) {
+        transport.emit("message", "OwnRead", ["acc": "me@example.org", "jid": "ann@example.org", "timestamp": .number(Double(Self.base + offset) * 1_000_000)])
+    }
+
+    func testAReadOfAnOlderMessageLeavesTheNewerOneItsNotice() async throws {
+        let rig = try await gathering()
+        let (center, transport) = (rig.center, rig.transport)
+        told(transport, 1)
+        await gathered(center)
+        told(transport, 2)
+        read(transport, upTo: 1)
+        await gathered(center)
+        XCTAssertEqual(center.posted.map(\.body), ["message 1", "message 2"])
+        XCTAssertEqual(center.posted.map(\.sound), [true, true])
+    }
+
+    func testAReadAmongTheMessagesGatheredLeavesTheOnesAfterIt() async throws {
+        let rig = try await gathering()
+        let (center, transport) = (rig.center, rig.transport)
+        told(transport, 1)
+        told(transport, 2, ["quiet": true])
+        read(transport, upTo: 1)
+        await gathered(center)
+        XCTAssertEqual(center.posted.map(\.body), ["message 2"])
+        XCTAssertEqual(center.posted.map(\.sound), [false], "the one that would ring was read")
+    }
+
+    func testAReadOfAnOlderMessageLeavesWhatAWalkOwesForANewerOne() async throws {
+        let rig = try await gathering()
+        let (center, transport) = (rig.center, rig.transport)
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        for (offset, peer) in [(2, "ann@example.org"), (3, "bob@example.org")] {
+            transport.emit("notify", "Sealed", [
+                "acc": "me@example.org", "chat": .string(peer), "kind": "chat", "encrypted": true, "silent": false,
+                "timestamp": .number(Double(Self.base + offset) * 1_000_000), "id": .string("m\(offset)"), "server_id": .string("a\(offset)")
+            ])
+        }
+        read(transport, upTo: 1)
+        transport.emit("message", "OwnRead", ["acc": "me@example.org", "jid": "bob@example.org", "timestamp": .number(Double(Self.base + 3) * 1_000_000)])
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 2])
+        await gathered(center)
+        XCTAssertEqual(center.posted.map(\.thread), [thread])
+        XCTAssertEqual(center.posted.map(\.sound), [true])
+    }
+
+    func testAChatReadWhileTheOnesBeforeItAreToldIsToldNothing() async throws {
+        let rig = try await gathering()
+        let (center, transport) = (rig.center, rig.transport)
+        told(transport, 1, jid: "bob@example.org")
+        told(transport, 2)
+        told(transport, 3, jid: "eve@example.org")
+        center.whilePosting = { [weak center] in
+            center?.whilePosting = nil
+            self.read(transport, upTo: 2)
+            await settle()
+        }
+        await gathered(center)
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|bob@example.org", "me@example.org|eve@example.org"])
+    }
+
     func testACorrectionOfAMessageToldLongAgoIsStillTold() async throws {
         let rig = try await gathering()
         let (center, transport) = (rig.center, rig.transport)
@@ -254,6 +366,84 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.last?.body, "Edited: it is not")
         XCTAssertEqual(center.posted.last?.sound, false)
         XCTAssertEqual(center.posted.last?.isRepeat, false, "news, though of an old message")
+    }
+
+    private func corrected(_ transport: FakeTransport, _ offset: Int) {
+        told(transport, offset, ["edited": true, "quiet": true, "body": "it is not"])
+    }
+
+    /// libtacky's order for a message read already: the notice, then the read point where it was, then the row
+    func testACorrectionOfAReadMessageIsToldThoughTheReadPointIsSaidAgainAfterIt() async throws {
+        for isKnown in [false, true] {
+            let rig = try await gathering()
+            let (center, transport) = (rig.center, rig.transport)
+            if isKnown { read(transport, upTo: 12) }
+            corrected(transport, 10)
+            read(transport, upTo: 12)
+            await gathered(center)
+            XCTAssertEqual(center.posted.map(\.body), ["Edited: it is not"], "the read point heard before: \(isKnown)")
+            XCTAssertEqual(center.posted.map(\.sound), [false])
+            XCTAssertEqual(center.posted.map(\.isRepeat), [false])
+        }
+    }
+
+    func testCorrectionsOfTwoReadMessagesAreOneNotice() async throws {
+        let rig = try await gathering()
+        for offset in [9, 10] {
+            corrected(rig.transport, offset)
+            read(rig.transport, upTo: 12)
+        }
+        await gathered(rig.center)
+        XCTAssertEqual(rig.center.posted.map(\.ids), [["m10", "a10"]])
+    }
+
+    func testAReadThatMovesThePointAfterACorrectionDropsIt() async throws {
+        let rig = try await gathering()
+        corrected(rig.transport, 10)
+        read(rig.transport, upTo: 12)
+        read(rig.transport, upTo: 13)
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+    }
+
+    func testAReadPastAMessageStillUnreadDropsItsCorrection() async throws {
+        let rig = try await gathering()
+        read(rig.transport, upTo: 5)
+        corrected(rig.transport, 10)
+        read(rig.transport, upTo: 10)
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty, "a mention a correction made of a message not read yet")
+    }
+
+    func testAReadOfANewMessageDropsTheCorrectionGatheredWithIt() async throws {
+        let rig = try await gathering()
+        corrected(rig.transport, 10)
+        told(rig.transport, 20)
+        read(rig.transport, upTo: 20)
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+    }
+
+    func testAReadWhileTheChatsBeforeItAreToldDropsACorrectionOnlyWhenThePointMoves() async throws {
+        for (point, threads) in [(12, 2), (13, 1)] {
+            let rig = try await gathering()
+            let (center, transport) = (rig.center, rig.transport)
+            told(transport, 1, jid: "bob@example.org")
+            corrected(transport, 10)
+            read(transport, upTo: 12)
+            center.whilePosting = { [weak center] in
+                center?.whilePosting = nil
+                self.read(transport, upTo: point)
+                await settle()
+            }
+            await gathered(center)
+            XCTAssertEqual(center.posted.count, threads, "read up to \(point)")
+        }
+    }
+
+    /// the list takes a chat's notices away for any word of its read point, a correction's too
+    func testTheListsWithdrawalIsOverBeforeABurstIsTold() {
+        XCTAssertLessThan(ChatsListViewModel.steadyGap, LocalNotices().burst)
     }
 
     func testWhatWasToldIsKeptAndReadBackByTheNextStart() async throws {
@@ -284,13 +474,14 @@ extension LocalNoticesTests {
     func testTheToldMirrorKeepsTheLatestAndLetsTheOldGo() {
         var mirror = AppToldMirror()
         let now = Date(timeIntervalSince1970: 2_000_000_000)
-        XCTAssertTrue(mirror.note("a|b", at: now))
+        XCTAssertTrue(mirror.note("a|b", at: now, now: now))
         XCTAssertFalse(mirror.note("a|b", at: now.addingTimeInterval(-5)), "an older word changes nothing")
         XCTAssertEqual(mirror.told("a|b"), now)
-        mirror.note("a|old", at: now.addingTimeInterval(-AppToldMirror.kept - 1))
+        let long = now.addingTimeInterval(-AppToldMirror.kept - 1)
+        mirror.note("a|old", at: long, now: long)
         mirror.noteCall("call|a|b|s1", at: now)
         mirror.noteCall("call|a|b|s0", at: now.addingTimeInterval(-AppToldMirror.kept - 1))
-        for index in 0 ..< AppToldMirror.mostChats + 20 { mirror.note("a|c\(index)", at: now.addingTimeInterval(Double(index))) }
+        for index in 0 ..< AppToldMirror.mostChats + 20 { mirror.note("a|c\(index)", at: long, now: now.addingTimeInterval(Double(index))) }
         mirror.prune(now: now)
         XCTAssertNil(mirror.told("a|old"))
         XCTAssertEqual(mirror.chats.count, AppToldMirror.mostChats)
@@ -298,6 +489,115 @@ extension LocalNoticesTests {
         XCTAssertNotNil(mirror.told("a|c\(AppToldMirror.mostChats + 19)"))
         XCTAssertTrue(mirror.toldCall("call|a|b|s1"))
         XCTAssertFalse(mirror.toldCall("call|a|b|s0"))
+    }
+
+    /// an encrypted room on Quiet: the server cannot see the mention, so its push came without a sound
+    func testAMentionASilentPushToldOfRingsOnceItsNoticeUpOrPutAway() async throws {
+        let push = Date(timeIntervalSince1970: Double(Self.base + 100))
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: push, rings: false)
+        for isUp in [false, true] {
+            let rig = try await gathering(pushed: pushed)
+            let (center, transport) = (rig.center, rig.transport)
+            if isUp { center.shown = [AppNoticeFold.Delivered(identifier: "p", thread: thread, ids: ["m99", "a99"], isLocal: false, date: push)] }
+            told(transport, 99, ["mention": true, "quiet": true])
+            await gathered(center)
+            XCTAssertEqual(center.posted.map(\.sound), [true], "the push's notice up: \(isUp)")
+            XCTAssertEqual(center.posted.map(\.isRepeat), [false])
+            // the archive tells of it again: it rang
+            center.shown = []
+            told(transport, 99, ["mention": true, "quiet": true])
+            await gathered(center)
+            XCTAssertEqual(center.posted.count, 1)
+        }
+    }
+
+    func testAQuietMessageASilentPushToldOfStaysQuiet() async throws {
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: Date(timeIntervalSince1970: Double(Self.base + 100)), rings: false)
+        let rig = try await gathering(pushed: pushed)
+        told(rig.transport, 99, ["quiet": true])
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+    }
+
+    func testAMentionAPushRangForStaysQuietThoughASilentPushCameAfter() async throws {
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: Date(timeIntervalSince1970: Double(Self.base + 50)))
+        pushed.note(thread, at: Date(timeIntervalSince1970: Double(Self.base + 100)), rings: false)
+        let rig = try await gathering(pushed: pushed)
+        told(rig.transport, 49, ["mention": true])
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+        told(rig.transport, 99, ["mention": true])
+        await gathered(rig.center)
+        XCTAssertEqual(rig.center.posted.map(\.sound), [true])
+    }
+
+    func testTheToldMirrorKeepsUpToWhenAChatWasRungFor() {
+        var mirror = AppToldMirror()
+        let at = Date(timeIntervalSince1970: 2_000_000_000)
+        mirror.note("a|b", at: at, now: at)
+        XCTAssertFalse(mirror.isSilent("a|b"))
+        XCTAssertEqual(mirror.rang("a|b"), at)
+        mirror.note("a|b", at: at.addingTimeInterval(5), rings: false, now: at)
+        mirror.note("a|b", at: at.addingTimeInterval(9), rings: false, now: at)
+        XCTAssertTrue(mirror.isSilent("a|b"))
+        XCTAssertEqual(mirror.rang("a|b"), at, "the last that rang")
+        XCTAssertEqual(mirror.told("a|b"), at.addingTimeInterval(9))
+        mirror.note("a|b", at: at.addingTimeInterval(12), now: at)
+        XCTAssertFalse(mirror.isSilent("a|b"))
+        XCTAssertEqual(mirror.rang("a|b"), at.addingTimeInterval(12))
+    }
+
+    func testAnAccountRemovedLeavesNothingOfWhatWasToldOfIt() async throws {
+        var mirror = AppToldMirror()
+        for account in ["me@example.org", "me@example.org.uk"] {
+            mirror.note("\(account)|ann@example.org", at: Date(), rings: false)
+            mirror.noteCall("call|\(account)|ann@example.org|s1", at: Date())
+        }
+        let rig = try await gathering()
+        var kept = mirror
+        var forgotten: [String] = []
+        var keeper = ToldKeeper.memory
+        keeper.load = { mirror }
+        keeper.save = { kept = $0 }
+        keeper.forgetPushed = { forgotten.append($0) }
+        rig.notices.keeper = keeper
+        rig.transport.emit("account", "Removed", ["acc": "me@example.org"])
+        await settle()
+        XCTAssertEqual(forgotten, ["me@example.org"])
+        XCTAssertEqual(Array(kept.chats.keys), ["me@example.org.uk|ann@example.org"])
+        XCTAssertEqual(Array(kept.noted.keys), ["me@example.org.uk|ann@example.org"])
+        XCTAssertEqual(Array(kept.rung.keys), ["me@example.org.uk|ann@example.org"])
+        XCTAssertEqual(Array(kept.calls.keys), ["call|me@example.org.uk|ann@example.org|s1"])
+    }
+
+    func testAMessageUnreadForOverAMonthIsRungForOnceNotAtEachLaunch() async throws {
+        var kept = AppToldMirror()
+        var sounds: [Bool] = []
+        for _ in 1 ... 3 {
+            let rig = try await gathering()
+            var keeper = ToldKeeper.memory
+            keeper.load = { kept }
+            keeper.save = { kept = $0 }
+            rig.notices.keeper = keeper
+            told(rig.transport, -31 * 24 * 3600)
+            await gathered(rig.center)
+            sounds += rig.center.posted.map(\.sound)
+        }
+        XCTAssertEqual(sounds, [true])
+    }
+
+    func testAToldMirrorFromBeforeItNotedWhenIsReadAndPrunedByTheMessagesTime() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        var mirror = try JSONDecoder().decode(AppToldMirror.self, from: Data(#"{"chats":{"a|b":1999999000,"a|old":5},"calls":{"c":1999999000}}"#.utf8))
+        mirror.prune(now: now)
+        XCTAssertEqual(mirror.told("a|b"), Date(timeIntervalSince1970: 1_999_999_000))
+        XCTAssertNil(mirror.told("a|old"))
+        XCTAssertTrue(mirror.toldCall("c"))
+        let again = try JSONDecoder().decode(AppToldMirror.self, from: JSONEncoder().encode(mirror))
+        XCTAssertEqual(again, mirror)
     }
 
     func testAToldMirrorFromBeforeTheCallsIsRead() throws {

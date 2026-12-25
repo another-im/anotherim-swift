@@ -489,6 +489,22 @@ extension CallRingTests {
         XCTAssertFalse(model.hasLiveCall)
     }
 
+    func testAStrangerRefusedOnOneAccountStopsNoRingOfAnother() async throws {
+        let callKit = FakeCallKit()
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
+        let rang = await model.reportIncomingVoIPPush(push("tk-o"))
+        XCTAssertTrue(rang)
+        let blocked: TackyArgs = ["acc": "other@example.org", "from": .string(contact.rawValue), "reason": "stranger"]
+        transport.emit("message", "Blocked", blocked)
+        await settle()
+        XCTAssertTrue(model.hasCallKitCall)
+
+        // a push of a server that does not name the account may be for any
+        model.pendingVoIPPushes["tk-o"]?.account = ""
+        transport.emit("message", "Blocked", blocked)
+        await waitUntil { await MainActor.run { !model.hasCallKitCall } }
+    }
+
     /// libtacky 1.5 starts the session itself with a device that answers no propose: its connection is made, then it rings
     func testACallStartedWithTheDeviceDirectlyRingsOnceItSaysSo() async throws {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue], startSid: "tk-out")

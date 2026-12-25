@@ -184,6 +184,8 @@ final class AppEnvironment: ObservableObject {
     private var pushWakes = 0
     /// the lock after a background wake, while it is at work (`relockAfterBackgroundWake`)
     private var relock: Task<Void, Never>?
+    /// the lock (`lock`) while the backend is at it: the person's unlock waits for its end
+    private var locking: Task<Void, Never>?
     /// how long after the way out the messages close (`awayCloseDelay`); shorter in the tests
     var awayCloseWait: Duration = AppEnvironment.awayCloseDelay
     /// the time the call's last stanzas are given to go out before the sockets drop; none in the tests
@@ -948,6 +950,7 @@ extension AppEnvironment {
     /// unsplit store is split right after (`onSplitting` lets the PIN screen
     /// say so: every account's store is re-encrypted).
     func unlock(pin: String, onSplitting: (() -> Void)? = nil) async -> PinUnlockResult {
+        await locking?.value
         personUnlocking = true
         defer { personUnlocking = false }
         do {
@@ -1019,6 +1022,11 @@ extension AppEnvironment {
     /// cancelled the sheet.
     @discardableResult
     func unlockWithDevice(onSplitting: (() -> Void)? = nil) async -> String? {
+        if let locking {
+            await locking.value
+            // the screen that asked is gone: the one in its place asks
+            guard !Task.isCancelled else { return "" }
+        }
         let context = LAContext()
         personUnlocking = true
         defer { personUnlocking = false }
@@ -1265,9 +1273,24 @@ extension AppEnvironment {
         Task { await syncPushRegistrations() }
     }
 
-    /// Lock now: the backend drops every session and the key.
+    /// Lock now: the backend drops every session and the key. The lock screen comes first, as the backend may be long.
     func lock() async {
+        if let locking {
+            await locking.value
+            return
+        }
         pinGatePassed = false
+        rootState = .locked
+        clientScopeRevision &+= 1
+        let task = Task {
+            await lockNow()
+            locking = nil
+        }
+        locking = task
+        await task.value
+    }
+
+    private func lockNow() async {
         autolockAsk?.cancel()
         autolockAsk = nil
         mainKeyHold.drop()
@@ -1282,7 +1305,6 @@ extension AppEnvironment {
         }
         avatars.removeAll()
         await refreshAppState()
-        clientScopeRevision &+= 1
     }
 
     /// What the app keeps of the store's beside it, which a start over must not leave behind: the
@@ -2996,7 +3018,6 @@ extension AppEnvironment {
         guard pinGatePassed, calls?.hasLiveCall != true else { return }
         if seconds == nil {
             logger.log("[storage]", .warn, "no answer about the auto-lock: locked")
-            rootState = .locked
         }
         await lock()
     }
@@ -3027,7 +3048,6 @@ extension AppEnvironment {
                 logger.log("[storage]", .warn, "no answer about the auto-lock: locked")
             }
             guard calls?.hasLiveCall != true else { return }
-            if info == nil { rootState = .locked }
             await lock()
         }
     }

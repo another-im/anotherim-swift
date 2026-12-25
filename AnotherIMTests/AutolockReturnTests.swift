@@ -107,6 +107,59 @@ extension TieredPinGateTests {
         XCTAssertEqual(app.env.rootState, .locked)
     }
 
+    /// `storage lock` held back, and what is to answer it
+    private func holdingTheLock(_ transport: FakeTransport) -> (held: HeldStatus, answer: (@Sendable (FakeTransport.SentFrame) -> Void)?) {
+        let answer = transport.onSend
+        let held = HeldStatus()
+        transport.onSend = { frame in
+            if frame.module == "storage", frame.method == "lock", held.frame == nil { held.frame = frame } else { answer?(frame) }
+        }
+        return (held, answer)
+    }
+
+    func testPastTheDelayTheLockScreenComesBeforeTheBackendHasLockedAndAnUnlockWaitsForIt() async throws {
+        let app = await comeBack(.seconds(1), known: 1, away: .milliseconds(1100))
+        let (env, transport) = (app.env, app.transport)
+        let (held, answer) = holdingTheLock(transport)
+        let back = Task { await env.handleScenePhase(.active) }
+        await waitUntil { held.frame != nil }
+        XCTAssertEqual(env.rootState, .locked)
+        XCTAssertFalse(env.pinGatePassed)
+
+        let unlocking = Task { await env.unlockWithDevice() }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(transport.calls("storage", "unlock").count, 0, "not before the store is locked")
+        XCTAssertFalse(env.pinGatePassed)
+        answer?(try XCTUnwrap(held.frame))
+        let refusal = await unlocking.value
+        await back.value
+        XCTAssertNil(refusal)
+        XCTAssertEqual(app.store.status, "unlocked")
+        XCTAssertTrue(env.pinGatePassed)
+        XCTAssertNotEqual(env.rootState, .locked)
+    }
+
+    func testADelayTheBackendSaysShorterShowsTheLockScreenBeforeItHasLocked() async throws {
+        let app = await comeBack(.seconds(1), known: 60, away: .milliseconds(1100))
+        let (held, answer) = holdingTheLock(app.transport)
+        await app.env.handleScenePhase(.active)
+        await waitUntil { held.frame != nil }
+        XCTAssertEqual(app.env.rootState, .locked)
+        answer?(try XCTUnwrap(held.frame))
+        await waitUntil { app.store.status == "locked" }
+    }
+
+    func testALockTheBackendRefusesEndsLocked() async throws {
+        let app = await comeBack(.seconds(1), known: 1, away: .milliseconds(1100))
+        let (held, _) = holdingTheLock(app.transport)
+        let back = Task { await app.env.handleScenePhase(.active) }
+        await waitUntil { held.frame != nil }
+        app.transport.fail(try XCTUnwrap(held.frame?.token), "busy")
+        await back.value
+        XCTAssertEqual(app.env.rootState, .locked)
+        XCTAssertFalse(app.env.pinGatePassed)
+    }
+
     func testABackendThatRefusesTheQuestionBesideTheReturnLocks() async {
         let app = await comeBack(.refused, known: 60)
         let env = app.env

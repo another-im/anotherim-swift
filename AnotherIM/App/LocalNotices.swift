@@ -86,6 +86,9 @@ final class LocalNotices {
     private var occupantIDs: [String: String] = [:]
     /// per account, when a message of its was last judged here: told, left out for its mute, or read on another device
     private var judged: [String: ContinuousClock.Instant] = [:]
+    /// the accounts online now, and per account when its session last came online
+    private var online: Set<String> = []
+    private var onlineSince: [String: Date] = [:]
     /// the accounts whose archive walk runs
     private var walking: Set<String> = []
     /// per thread, the notice a walk owes the chat once it ends
@@ -153,14 +156,11 @@ final class LocalNotices {
         case .notify, .notifySealed, .notifySealedRead, .notifyMissedCall, .messageOwnRead, .otrRequest:
             return true
 
-        case .chatListItem, .chatListRemove, .accountRemoved, .storageDestroyed:
+        case .chatListItem, .chatListRemove, .accountRemoved, .storageDestroyed, .connectionState:
             return true
 
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
             return jid.isEmpty
-
-        case .connectionState(let state):
-            return !state.permitsOnlineActions
 
         case .messageNew(_, let message):
             return !message.isOutgoing && !message.occupantID.isEmpty
@@ -221,15 +221,24 @@ final class LocalNotices {
         case .messageCatchupStarted:
             if let account = event.account { walking.insert(Self.key(account.rawValue)) }
 
+        case .connectionState(let state) where state.permitsOnlineActions:
+            // said again by a pull too: only the first is when it came
+            guard let account = event.account, online.insert(Self.key(account.rawValue)).inserted else { return }
+            onlineSince[Self.key(account.rawValue)] = Date()
+
         case .messageCatchupDone, .connectionState:
             // a walk a drop cut off says no more: what it told is told now
-            guard let account = event.account, walking.remove(Self.key(account.rawValue)) != nil else { return }
+            guard let account = event.account else { return }
+            if case .connectionState = event.kind { online.remove(Self.key(account.rawValue)) }
+            guard walking.remove(Self.key(account.rawValue)) != nil else { return }
             await tellWalked(account: account.rawValue)
 
         case .accountRemoved:
             if let account = event.account {
                 chats[Self.key(account.rawValue)] = nil
                 judged[Self.key(account.rawValue)] = nil
+                online.remove(Self.key(account.rawValue))
+                onlineSince[Self.key(account.rawValue)] = nil
                 walking.remove(Self.key(account.rawValue))
                 walked = walked.filter { Self.key($0.value.account) != Self.key(account.rawValue) }
                 held = held.filter { Self.key($0.value.account) != Self.key(account.rawValue) }
@@ -240,6 +249,8 @@ final class LocalNotices {
             sealed = [:]
             occupantIDs = [:]
             judged = [:]
+            online = []
+            onlineSince = [:]
             walking = []
             walked = [:]
             held = [:]
@@ -530,7 +541,7 @@ extension LocalNotices {
             // read meanwhile, on the way through the chats before it
             guard walked[thread] != nil else { continue }
             walked[thread] = nil
-            if isTold(thread, at: entry.at, ids: [], delivered: delivered, pushed: pushed, here: false) { continue }
+            if isTold(thread, account: entry.account, at: entry.at, ids: [], delivered: delivered, pushed: pushed, here: false) { continue }
             var notice = entry.notice
             if toldHere.told(thread).map({ entry.at <= $0 }) == true { notice.sound = false }
             await deliver(notice, account: entry.account, at: entry.at)
@@ -541,16 +552,24 @@ extension LocalNotices {
     /// that a push brought no earlier than it, by a push since, whose notice may be gone (the extension notes when
     /// it showed one), or (`here`) by a notice of this app's. A push's time is this clock's and a message's stamp
     /// the server's, hence `pushLead`.
-    private func isTold(_ thread: String, at: Date?, ids: [String], delivered: [AppNoticeFold.Delivered], pushed: AppToldMirror, here: Bool = true) -> Bool {
+    private func isTold(
+        _ thread: String, account: String, at: Date?, ids: [String], delivered: [AppNoticeFold.Delivered], pushed: AppToldMirror, here: Bool = true
+    ) -> Bool {
         let wanted = Set(ids.filter { !$0.isEmpty })
         if !wanted.isEmpty, delivered.contains(where: { $0.thread == thread && !wanted.isDisjoint(with: $0.ids) }) { return true }
         guard let at else { return false }
         if here, let told = toldHere.told(thread), at <= told { return true }
-        if let told = pushed.told(thread), told.timeIntervalSince(at) >= -Self.pushLead { return true }
+        if let told = pushed.told(thread), isAbout(at, push: told, account: account) { return true }
         return delivered.contains { shown in
             guard shown.thread == thread, !shown.isLocal, let date = shown.date else { return false }
-            return date.timeIntervalSince(at) >= -Self.pushLead
+            return isAbout(at, push: date, account: account)
         }
+    }
+
+    /// a session online gets its messages itself: a push from before it came online is about none stamped since
+    private func isAbout(_ message: Date, push: Date, account: String) -> Bool {
+        if let since = onlineSince[Self.key(account)], push < since, message > since { return false }
+        return push.timeIntervalSince(message) >= -Self.pushLead
     }
 
     // MARK: A burst
@@ -602,7 +621,7 @@ extension LocalNotices {
         held = [:]
         var telling: [Telling] = []
         for (thread, entry) in due {
-            let fresh = entry.messages.filter { $0.isNews || !isTold(thread, at: $0.at, ids: $0.ids, delivered: delivered, pushed: pushed) }
+            let fresh = entry.messages.filter { $0.isNews || !isTold(thread, account: entry.account, at: $0.at, ids: $0.ids, delivered: delivered, pushed: pushed) }
             // told and put away since: nothing more to say. told and still up: the same notice by name, which a
             // sealed notice does not have, so the one that told stays
             if fresh.isEmpty, entry.isSealed || !delivered.contains(where: { $0.thread == thread }) { continue }

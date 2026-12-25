@@ -102,6 +102,58 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.first?.isRepeat, false)
     }
 
+    private func connected(_ transport: FakeTransport) async {
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        await settle()
+    }
+
+    /// a push, the app opened and online 2.5 s later, and the peer's next message 3 s after that
+    func testAMessageThatComesOnceTheAccountIsOnlineRingsThoughAPushCameJustBefore() async throws {
+        let now = Date()
+        let push = now.addingTimeInterval(-2.5)
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: push)
+        for isUp in [false, true] {
+            let rig = try await gathering(pushed: pushed)
+            let (center, transport) = (rig.center, rig.transport)
+            if isUp { center.shown = [AppNoticeFold.Delivered(identifier: "p", thread: thread, ids: ["m0", "a0"], isLocal: false, date: push)] }
+            await connected(transport)
+            told(transport, 1, ["timestamp": .number((now.timeIntervalSince1970 + 3) * 1_000_000)])
+            await gathered(center)
+            XCTAssertEqual(center.posted.map(\.sound), [true], "the server sends no push for it, the push's notice up: \(isUp)")
+            XCTAssertEqual(center.posted.map(\.isRepeat), [false])
+        }
+    }
+
+    func testWhatAPushToldOfJustBeforeTheAccountCameOnlineStaysQuiet() async throws {
+        let now = Date()
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: now.addingTimeInterval(-4))
+        let rig = try await gathering(pushed: pushed)
+        await connected(rig.transport)
+        // two seconds later than the push by the server's clock
+        told(rig.transport, 1, ["timestamp": .number((now.timeIntervalSince1970 - 2) * 1_000_000)])
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+    }
+
+    /// the server pushes for a session it holds as online while the phone is away
+    func testAPushThatCameWhileTheSessionWasOnlineKeepsItsLead() async throws {
+        let rig = try await gathering()
+        await connected(rig.transport)
+        let push = Date()
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: push)
+        var keeper = ToldKeeper.memory
+        keeper.pushed = { pushed }
+        rig.notices.keeper = keeper
+        // the same session said again moves nothing
+        await connected(rig.transport)
+        told(rig.transport, 1, ["timestamp": .number((push.timeIntervalSince1970 + 5) * 1_000_000)])
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+    }
+
     func testAPushOfAnotherChatTellsNothingOfThisOne() async throws {
         var pushed = AppToldMirror()
         pushed.note("me@example.org|bob@example.org", at: Date(timeIntervalSince1970: Double(Self.base + 100)))

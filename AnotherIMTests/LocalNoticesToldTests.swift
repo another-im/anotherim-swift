@@ -295,6 +295,51 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|bob@example.org"])
     }
 
+    private func read(_ transport: FakeTransport, upTo offset: Int) {
+        transport.emit("message", "OwnRead", ["acc": "me@example.org", "jid": "ann@example.org", "timestamp": .number(Double(Self.base + offset) * 1_000_000)])
+    }
+
+    func testAReadOfAnOlderMessageLeavesTheNewerOneItsNotice() async throws {
+        let rig = try await gathering()
+        let (center, transport) = (rig.center, rig.transport)
+        told(transport, 1)
+        await gathered(center)
+        told(transport, 2)
+        read(transport, upTo: 1)
+        await gathered(center)
+        XCTAssertEqual(center.posted.map(\.body), ["message 1", "message 2"])
+        XCTAssertEqual(center.posted.map(\.sound), [true, true])
+    }
+
+    func testAReadAmongTheMessagesGatheredLeavesTheOnesAfterIt() async throws {
+        let rig = try await gathering()
+        let (center, transport) = (rig.center, rig.transport)
+        told(transport, 1)
+        told(transport, 2, ["quiet": true])
+        read(transport, upTo: 1)
+        await gathered(center)
+        XCTAssertEqual(center.posted.map(\.body), ["message 2"])
+        XCTAssertEqual(center.posted.map(\.sound), [false], "the one that would ring was read")
+    }
+
+    func testAReadOfAnOlderMessageLeavesWhatAWalkOwesForANewerOne() async throws {
+        let rig = try await gathering()
+        let (center, transport) = (rig.center, rig.transport)
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        for (offset, peer) in [(2, "ann@example.org"), (3, "bob@example.org")] {
+            transport.emit("notify", "Sealed", [
+                "acc": "me@example.org", "chat": .string(peer), "kind": "chat", "encrypted": true, "silent": false,
+                "timestamp": .number(Double(Self.base + offset) * 1_000_000), "id": .string("m\(offset)"), "server_id": .string("a\(offset)")
+            ])
+        }
+        read(transport, upTo: 1)
+        transport.emit("message", "OwnRead", ["acc": "me@example.org", "jid": "bob@example.org", "timestamp": .number(Double(Self.base + 3) * 1_000_000)])
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 2])
+        await gathered(center)
+        XCTAssertEqual(center.posted.map(\.thread), [thread])
+        XCTAssertEqual(center.posted.map(\.sound), [true])
+    }
+
     func testACorrectionOfAMessageToldLongAgoIsStillTold() async throws {
         let rig = try await gathering()
         let (center, transport) = (rig.center, rig.transport)

@@ -197,14 +197,16 @@ final class LocalNotices {
             // the call tier names a private message read elsewhere by its room alone: what it told of the room's people goes too
             for told in [thread] + sealed.keys.filter({ $0.hasPrefix(thread + "/") }) { await withdraw(told) }
 
-        case .messageOwnRead(let jid, _):
-            // the notices go with the list's withdrawal; the count starts over
+        case .messageOwnRead(let jid, let timestamp):
+            // the notices go with the list's withdrawal; the count starts over. what came after the read point is still told
             guard let account = event.account else { return }
             let chat = ChatEntry.stripJoin(jid)
             let thread = AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate(chat, account: account.rawValue))
+            let read = timestamp > 0 ? Self.date(microseconds: timestamp) : .distantFuture
             sealed[thread] = nil
-            walked[thread] = nil
-            held[thread] = nil
+            if let entry = walked[thread], entry.at <= read { walked[thread] = nil }
+            held[thread]?.messages.removeAll { ($0.at ?? .distantPast) <= read }
+            if held[thread]?.messages.isEmpty == true { held[thread] = nil }
 
         case .chatListItem(let entry):
             guard let account = event.account else { return }

@@ -191,6 +191,37 @@ extension TieredPinGateTests {
         XCTAssertTrue(env.pinGatePassed)
     }
 
+    /// frozen with the request out, the app heard it run out of time, and the backend closed the messages all the same
+    func testMessagesThatClosedThoughTheCloseFailedOpenAgainOnTheReturn() async {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+        let before = env.rootState
+        let answer = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token, frame.module == "storage", frame.method == "close_main", !frame.args["cancel"].boolValue else {
+                answer?(frame)
+                return
+            }
+            if transport.calls("storage", "close_main").count > 1 { _ = store.reply(frame) }
+            transport.fail(token, "timeout")
+        }
+        await env.closeMainWhileAway()
+        XCTAssertEqual(store.status, "unlocked")
+        await env.closeMainWhileAway()
+        XCTAssertEqual(transport.calls("storage", "close_main").count, 2, "one that did not close is asked for again")
+        XCTAssertEqual(store.status, "call")
+
+        await env.reopenAfterAway()
+        XCTAssertEqual(store.status, "unlocked")
+        XCTAssertEqual(presence.prompts.count, 1, "no second sheet")
+        XCTAssertTrue(env.pinGatePassed)
+        XCTAssertEqual(env.rootState, before)
+    }
+
     /// the same with the store's answers in time and the wait at the last step before the request, a secret chat's end
     func testACloseStillEndingASecretChatWhenThePersonReturnsIsDropped() async throws {
         let store = TieredStore(status: "locked", split: true)

@@ -2845,7 +2845,9 @@ extension AppEnvironment {
                 logger.log("[storage]", .info, "the messages close once nothing is in the way", ["pending": reply.pending ?? ""])
             }
         } catch {
-            closedWhileAway = false
+            // a request that ran out of time may still be done: the return opens the messages again unless the store says
+            // they are open
+            if (try? await runtime.api.storageStatus()) == .unlocked { closedWhileAway = false }
             logger.log("[storage]", .warn, "the messages did not close while away", error: error)
         }
     }

@@ -95,6 +95,8 @@ final class LocalNotices {
     private var walked: [String: Walked] = [:]
     /// per thread, what a burst of `<Notify>` owes the chat
     private var held: [String: Burst] = [:]
+    /// per thread, up to when it was last read, for a burst that is being told
+    private var readUpTo: [String: Date] = [:]
     private var holdTask: Task<Void, Never>?
     /// what this app's notices told of
     private var toldHere = AppToldMirror()
@@ -203,6 +205,7 @@ final class LocalNotices {
             let chat = ChatEntry.stripJoin(jid)
             let thread = AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate(chat, account: account.rawValue))
             let read = timestamp > 0 ? Self.date(microseconds: timestamp) : .distantFuture
+            readUpTo[thread] = read
             sealed[thread] = nil
             if let entry = walked[thread], entry.at <= read { walked[thread] = nil }
             held[thread]?.messages.removeAll { ($0.at ?? .distantPast) <= read }
@@ -250,6 +253,7 @@ final class LocalNotices {
             chats = [:]
             sealed = [:]
             occupantIDs = [:]
+            readUpTo = [:]
             judged = [:]
             online = []
             onlineSince = [:]
@@ -634,8 +638,11 @@ extension LocalNotices {
         }
         // one sound for all the chats of a burst, at the newest
         let ringer = telling.lastIndex(where: \.rings)
+        let before = readUpTo
         for (index, entry) in telling.enumerated() {
             var notice = entry.burst.notice
+            // read meanwhile, on the way through the chats before it
+            if let read = readUpTo[notice.thread], read != before[notice.thread], entry.burst.newest ?? .distantPast <= read { continue }
             notice.sound = index == ringer
             notice.isRepeat = entry.isRepeat
             await deliver(notice, account: entry.burst.account, at: entry.burst.newest)
@@ -644,6 +651,7 @@ extension LocalNotices {
 
     /// The chat was read: its notices go (ChatNotificationWithdrawal's rule) and the count starts over.
     private func withdraw(_ thread: String) async {
+        readUpTo[thread] = Date()
         sealed[thread] = nil
         walked[thread] = nil
         held[thread] = nil

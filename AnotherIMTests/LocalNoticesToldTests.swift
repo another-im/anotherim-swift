@@ -340,6 +340,21 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.map(\.sound), [true])
     }
 
+    func testAChatReadWhileTheOnesBeforeItAreToldIsToldNothing() async throws {
+        let rig = try await gathering()
+        let (center, transport) = (rig.center, rig.transport)
+        told(transport, 1, jid: "bob@example.org")
+        told(transport, 2)
+        told(transport, 3, jid: "eve@example.org")
+        center.whilePosting = { [weak center] in
+            center?.whilePosting = nil
+            self.read(transport, upTo: 2)
+            await settle()
+        }
+        await gathered(center)
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|bob@example.org", "me@example.org|eve@example.org"])
+    }
+
     func testACorrectionOfAMessageToldLongAgoIsStillTold() async throws {
         let rig = try await gathering()
         let (center, transport) = (rig.center, rig.transport)

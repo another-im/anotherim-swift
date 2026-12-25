@@ -13,8 +13,11 @@ final class LocalNoticesTests: XCTestCase {
         var removed: [String] = []
         /// when the notices it posts say they came
         var today: Date?
+        /// what happens while a notice is on its way
+        var whilePosting: (() async -> Void)?
 
         func post(_ notice: LocalNotice) async {
+            await whilePosting?()
             posted.append(notice)
             shown.removeAll { $0.identifier == notice.identifier }
             shown.append(AppNoticeFold.Delivered(

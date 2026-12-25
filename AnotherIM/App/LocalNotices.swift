@@ -300,29 +300,6 @@ final class LocalNotices {
         chats[Self.key(account)]?[AppPushThread.chatJID(jid)]
     }
 
-    /// whether `jid` is a room's occupant, by the list's room, else the mute mirror's, or a secret chat
-    private func isPrivate(_ jid: String, account: String) -> Bool {
-        isSecret(jid, account: account) || AppPushThread.isPrivate(jid) { chat(account: account, jid: $0)?.isRoom ?? mutes().isRoom($0) }
-    }
-
-    private func isSecret(_ jid: String, account: String) -> Bool {
-        chat(account: account, jid: jid)?.kind == "secret"
-    }
-
-    private static func secretThread(_ account: String, _ jid: String) -> String {
-        AppPushThread.identifier(account: account, chat: jid, isPrivate: true)
-    }
-
-    /// by the room, not the chat: a nick change moves a private message to another address before its notice, which
-    /// comes without `message_id` then
-    private static func messageKey(_ account: String, _ jid: String, _ timestamp: Int64) -> String {
-        "\(key(account))|\(key(RoomAddress.room(jid)))|\(timestamp)"
-    }
-
-    private static func key(_ jid: String) -> String {
-        jid.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-
     // MARK: What is told
 
     private func post(_ event: TackyTypes.NotifyNotifyEvent) async {
@@ -466,6 +443,29 @@ final class LocalNotices {
 // MARK: How it is told
 
 extension LocalNotices {
+    /// whether `jid` is a room's occupant, by the list's room, else the mute mirror's, or a secret chat
+    private func isPrivate(_ jid: String, account: String) -> Bool {
+        isSecret(jid, account: account) || AppPushThread.isPrivate(jid) { chat(account: account, jid: $0)?.isRoom ?? mutes().isRoom($0) }
+    }
+
+    private func isSecret(_ jid: String, account: String) -> Bool {
+        chat(account: account, jid: jid)?.kind == "secret"
+    }
+
+    private static func secretThread(_ account: String, _ jid: String) -> String {
+        AppPushThread.identifier(account: account, chat: jid, isPrivate: true)
+    }
+
+    /// by the room, not the chat: a nick change moves a private message to another address before its notice, which
+    /// comes without `message_id` then
+    private static func messageKey(_ account: String, _ jid: String, _ timestamp: Int64) -> String {
+        "\(key(account))|\(key(RoomAddress.room(jid)))|\(timestamp)"
+    }
+
+    private static func key(_ jid: String) -> String {
+        jid.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
     /// js `onSecretRequest`: a contact muted asks without a notice
     private func postRequest(account: String, jid: String) async {
         let mirror = mutes()
@@ -702,33 +702,6 @@ extension LocalNotices {
     private static func localPart(_ jid: String) -> String {
         jid.split(separator: "@", maxSplits: 1).first.map(String.init) ?? jid
     }
-}
-
-/// Where LocalNotices reads and keeps what was told of (`AppToldMirror`).
-struct ToldKeeper {
-    /// what the notification service extension noted of the pushes it showed
-    var pushed: @MainActor () -> AppToldMirror
-    var load: @MainActor () -> AppToldMirror
-    var save: @MainActor (AppToldMirror) -> Void
-    /// an account removed: its chats go from the extension's note too
-    var forgetPushed: @MainActor (_ account: String) -> Void
-    var erase: @MainActor () -> Void
-
-    /// nothing outlives the process: the tests', and a preview's
-    static let memory = ToldKeeper(pushed: { AppToldMirror() }, load: { AppToldMirror() }, save: { _ in }, forgetPushed: { _ in }, erase: {})
-
-    /// the two files in the app-group container
-    static let files = ToldKeeper(
-        pushed: { AppToldMirror.load(.push) },
-        load: { AppToldMirror.load(.app) },
-        save: { try? $0.save(.app) },
-        forgetPushed: { account in
-            var pushed = AppToldMirror.load(.push)
-            pushed.forget(account: account)
-            try? pushed.save(.push)
-        },
-        erase: { AppToldMirror.erase() }
-    )
 }
 
 /// One notice as LocalNotices posts it.

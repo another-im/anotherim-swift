@@ -76,6 +76,15 @@ struct AppToldMirror: Codable, Equatable, Sendable {
         calls[identifier] = date.timeIntervalSince1970
     }
 
+    /// What was told of `account`'s chats and calls goes with it.
+    mutating func forget(account: String) {
+        let own = AppPushThread.identifier(account: account, chat: "")
+        chats = chats.filter { !$0.key.hasPrefix(own) }
+        noted = noted.filter { !$0.key.hasPrefix(own) }
+        rung = rung.filter { !$0.key.hasPrefix(own) }
+        calls = calls.filter { !$0.key.hasPrefix("call|" + own) }
+    }
+
     /// The old entries go, and the oldest of too many.
     mutating func prune(now: Date) {
         let floor = now.timeIntervalSince1970 - Self.kept

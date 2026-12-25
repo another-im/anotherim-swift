@@ -472,6 +472,29 @@ extension LocalNoticesTests {
         XCTAssertEqual(mirror.rang("a|b"), at.addingTimeInterval(12))
     }
 
+    func testAnAccountRemovedLeavesNothingOfWhatWasToldOfIt() async throws {
+        var mirror = AppToldMirror()
+        for account in ["me@example.org", "me@example.org.uk"] {
+            mirror.note("\(account)|ann@example.org", at: Date(), rings: false)
+            mirror.noteCall("call|\(account)|ann@example.org|s1", at: Date())
+        }
+        let rig = try await gathering()
+        var kept = mirror
+        var forgotten: [String] = []
+        var keeper = ToldKeeper.memory
+        keeper.load = { mirror }
+        keeper.save = { kept = $0 }
+        keeper.forgetPushed = { forgotten.append($0) }
+        rig.notices.keeper = keeper
+        rig.transport.emit("account", "Removed", ["acc": "me@example.org"])
+        await settle()
+        XCTAssertEqual(forgotten, ["me@example.org"])
+        XCTAssertEqual(Array(kept.chats.keys), ["me@example.org.uk|ann@example.org"])
+        XCTAssertEqual(Array(kept.noted.keys), ["me@example.org.uk|ann@example.org"])
+        XCTAssertEqual(Array(kept.rung.keys), ["me@example.org.uk|ann@example.org"])
+        XCTAssertEqual(Array(kept.calls.keys), ["call|me@example.org.uk|ann@example.org|s1"])
+    }
+
     func testAMessageUnreadForOverAMonthIsRungForOnceNotAtEachLaunch() async throws {
         var kept = AppToldMirror()
         var sounds: [Bool] = []

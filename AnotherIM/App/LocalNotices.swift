@@ -205,11 +205,14 @@ final class LocalNotices {
             let chat = ChatEntry.stripJoin(jid)
             let thread = AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate(chat, account: account.rawValue))
             let read = timestamp > 0 ? Self.date(microseconds: timestamp) : .distantFuture
-            readUpTo[thread] = read
+            let before = readUpTo.updateValue(read, forKey: thread)
             sealed[thread] = nil
             if let entry = walked[thread], entry.at <= read { walked[thread] = nil }
-            held[thread]?.messages.removeAll { ($0.at ?? .distantPast) <= read }
-            if held[thread]?.messages.isEmpty == true { held[thread] = nil }
+            if let entry = held[thread] {
+                let left = Self.unread(entry.messages, from: before, to: read)
+                held[thread]?.messages = left
+                if left.isEmpty { held[thread] = nil }
+            }
 
         case .chatListItem(let entry):
             guard let account = event.account else { return }
@@ -614,6 +617,14 @@ extension LocalNotices {
         }
     }
 
+    /// what is left to tell once the chat's read point is said to be `read`, `before` the last one heard. libtacky
+    /// says the point again, unmoved, right after a correction of a message read already: that reads nothing
+    private static func unread(_ messages: [Told], from before: Date?, to read: Date) -> [Told] {
+        let covered = messages.filter { ($0.at ?? .distantPast) <= read }
+        let moved = before.map { $0 < read } ?? false || covered.contains { !$0.isNews }
+        return messages.filter { ($0.at ?? .distantPast) > read || ($0.isNews && !moved) }
+    }
+
     private struct Telling {
         let burst: Burst
         let rings: Bool
@@ -645,7 +656,8 @@ extension LocalNotices {
         for (index, entry) in telling.enumerated() {
             var notice = entry.burst.notice
             // read meanwhile, on the way through the chats before it
-            if let read = readUpTo[notice.thread], read != before[notice.thread], entry.burst.newest ?? .distantPast <= read { continue }
+            if let read = readUpTo[notice.thread], read != before[notice.thread],
+               Self.unread(entry.burst.messages, from: before[notice.thread], to: read).isEmpty { continue }
             notice.sound = index == ringer
             notice.isRepeat = entry.isRepeat
             await deliver(notice, account: entry.burst.account, at: entry.burst.newest)

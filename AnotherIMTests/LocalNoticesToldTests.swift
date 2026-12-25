@@ -368,6 +368,84 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.last?.isRepeat, false, "news, though of an old message")
     }
 
+    private func corrected(_ transport: FakeTransport, _ offset: Int) {
+        told(transport, offset, ["edited": true, "quiet": true, "body": "it is not"])
+    }
+
+    /// libtacky's order for a message read already: the notice, then the read point where it was, then the row
+    func testACorrectionOfAReadMessageIsToldThoughTheReadPointIsSaidAgainAfterIt() async throws {
+        for isKnown in [false, true] {
+            let rig = try await gathering()
+            let (center, transport) = (rig.center, rig.transport)
+            if isKnown { read(transport, upTo: 12) }
+            corrected(transport, 10)
+            read(transport, upTo: 12)
+            await gathered(center)
+            XCTAssertEqual(center.posted.map(\.body), ["Edited: it is not"], "the read point heard before: \(isKnown)")
+            XCTAssertEqual(center.posted.map(\.sound), [false])
+            XCTAssertEqual(center.posted.map(\.isRepeat), [false])
+        }
+    }
+
+    func testCorrectionsOfTwoReadMessagesAreOneNotice() async throws {
+        let rig = try await gathering()
+        for offset in [9, 10] {
+            corrected(rig.transport, offset)
+            read(rig.transport, upTo: 12)
+        }
+        await gathered(rig.center)
+        XCTAssertEqual(rig.center.posted.map(\.ids), [["m10", "a10"]])
+    }
+
+    func testAReadThatMovesThePointAfterACorrectionDropsIt() async throws {
+        let rig = try await gathering()
+        corrected(rig.transport, 10)
+        read(rig.transport, upTo: 12)
+        read(rig.transport, upTo: 13)
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+    }
+
+    func testAReadPastAMessageStillUnreadDropsItsCorrection() async throws {
+        let rig = try await gathering()
+        read(rig.transport, upTo: 5)
+        corrected(rig.transport, 10)
+        read(rig.transport, upTo: 10)
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty, "a mention a correction made of a message not read yet")
+    }
+
+    func testAReadOfANewMessageDropsTheCorrectionGatheredWithIt() async throws {
+        let rig = try await gathering()
+        corrected(rig.transport, 10)
+        told(rig.transport, 20)
+        read(rig.transport, upTo: 20)
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+    }
+
+    func testAReadWhileTheChatsBeforeItAreToldDropsACorrectionOnlyWhenThePointMoves() async throws {
+        for (point, threads) in [(12, 2), (13, 1)] {
+            let rig = try await gathering()
+            let (center, transport) = (rig.center, rig.transport)
+            told(transport, 1, jid: "bob@example.org")
+            corrected(transport, 10)
+            read(transport, upTo: 12)
+            center.whilePosting = { [weak center] in
+                center?.whilePosting = nil
+                self.read(transport, upTo: point)
+                await settle()
+            }
+            await gathered(center)
+            XCTAssertEqual(center.posted.count, threads, "read up to \(point)")
+        }
+    }
+
+    /// the list takes a chat's notices away for any word of its read point, a correction's too
+    func testTheListsWithdrawalIsOverBeforeABurstIsTold() {
+        XCTAssertLessThan(ChatsListViewModel.steadyGap, LocalNotices().burst)
+    }
+
     func testWhatWasToldIsKeptAndReadBackByTheNextStart() async throws {
         let rig = try await gathering()
         let (center, transport, notices) = (rig.center, rig.transport, rig.notices)

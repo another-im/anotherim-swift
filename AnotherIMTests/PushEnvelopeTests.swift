@@ -168,4 +168,20 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertEqual(AppPushConfiguration.apsEnvironment(profile: profile("production", key: mac)), "production")
         XCTAssertNil(AppPushConfiguration.apsEnvironment(profile: Data([0x30, 0x82])))
     }
+
+    /// a call on the public path comes as an alert the extension words; the call's end finds it by its session
+    func testACallToldByANoticeNamesTheCallerAndIsFoundByItsSession() {
+        let named = AppCallPush(sender: "ann@example.org/phone", sessionID: "tk-1", media: [.audio, .video], name: "Ann", account: "me@example.org")
+        let bare = AppCallPush(sender: "Ann@Example.org/phone", sessionID: "tk-2", media: [.audio], name: nil, account: "me@example.org")
+        XCTAssertEqual(AppPushTitle.callTitle(named), "Ann")
+        XCTAssertEqual(AppPushTitle.callTitle(bare), "ann")
+        XCTAssertEqual(AppPushTitle.callBody(video: true), "Incoming video call")
+        XCTAssertEqual(AppPushTitle.callBody(video: false), "Incoming call")
+        let delivered: [(identifier: String, userInfo: [AnyHashable: Any])] = [
+            ("a", [AppPushCallNotice.sessionKey: "tk-1"]), ("b", [AppPushCallNotice.sessionKey: "tk-2"]), ("c", [:])
+        ]
+        XCTAssertEqual(AppPushCallNotice.identifiers(of: "tk-1", in: delivered), ["a"])
+        XCTAssertEqual(AppPushCallNotice.identifiers(of: "tk-9", in: delivered), [])
+        XCTAssertEqual(AppPushCallNotice.identifiers(of: "", in: delivered), [], "a notice with no session is no call's")
+    }
 }

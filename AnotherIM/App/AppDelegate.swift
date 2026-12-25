@@ -33,7 +33,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// call-end push, should one come this way rather than through PushKit:
     /// the ring stops. A message from a server without our mod_apush comes
     /// with `content-available` beside its alert: the app connects and tells
-    /// who wrote. A wake has nothing to show and needs nothing here.
+    /// who wrote. A wake-up from such a server (a tag, no alert, no
+    /// envelope) is all it says of a call or of a room's message, so the
+    /// account connects for it as well; our own server's wake-up, which has
+    /// no tag, has nothing to fetch and needs nothing here.
     func application(
         _: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
@@ -42,13 +45,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let payload = AppPushEnvelope.sealed(in: userInfo, tags: tags).flatMap { try? AppPushEncryption.decryptPayload($0) }
         let tagged = AppPushEnvelope.account(of: userInfo, tags: tags)
         guard AppPushEnvelope.believes(account: payload?.account ?? "", tagged: tagged) else {
-            // a message that says only whose it is; a wake-up has no alert
-            guard let tagged, payload == nil, (userInfo["aps"] as? [AnyHashable: Any])?["alert"] != nil else { return .noData }
-            return await env.handleSenderlessPush(account: tagged) ? .newData : .noData
+            switch AppPushEnvelope.unsealed(userInfo, tags: tags, opened: payload != nil) {
+            case .message(let account):
+                return await env.handleSenderlessPush(account: account) ? .newData : .noData
+
+            case .wake(let account):
+                return await env.handleWakePush(account: account) ? .newData : .noData
+
+            case nil:
+                return .noData
+            }
         }
         if case .callEnd(let end) = payload {
             logger.log("[push]", .trace, "call-end push", ["id": end.sessionID])
             await env.handleCallEndPush(end)
+            if let left = await AppPushCallNotice.withdraw(end) { env.localNotices.missedCallTold(left) }
             return .newData
         }
         guard case .read(let account, let chat) = payload else {
@@ -119,9 +130,18 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     ) {
         let thread = notification.request.content.threadIdentifier
         let options: UNNotificationPresentationOptions = notification.request.content.sound == nil ? [.banner, .list] : [.banner, .list, .sound]
+        let isCall = notification.request.content.userInfo[AppPushCallNotice.sessionKey] != nil
+        // a name put to what a push told of already: into the list, with no banner over what the person is doing
+        let isRepeat = notification.request.content.userInfo[AppNoticeFold.repeatKey] as? Bool == true
         Task { @MainActor in
-            // in front, the session tells of the message by name
-            completionHandler(env.chatLooking.isLooking(thread: thread) || AppPushThread.isSenderless(thread) ? [] : options)
+            // in front with the messages open, the session tells of the message by name and rings for the call;
+            // behind the lock screen nothing does, and the push's own notice is all there is
+            let told = (AppPushThread.isSenderless(thread) || isCall) && env.pinGatePassed && env.isStoreOpen
+            if env.chatLooking.isLooking(thread: thread) || told {
+                completionHandler([])
+            } else {
+                completionHandler(isRepeat ? [.list] : options)
+            }
         }
     }
 
@@ -160,5 +180,33 @@ enum AppPushReadWithdrawal {
             .map(\.request.identifier)
         guard !withdrawn.isEmpty else { return }
         center.removeDeliveredNotifications(withIdentifiers: withdrawn)
+    }
+}
+
+/// A call's notice goes when the call is over (a call-end push): answered
+/// or declined on another device it leaves nothing; given up by the caller
+/// it leaves "Missed call" under the caller's name, under the identifier
+/// LocalNotices gives a missed call, so the session's own notice of it
+/// takes its place.
+extension AppPushCallNotice {
+    /// The identifier of the "Missed call" it left, nil for none.
+    @discardableResult
+    static func withdraw(_ end: AppCallEndPush) async -> String? {
+        let center = UNUserNotificationCenter.current()
+        let delivered = await center.deliveredNotifications()
+        let rung = identifiers(of: end.sessionID, in: delivered.map { ($0.request.identifier, $0.request.content.userInfo) })
+        guard !rung.isEmpty else { return nil }
+        let shown = delivered.first { rung.contains($0.request.identifier) }?.request.content
+        center.removeDeliveredNotifications(withIdentifiers: rung)
+        guard end.reason == .retracted, let shown else { return nil }
+        let content = UNMutableNotificationContent()
+        content.title = shown.title
+        content.body = String(localized: "Calls.log.missed", defaultValue: "Missed call")
+        content.threadIdentifier = shown.threadIdentifier
+        content.userInfo = [AppNoticeFold.localKey: true, AppNoticeFold.idsKey: [String]()]
+        content.interruptionLevel = .passive
+        let identifier = LocalNotice.identifier(missedCall: end.sessionID, thread: shown.threadIdentifier)
+        try? await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+        return identifier
     }
 }

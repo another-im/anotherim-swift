@@ -25,7 +25,7 @@ enum CallCameraRefusal: Equatable, Sendable {
     case inUse
     /// their client takes no video, refused it or never answered
     case peer
-    /// a call through a gateway keeps the contents it started with
+    /// a call through this gateway keeps the contents it started with: Matrix's, since libtacky 1.5
     case gateway(ChatNetwork)
     case engine
     case busy
@@ -140,7 +140,7 @@ struct CallSnapshot: Equatable, Identifiable, Sendable {
     var warning = ""
     var notice: String?
     var isKnownToCallKit = false
-    /// the gateway the peer is behind, on a call that started without video: it never takes any (libtacky
+    /// the gateway the peer is behind, on a call that started without video and never takes any: Matrix (libtacky
     /// `RenegBlocked`)
     var noVideoThrough: ChatNetwork?
 

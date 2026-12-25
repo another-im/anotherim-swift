@@ -278,6 +278,8 @@ final class Muc2Store: ObservableObject {
     func leave(_ owner: BareJID, room: String) async -> String? {
         guard let api else { return XMPPError.notRunning.message }
         let key = RoomAddress.room(room)
+        // read before the leave takes them off the list
+        let rows = rowsOf(owner, key)
         do {
             try await api.muc2Leave(owner.rawValue, room: key)
         } catch {
@@ -285,8 +287,10 @@ final class Muc2Store: ObservableObject {
         }
         accounts[owner, default: Account()].perms[key] = nil
         accounts[owner, default: Account()].membership[key] = false
-        for row in rowsOf(owner, key) {
-            await RoomService(api: api, account: owner.rawValue, room: row.bareJID).leave(unsubscribe: false)
+        // `mux leave` leaves the lobby and the channels and removes their bookmarks itself (libtacky 1.5), on every
+        // device of the account; a `bookmarks leave` after it would write each one back with autojoin off
+        for row in rows {
+            await api.chatClose(owner.rawValue, jid: RoomAddress.chat(row.bareJID))
         }
         changed()
         return nil

@@ -7,16 +7,18 @@ import XCTest
 /// notice of one chat replace each other (AppNoticeFold).
 @MainActor
 final class LocalNoticesTests: XCTestCase {
-    private final class FakeCenter: LocalNoticeCenter {
+    final class FakeCenter: LocalNoticeCenter {
         var posted: [LocalNotice] = []
         var shown: [AppNoticeFold.Delivered] = []
         var removed: [String] = []
+        /// when the notices it posts say they came
+        var today: Date?
 
         func post(_ notice: LocalNotice) async {
             posted.append(notice)
             shown.removeAll { $0.identifier == notice.identifier }
             shown.append(AppNoticeFold.Delivered(
-                identifier: notice.identifier, thread: notice.thread, ids: notice.ids, isLocal: true, title: notice.title, body: notice.body
+                identifier: notice.identifier, thread: notice.thread, ids: notice.ids, isLocal: true, title: notice.title, body: notice.body, date: today
             ))
         }
 
@@ -30,34 +32,36 @@ final class LocalNoticesTests: XCTestCase {
         }
     }
 
-    private let thread = "me@example.org|ann@example.org"
+    let thread = "me@example.org|ann@example.org"
     /// the notices under test, held for the test: their events task holds them weakly
-    private var notices: LocalNotices?
+    var notices: LocalNotices?
 
-    private struct Started {
+    struct Started {
         let notices: LocalNotices
         let center: FakeCenter
         let transport: FakeTransport
     }
 
-    private func launch(mirror: AppMuteMirror = AppMuteMirror()) async throws -> Started {
+    func launch(mirror: AppMuteMirror = AppMuteMirror()) async throws -> Started {
         let (runtime, transport) = try await makeRuntime()
         let notices = LocalNotices()
         let center = FakeCenter()
         notices.center = center
         notices.mutes = { mirror }
+        // each as it comes; the gathering has tests of its own
+        notices.burst = .zero
         notices.start(runtime: runtime)
         await settle()
         return Started(notices: notices, center: center, transport: transport)
     }
 
-    private func start(mirror: AppMuteMirror = AppMuteMirror()) async throws -> (FakeCenter, FakeTransport) {
+    func start(mirror: AppMuteMirror = AppMuteMirror()) async throws -> (FakeCenter, FakeTransport) {
         let started = try await launch(mirror: mirror)
         notices = started.notices
         return (started.center, started.transport)
     }
 
-    private func notify(_ transport: FakeTransport, jid: String = "ann@example.org", _ extra: TackyArgs = [:]) {
+    func notify(_ transport: FakeTransport, jid: String = "ann@example.org", _ extra: TackyArgs = [:]) {
         var args: TackyArgs = [
             "acc": "me@example.org", "jid": .string(jid), "body": "hi there", "nick": "Ann", "unread": 1,
             "timestamp": 1_780_000_000_000_000, "id": "m1", "server_id": "a1", "message_id": "r1"
@@ -243,7 +247,7 @@ final class LocalNoticesTests: XCTestCase {
     func testANewerMessageReplacesTheChatsNotice() async throws {
         let (center, transport) = try await start()
         notify(transport)
-        notify(transport, ["body": "and again", "id": "m2", "server_id": "a2"])
+        notify(transport, ["body": "and again", "id": "m2", "server_id": "a2", "timestamp": 1_780_000_005_000_000])
         await waitUntil { await MainActor.run { center.posted.count == 2 } }
         XCTAssertEqual(center.shown.count, 1)
         XCTAssertEqual(center.shown.first?.body, "and again")
@@ -303,23 +307,6 @@ final class LocalNoticesTests: XCTestCase {
         transport.emit("notify", "Sealed", sealed)
         await waitUntil { await MainActor.run { center.posted.count == 3 } }
         XCTAssertEqual(center.posted.last?.body, AppPushTitle.body(count: 1))
-    }
-
-    func testASealedRoomMessageAlertsOnlyOnEveryMessage() async throws {
-        var mirror = AppMuteMirror()
-        mirror.set(account: "me@example.org", jid: "den@rooms.example.org", until: "never", mentions: true)
-        let started = try await launch(mirror: mirror)
-        let notices = started.notices
-        let center = started.center
-        let transport = started.transport
-        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den", "nick": "me"]])
-        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false, "timestamp": 1])
-        await settle()
-        XCTAssertTrue(center.posted.isEmpty, "a room on mentions only stays quiet: a sealed message says no mention")
-        notices.mutes = { AppMuteMirror() }
-        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false, "timestamp": 2])
-        await waitUntil { await MainActor.run { center.posted.count == 1 } }
-        XCTAssertEqual(center.posted.first?.title, "bob · Den")
     }
 
     // MARK: Looking
@@ -501,5 +488,196 @@ extension LocalNoticesTests {
         await settle()
         XCTAssertTrue(center.posted.isEmpty)
         XCTAssertTrue(center.removed.isEmpty)
+    }
+}
+
+/// what libtacky 1.5 tells of a message beyond who wrote
+extension LocalNoticesTests {
+    func testASealedRoomMessageAlertsOnlyOnEveryMessage() async throws {
+        var mirror = AppMuteMirror()
+        mirror.set(account: "me@example.org", jid: "den@rooms.example.org", until: "never", mentions: true)
+        let started = try await launch(mirror: mirror)
+        let notices = started.notices
+        let center = started.center
+        let transport = started.transport
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den", "nick": "me"]])
+        let sealedRoom: TackyArgs = [
+            "acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false,
+            "timestamp": 1
+        ]
+        transport.emit("notify", "Sealed", sealedRoom)
+        await settle()
+        XCTAssertTrue(center.posted.isEmpty, "a room on mentions only stays quiet for a message that names nobody")
+        var named = sealedRoom
+        named["mention"] = true
+        transport.emit("notify", "Sealed", named)
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.title, "bob · Den", "one that names us gets through, as libtacky 1.5 tells it")
+        var off = AppMuteMirror()
+        off.set(account: "me@example.org", jid: "den@rooms.example.org", until: "never", mentions: false)
+        notices.mutes = { off }
+        transport.emit("notify", "Sealed", named)
+        await settle()
+        XCTAssertEqual(center.posted.count, 1, "not through a room switched off")
+        notices.mutes = { AppMuteMirror() }
+        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false, "timestamp": 2])
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.posted.last?.title, "bob · Den")
+    }
+
+    /// a push woke the app and the chat list has not been read: the mirror, written by the launch before, knows the room
+    func testASealedRoomMessageIsToldBeforeTheChatListIsRead() async throws {
+        var mirror = AppMuteMirror()
+        mirror.setRooms(account: "me@example.org", ["den@rooms.example.org"])
+        let started = try await launch(mirror: mirror)
+        let center = started.center
+        let transport = started.transport
+        transport.emit("notify", "Sealed", [
+            "acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false,
+            "timestamp": 1
+        ])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.title, "bob · den")
+        transport.emit("notify", "Sealed", [
+            "acc": "me@example.org", "chat": "other@rooms.example.org", "kind": "groupchat", "nick": "bob", "encrypted": false, "silent": false,
+            "timestamp": 2
+        ])
+        await settle()
+        XCTAssertEqual(center.posted.count, 1, "a room nobody here knows is not told of")
+    }
+
+    func testAMessageThisDeviceCannotReadIsToldInTheAppsWords() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["unreadable": "not_for_us", "body": "This message was not encrypted for this device."])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "Encrypted message this device can't read")
+    }
+
+    func testASealedMessageWithNoKeyForThisDeviceIsCountedWithoutASecondAlert() async throws {
+        let (center, transport) = try await start()
+        var sealed: TackyArgs = [
+            "acc": "me@example.org", "chat": "ann@example.org", "kind": "chat", "encrypted": true, "silent": false, "timestamp": 1,
+            "unreadable": "not_for_us"
+        ]
+        transport.emit("notify", "Sealed", sealed)
+        sealed["quiet"] = true
+        transport.emit("notify", "Sealed", sealed)
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.posted.map(\.sound), [true, false])
+        XCTAssertEqual(center.posted.last?.body, AppPushTitle.body(count: 2))
+    }
+
+    func testASealedMessageOfSomeoneNotListedIsUnderTheNameItCarries() async throws {
+        let (center, transport) = try await start()
+        let sealed: TackyArgs = [
+            "acc": "me@example.org", "chat": "1332845929@telegram.example.org", "kind": "chat", "encrypted": false, "silent": false,
+            "timestamp": 1, "name": " Bob\u{202E} Stone "
+        ]
+        transport.emit("notify", "Sealed", sealed)
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.title, "Bob Stone (1332845929@telegram.example.org)", "nobody vouched for it: with the address")
+        transport.emit("chatlist", "Item", [
+            "acc": "me@example.org", "item": ["jid": "1332845929@telegram.example.org", "kind": "chat", "name": "Robert", "source": "roster"]
+        ])
+        transport.emit("notify", "Sealed", sealed)
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.posted.last?.title, "Robert", "the list's own name stands")
+    }
+
+    func testAMessageJudgedIsRememberedForAWhile() async throws {
+        var mirror = AppMuteMirror()
+        mirror.set(account: "me@example.org", jid: "ann@example.org", until: "never", mentions: false)
+        let started = try await launch(mirror: mirror)
+        let notices = started.notices
+        var clock = ContinuousClock.now
+        notices.now = { clock }
+        XCTAssertFalse(notices.judgedLately(account: "me@example.org"))
+        started.transport.emit("notify", "Sealed", [
+            "acc": "Me@example.org", "chat": "ann@example.org", "kind": "chat", "encrypted": true, "silent": false, "timestamp": 1
+        ])
+        await waitUntil { await MainActor.run { notices.judgedLately(account: "me@example.org") } }
+        XCTAssertTrue(started.center.posted.isEmpty, "left out for its mute, and judged all the same")
+        XCTAssertFalse(notices.judgedLately(account: "other@example.org"))
+        clock += PushWake.trail
+        XCTAssertTrue(notices.judgedLately(account: "me@example.org"))
+        clock += .seconds(1)
+        XCTAssertFalse(notices.judgedLately(account: "me@example.org"))
+    }
+}
+
+/// what the call tier's archive walk tells (libtacky 1.5), kept until the walk ends
+extension LocalNoticesTests {
+    private func walked(_ transport: FakeTransport, at seconds: Int = 1_780_000_000, chat: String = "ann@example.org", id: String = "1") {
+        transport.emit("notify", "Sealed", [
+            "acc": "me@example.org", "chat": .string(chat), "kind": "chat", "encrypted": true, "silent": false,
+            "timestamp": .number(Double(seconds) * 1_000_000), "id": .string("m\(id)"), "server_id": .string("a\(id)")
+        ])
+    }
+
+    func testAWalksMessagesAreToldOnceWhenItEnds() async throws {
+        let (center, transport) = try await start()
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        walked(transport)
+        walked(transport, at: 1_780_000_060)
+        await settle()
+        XCTAssertTrue(center.posted.isEmpty, "a later page may show the chat read")
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 2])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted[0].body, AppPushTitle.body(count: 2))
+        XCTAssertTrue(center.posted[0].sound)
+        // a message that comes live afterwards is told as it comes
+        walked(transport, at: 1_780_000_120, id: "2")
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+    }
+
+    func testAWalksMessageOfAChatReadOnAnotherDeviceIsNotTold() async throws {
+        let (center, transport) = try await start()
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        walked(transport)
+        walked(transport, chat: "bob@example.org")
+        transport.emit("notify", "SealedRead", ["acc": "me@example.org", "chat": "ann@example.org", "timestamp": 2])
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 2])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        await settle()
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|bob@example.org"], "the chat read elsewhere neither rings nor shows")
+    }
+
+    func testAWalksMessageAPushNamedAlreadyLeavesThePushsNotice() async throws {
+        let (center, transport) = try await start()
+        let pushed = Date(timeIntervalSince1970: 1_780_000_061)
+        center.shown = [
+            // the push of a newer message of the chat replaced the one of this message: the ids are not this one's
+            AppNoticeFold.Delivered(identifier: "q3Jx0Lw2c9yTgk1vR8mN5A", thread: thread, ids: ["m9", "a9"], isLocal: false, date: pushed),
+            AppNoticeFold.Delivered(identifier: "old", thread: "me@example.org|bob@example.org", ids: ["m0"], isLocal: false, date: pushed)
+        ]
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        walked(transport)
+        walked(transport, at: 1_780_000_060)
+        // one that came well after bob's last push: the server pushed none for it
+        walked(transport, at: 1_780_000_300, chat: "bob@example.org")
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 3])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        await settle()
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|bob@example.org"])
+        XCTAssertEqual(center.removed, ["old"], "ann's notice stays as the push put it")
+        XCTAssertTrue(center.shown.contains { $0.identifier == "q3Jx0Lw2c9yTgk1vR8mN5A" })
+    }
+
+    func testAWalkADropCutOffTellsWhatItHeld() async throws {
+        let (center, transport) = try await start()
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        walked(transport)
+        await settle()
+        XCTAssertTrue(center.posted.isEmpty)
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "disconnected"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertTrue(center.posted[0].sound)
+    }
+
+    func testAChatsOwnCatchUpHoldsNothing() async throws {
+        let (center, transport) = try await start()
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": "room@conference.example.org"])
+        walked(transport)
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
     }
 }

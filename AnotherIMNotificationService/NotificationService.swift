@@ -54,6 +54,14 @@ final class NotificationService: UNNotificationServiceExtension {
         let summary: AppPushSummary
         do {
             let payload = try AppPushEncryption.decryptPayload(envelope)
+            // the public path has no PushKit: a call comes here, sealed by a server with a mod_apush of its own
+            if case .call(let call) = payload, let tagged, AppPushEnvelope.believes(account: call.account, tagged: tagged) {
+                #if DEBUG
+                    AppPushDiagnosticsStore.recordRegularDecrypt("success kind=call")
+                #endif
+                showCall(call, account: tagged, request: request, contentHandler: contentHandler)
+                return
+            }
             guard case .summary(let value) = payload else {
                 #if DEBUG
                     AppPushDiagnosticsStore.recordRegularDecrypt("wrong payload kind=\(payload)")
@@ -124,18 +132,41 @@ final class NotificationService: UNNotificationServiceExtension {
         }
         content.badge = NSNumber(value: unread.total)
         content.userInfo[AppNoticeFold.idsKey] = summary.ids
+        // the chat is told of up to now: the app, reading the same messages from the archive later, rings for none
+        // of them again (`AppToldMirror`)
+        var told = AppToldMirror.load(.push)
+        told.note(content.threadIdentifier, at: Date())
+        told.prune(now: Date())
+        try? told.save(.push)
         fold(content, contentHandler: contentHandler)
     }
 
     /// A push with no summary to show: as it came, or, when its tag names an
-    /// account, that account's senderless notice.
+    /// account, that account's senderless notice. One whose tag names no
+    /// account here says "New message" under no name and stays quiet: apushd's
+    /// alert is a placeholder ("New Message?", with a sound) that nothing
+    /// filled in.
     private func showUnopened(
         _ request: UNNotificationRequest,
         tagged: String?,
         contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
-        guard let tagged, let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
+        guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
             contentHandler(request.content)
+            return
+        }
+        guard let tagged else {
+            guard AppPushEnvelope.namesNobody(request.content.userInfo, tags: AppPushTags.load()) else {
+                contentHandler(request.content)
+                return
+            }
+            content.title = ""
+            content.body = AppPushTitle.senderlessBody()
+            // one thread for them all: a newer one replaces the older (`fold`)
+            content.threadIdentifier = AppPushThread.senderless(account: "")
+            content.sound = nil
+            content.interruptionLevel = .passive
+            fold(content, contentHandler: contentHandler)
             return
         }
         content.title = tagged
@@ -148,6 +179,33 @@ final class NotificationService: UNNotificationServiceExtension {
         content.sound = nil
         if AppMuteMirror.load().isAllMuted() { content.interruptionLevel = .passive }
         fold(content, contentHandler: contentHandler)
+    }
+
+    /// A call that came as an alert: who calls, in the caller's chat's
+    /// thread, with the push's sound unless the chat or everything is muted.
+    /// It rings nothing; the call's end, a background push, takes it away
+    /// (`AppPushCallNotice`).
+    private func showCall(
+        _ call: AppCallPush,
+        account: String,
+        request: UNNotificationRequest,
+        contentHandler: @escaping (UNNotificationContent) -> Void
+    ) {
+        guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
+            contentHandler(request.content)
+            return
+        }
+        let caller = AppPushThread.bareJID(call.sender)
+        content.title = AppPushTitle.callTitle(call)
+        content.body = AppPushTitle.callBody(video: call.media.contains(.video))
+        content.threadIdentifier = AppPushThread.identifier(account: account, chat: caller)
+        content.userInfo[AppPushCallNotice.sessionKey] = call.sessionID
+        let mirror = AppMuteMirror.load()
+        if mirror.isAllMuted() || mirror.isMuted(account: account.lowercased(), jid: caller) {
+            content.sound = nil
+            content.interruptionLevel = .passive
+        }
+        contentHandler(content)
     }
 
     /// AppNoticeFold: the app's own notices of the chat (and a push's of the

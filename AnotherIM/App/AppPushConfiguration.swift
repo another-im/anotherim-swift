@@ -83,4 +83,20 @@ enum AppPushConfiguration {
         }
         return options
     }
+
+    /// What goes with the APNs token's `push set_public_target` beside the
+    /// module and the tag, for a server on another domain that runs a
+    /// mod_apush of its own: the envelope key and the read pushes, as above.
+    /// libtacky takes these fields alone and sends them, with the mute lists
+    /// (its `muteLists`, on unless declined: that server then pushes nothing
+    /// for a muted chat), only where the account's server names
+    /// `https://ns.another.im/push/apush/0`. `apushCalls: also`: a mod_apush
+    /// that holds the key pushes nothing for a call to a registration that
+    /// takes none, where a stock server's push at least said "New message".
+    /// The public path has no PushKit module, so the call comes as an alert
+    /// with its sealed summary: it cannot ring, and the extension shows who
+    /// calls (`NotificationService.showCall`).
+    static func publicOptions(encryptionPublicKey: String) -> [String: String] {
+        ["apushEncryptionPublicKey": encryptionPublicKey, "apushRead": "1", "apushCalls": "also"]
+    }
 }

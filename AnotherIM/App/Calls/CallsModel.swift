@@ -97,6 +97,18 @@ final class CallsModel: ObservableObject {
     var onCallOver: (() async -> Void)?
     /// The person answered, declined or hung up; never a ring that ran out or was ended elsewhere.
     var onPersonActed: (() -> Void)?
+    /// A call rang here and nobody answered: the caller gave up, or it rang out (`LocalNotices.missedCall`).
+    var onMissedCall: ((MissedRing) async -> Void)?
+
+    /// A call that rang on this device and was not answered, on any.
+    struct MissedRing: Equatable, Sendable {
+        let sid: String
+        let account: String
+        let peer: String
+        let video: Bool
+        /// the roster's name for the caller, "" for none
+        let name: String
+    }
 
     /// From an answer to the call's propose arriving: the store opened, the accounts connected, the archive caught up.
     static let answeredPushTimeout: Duration = .seconds(30)
@@ -401,6 +413,16 @@ extension CallsModel {
     /// A call in flight, a 1:1 or a group call: a second is refused as busy.
     var hasLiveCall: Bool {
         hasLiveOneToOneCall || isInGroupCall
+    }
+
+    /// Waits while a call the backend has just told of is on its way to the ring (`handleIncoming` reads the
+    /// caller's name and asks CallKit first), so whoever is about to drop the sessions or lock the store sees it
+    /// as the live call it becomes, or as refused. Bounded: an answer that never comes holds nobody.
+    func incomingDecided(within limit: Duration = .seconds(5)) async {
+        let end = ContinuousClock.now + limit
+        while !incomingInFlight.isEmpty, ContinuousClock.now < end {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
     }
 
     /// a call the person answered or placed, not one that only rings here

@@ -44,8 +44,8 @@ extension TackyAPI {
     }
 
     /// the session ends, the chat and its history stay
-    func otrEnd(_ acc: String, jid: String) async throws {
-        _ = try await backend.request(TackyWire.Otr.end(acc: acc, jid: jid))
+    func otrEnd(_ acc: String, jid: String, timeout: Duration = TackyBackend.defaultTimeout) async throws {
+        _ = try await backend.request(TackyWire.Otr.end(acc: acc, jid: jid), timeout: timeout)
     }
 
     /// the session ends and the chat goes with its history

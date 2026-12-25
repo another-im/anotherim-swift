@@ -105,6 +105,15 @@ final class SecretSession: ObservableObject {
         await read()
     }
 
+    /// `start` in a task of its own, which a `stop` that comes before it runs calls off
+    func startSoon(runtime: XMPPRuntime) {
+        let stopped = stops
+        Task { [weak self] in
+            guard let self, stopped == stops else { return }
+            await start(runtime: runtime)
+        }
+    }
+
     func stop() {
         stops += 1
         eventsTask?.cancel()

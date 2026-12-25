@@ -9763,6 +9763,17 @@
         }
       }
     },
+    "History.line.outdated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update the app on %@ to share history with it"
+          }
+        }
+      }
+    },
     "History.line.verify" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9770,17 +9781,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verify another device to get older messages"
-          }
-        }
-      }
-    },
-    "History.line.waiting" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for approval on %@"
           }
         }
       }
@@ -11187,6 +11187,28 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%lld new messages"
+          }
+        }
+      }
+    },
+    "Push.call" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming call"
+          }
+        }
+      }
+    },
+    "Push.videoCall" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming video call"
           }
         }
       }
@@ -20532,6 +20554,17 @@
         }
       }
     },
+    "Muc2.voice.warning.noE2ee" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This voice channel is not encrypted. An admin can turn encryption on"
+          }
+        }
+      }
+    },
     "Muc2.voice.warning.notMember" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21813,6 +21846,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edited: %@"
+          }
+        }
+      }
+    },
+    "Notice.unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted message this device can't read"
           }
         }
       }

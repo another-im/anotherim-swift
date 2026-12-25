@@ -10,6 +10,10 @@ enum PushWake {
     /// Connected and not catching up for this long: the messages a resumed
     /// session was owed come with no bracket around them.
     static let quiet: Duration = .seconds(2)
+    /// How long after a message was told a push that names no chat is still
+    /// taken to be about it: apushd sends the first of a burst at once and
+    /// one more as its 10 s close, and that one's wake needs its own time.
+    static let trail: Duration = .seconds(30)
 
     /// Whether the account settled within `limit`; false as well when
     /// `isWanted` ended it (the app came to the front).

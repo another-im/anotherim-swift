@@ -13,6 +13,8 @@ struct AppPushTags: Codable, Equatable, Sendable {
         /// the APNs token registered, nil until a registration succeeded
         var node: String?
         var module: String?
+        /// the envelope key that registration declared (`AppPushEncryption`), nil for none, as before there was one
+        var envelopeKey: String?
         var registeredAt: Date?
     }
 

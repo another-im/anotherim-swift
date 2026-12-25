@@ -228,10 +228,28 @@ secret for the APNs token and enables it at the account's server
 (XEP-0357), which any server with ejabberd's `mod_push` or Prosody's
 `mod_cloud_notify` can push through. Which way an account goes is decided
 when libtacky has walked its server's services (`search <Services>`);
-accounts on another.im never take the public one. That server gets the
-token, the secret and a random tag, not the envelope key nor the PushKit
-token, so such a push says neither who wrote nor how many, and **calls do
-not ring while the app is not running**. The extension shows "New message"
+accounts on another.im never take the public one. A command apushd refuses
+(it takes ten an hour) is asked again after one minute, two, four, at most
+hourly. That server gets the token, the secret and a random tag, never the
+PushKit token, so **calls do not ring while the app is not running**.
+
+What else it gets depends on what it says of itself (libtacky 1.5,
+`set_public_target`'s `options` and `muteLists`;
+`AppPushConfiguration.publicOptions`). A server with a mod_apush of its own
+(anotherim-server's `prosody/mod_apush`, `https://ns.another.im/push/apush/0`
+in its disco#info) also gets the envelope key, the wish for read pushes and
+for calls (`apushCalls: also`) and the muted chats: it seals a summary as
+our own servers do and pushes nothing for a muted chat, apushd passes the
+envelope on unread, and the notice names the chat and the count. A call
+comes the same way, as an alert: the extension shows who calls ("Incoming
+call"), nothing rings, and the call's end takes the notice away or leaves
+"Missed call". Without `apushCalls` that server would push nothing for a
+call at all. The summary is believed for the account its tag names and no
+other. A server that names `tigase:push:filter:muted:0`
+(Prosody's mod_cloud_notify_filters) gets the chats muted for good and
+stops pushing for them. Any other server gets neither the key nor the
+mutes, and its push says neither who wrote nor how many: the extension
+shows "New message"
 under the account's address, without a sound, one per account. apushd marks
 such a push `content-available`, so iOS may also run the app: it connects,
 tells who wrote by the chat's own mute (with the messages locked, who but
@@ -239,7 +257,8 @@ not what) and takes the "New message" away (`handleSenderlessPush`). iOS
 does not promise to run it, and never runs an app swiped away; the "New
 message" then stays until the account connects with the app open. push.another.im sees the account's address when it
 registers and its server's domain with each push. A push whose tag the app
-did not make is not believed (`AppPushEnvelope`).
+did not make is not believed (`AppPushEnvelope`): it is shown as "New
+message" under no name, without a sound.
 
 The four modules are in anotherim-server's `push/settings.sh`, which writes
 apushd's `settings.json`: `anotherimIOSdev` and `anotherimIOSprod` with

@@ -157,6 +157,177 @@ extension TieredPinGateTests {
         XCTAssertEqual(transport.calls("storage", "lock").count, 1)
         XCTAssertEqual(app.store.status, "locked")
     }
+
+    // a wake-up over the public path: on a stock server all a call or a room's message says, and what every receipt says
+
+    func testAWakeUpForAReceiptConnectsTellsNothingAndLocksWhatItOpened() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let center = CountingCenter()
+        env.localNotices.center = center
+        let wake = Task { await env.handleWakePush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count == 1 }
+        XCTAssertEqual(transport.last("conn", "resume")?.args, ["acc": .string(Self.waker)], "the account the tag names, no other")
+        XCTAssertEqual(app.store.status, "call", "the messages stay closed")
+
+        connect(transport)
+        let came = await wake.value
+        XCTAssertFalse(came, "nothing came")
+        XCTAssertEqual(center.posted, 0, "and nothing is shown for it")
+        XCTAssertEqual(app.store.status, "locked")
+        XCTAssertFalse(env.pinGatePassed)
+    }
+
+    func testAWakeUpThatBringsAMessageTellsOfItByTheUsualRules() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let center = CountingCenter()
+        env.localNotices.center = center
+        env.localNotices.mutes = { AppMuteMirror() }
+        env.localNotices.burst = .zero
+        let wake = Task { await env.handleWakePush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count == 1 }
+        connect(transport)
+        transport.emit("notify", "Sealed", [
+            "acc": .string(Self.waker), "chat": "ann@example.org", "kind": "chat", "encrypted": false, "silent": false, "timestamp": 2
+        ])
+        let came = await wake.value
+        XCTAssertTrue(came)
+        XCTAssertEqual(center.posted, 1)
+        XCTAssertEqual(app.store.status, "locked")
+    }
+
+    func testACallThatIsOnWhenAWakeEndsKeepsItsSessionAndTheStore() async throws {
+        let app = try await wokenApp()
+        let (env, transport) = (app.env, app.transport)
+        let calls = try XCTUnwrap(env.calls)
+        let wake = Task { await env.handleWakePush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count == 1 }
+        calls.beginGroupCall()
+        connect(transport)
+        let came = await wake.value
+        XCTAssertTrue(came)
+        XCTAssertEqual(app.store.status, "call", "the call goes on")
+        XCTAssertEqual(transport.calls("conn", "suspend").count, 0)
+        XCTAssertEqual(transport.calls("storage", "lock").count, 0)
+
+        calls.endGroupCall()
+        // a call's end says so twice at once, for the ring and for the call: the store is locked once, where the
+        // second `storage lock` of two was refused by a store the first had locked
+        let ring = Task { @MainActor in await calls.onCallOver?() }
+        let call = Task { @MainActor in await calls.onCallOver?() }
+        await ring.value
+        await call.value
+        XCTAssertEqual(app.store.status, "locked", "its end locks the store")
+        XCTAssertEqual(transport.calls("storage", "lock").count, 1)
+    }
+
+    /// iOS froze the app before the close after the way out had its answers: the next wake closes the messages
+    func testAWakeClosesTheMessagesAStalledCloseLeftOpen() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        let answer = transport.onSend
+        let accounts: @Sendable (FakeTransport.SentFrame) -> Void = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": transport.answer(token, [.string(Self.waker)])
+            case "account get": transport.answer(token, ["jid": .string(Self.waker), "enabled": true])
+            default: answer?(frame)
+            }
+        }
+        transport.onSend = accounts
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+        await env.handleScenePhase(.active)
+        env.awayCloseWait = .milliseconds(60)
+        await env.handleScenePhase(.background)
+        // a backend at work on what came: it says nothing of the store while the close asks
+        transport.onSend = { frame in
+            if frame.module == "storage", frame.method == "status" { return }
+            accounts(frame)
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(store.status, "unlocked", "frozen with the messages open")
+        XCTAssertEqual(transport.calls("storage", "close_main").count, 0)
+
+        transport.onSend = accounts
+        let wake = Task { await env.handleWakePush(account: Self.waker) }
+        await waitUntil { transport.calls("conn", "resume").count >= 1 }
+        connect(transport)
+        _ = await wake.value
+        XCTAssertEqual(transport.calls("storage", "close_main").count, 1)
+        XCTAssertEqual(store.status, "call", "the messages are closed, the calls stay")
+        XCTAssertTrue(env.pinGatePassed, "and the return opens them with no prompt")
+    }
+
+    func testAWakeUpInFrontOpensNothing() async throws {
+        let app = try await wokenApp()
+        await app.env.handleScenePhase(.active)
+        app.transport.clear()
+        let came = await app.env.handleWakePush(account: Self.waker)
+        XCTAssertFalse(came)
+        XCTAssertEqual(app.transport.calls("storage", "unlock").count, 0)
+        XCTAssertEqual(app.transport.calls("conn", "resume").count, 0)
+        XCTAssertEqual(app.store.status, "locked")
+    }
+}
+
+/// counts what is posted and shows none of it
+@MainActor
+private final class CountingCenter: LocalNoticeCenter {
+    var posted = 0
+
+    func post(_: LocalNotice) async {
+        posted += 1
+    }
+
+    func delivered() async -> [AppNoticeFold.Delivered] {
+        []
+    }
+
+    func remove(_: [String]) {}
+}
+
+/// the secret chats, whose keys go with the open messages
+extension TieredPinGateTests {
+    /// libtacky drops a secret chat's keys with the account's client and tells nobody: the other side would write on
+    /// into nothing
+    func testASecretChatIsEndedBeforeTheMessagesCloseOrTheStoreLocks() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+        let me = try BareJID("me@example.org")
+        let chat = "ann@example.org/phone"
+        let key = SecretChat.key(me.rawValue, chat)
+        env.heldLiveSecrets = { [(me, chat)] }
+        transport.clear()
+
+        await env.closeMainWhileAway()
+        var order = transport.sentMethods
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "otr end")), try XCTUnwrap(order.firstIndex(of: "storage close_main")))
+        XCTAssertEqual(transport.last("otr", "end")?.args, ["acc": .string(me.rawValue), "jid": .string(chat)])
+        XCTAssertTrue(env.secretsLeft.contains(key))
+
+        // the next going away finds none live and still says this one was left; started again, it no longer does
+        env.heldLiveSecrets = { [] }
+        await env.endSecretChats()
+        XCTAssertTrue(env.secretsLeft.contains(key))
+        await env.reopenAfterAway()
+        transport.emit("chatlist", "Item", ["acc": .string(me.rawValue), "item": ["jid": .string(chat), "kind": "secret", "otr_state": "encrypted"]])
+        await waitUntil { await MainActor.run { !env.secretsLeft.contains(key) } }
+
+        env.heldLiveSecrets = { [(me, chat)] }
+        transport.clear()
+        await env.lock()
+        order = transport.sentMethods
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "otr end")), try XCTUnwrap(order.firstIndex(of: "storage lock")))
+        XCTAssertTrue(env.secretsLeft.contains(key))
+    }
 }
 
 private final class HeldFrame: @unchecked Sendable {

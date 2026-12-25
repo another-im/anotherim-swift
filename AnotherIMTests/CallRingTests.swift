@@ -473,6 +473,32 @@ extension CallRingTests {
         await waitUntil { await MainActor.run { !model.hasLiveCall } }
     }
 
+    /// libtacky 1.5 refuses a stranger's call with the messages closed and says so as `message <Blocked>` alone
+    func testAStrangerTheBackendRefusedStopsThePushsRing() async throws {
+        let callKit = FakeCallKit()
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
+        let rang = await model.reportIncomingVoIPPush(push("tk-b"))
+        XCTAssertTrue(rang)
+        XCTAssertTrue(model.hasCallKitCall)
+        transport.emit("message", "Blocked", ["acc": .string(account.rawValue), "from": .string(stranger.rawValue), "reason": "stranger"])
+        transport.emit("message", "Blocked", ["acc": .string(account.rawValue), "from": .string(contact.rawValue), "reason": "blocked"])
+        await settle()
+        XCTAssertTrue(model.hasCallKitCall, "someone else's, and a blocked sender's message, end no ring")
+        transport.emit("message", "Blocked", ["acc": .string(account.rawValue), "from": .string(contact.rawValue), "reason": "stranger"])
+        await waitUntil { await MainActor.run { !model.hasCallKitCall } }
+        XCTAssertFalse(model.hasLiveCall)
+    }
+
+    /// libtacky 1.5 starts the session itself with a device that answers no propose: its connection is made, then it rings
+    func testACallStartedWithTheDeviceDirectlyRingsOnceItSaysSo() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], startSid: "tk-out")
+        await model.startCall(to: contact, account: account)
+        transport.emit("media", "HostCommand", ["op": "createPeer", "pc": "pc1"])
+        await waitUntil { await MainActor.run { model.call?.phase == .connecting } }
+        transport.emit("calls", "Ringing", ["acc": .string(account.rawValue), "sid": "tk-out"])
+        await waitUntil { await MainActor.run { model.call?.phase == .ringingOut } }
+    }
+
     func testStoppingDropsAPushThatRang() async throws {
         let (model, _) = try await makeModel(mirror: [contact.rawValue])
         let rang = await model.reportIncomingVoIPPush(push("tk-s"))

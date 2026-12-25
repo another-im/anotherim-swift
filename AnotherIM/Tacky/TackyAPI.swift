@@ -1102,6 +1102,12 @@ extension TackyAPI {
     }
 
     /// A notify; the outcome is `omemo Enabled`.
+    /// Take this device off the account's OMEMO device lists and remove its bundles, for a sign-out (libtacky
+    /// 1.5): whether all of it went through. Throws with no connection or identity, or a list that cannot be read.
+    func omemoRetire(_ acc: String, timeout: Duration = .seconds(10)) async throws -> Bool {
+        try await backend.request(TackyWire.Omemo.retire(acc: acc), timeout: timeout)["ok"].boolValue
+    }
+
     func omemoSetEnabled(_ acc: String, jid: String, enabled: Bool) async {
         await backend.tell(TackyWire.Omemo.setEnabled(acc: acc, jid: jid, value: enabled))
     }
@@ -1284,9 +1290,20 @@ extension TackyAPI {
     }
 
     /// Register at a public App Server and declare the target there; throws
-    /// what the App Server or the account's server refused it with.
-    func pushSetPublicTarget(_ acc: String, serviceJID: String, node: String, module: String, tag: String) async throws {
-        _ = try await backend.request(TackyWire.Push.setPublicTarget(acc: acc, module: module, node: node, serviceJid: serviceJID, tag: tag))
+    /// what the App Server or the account's server refused it with. `options`
+    /// are the apush fields a server with a mod_apush of its own is sent
+    /// (libtacky 1.5: `apushEncryptionPublicKey`, `apushRead`, `apushCalls`).
+    func pushSetPublicTarget(
+        _ acc: String, serviceJID: String, node: String, module: String, tag: String, options: [String: String] = [:]
+    ) async throws {
+        _ = try await backend.request(TackyWire.Push.setPublicTarget(
+            acc: acc,
+            module: module,
+            node: node,
+            serviceJid: serviceJID,
+            options: options.isEmpty ? nil : options.mapValues(JSONValue.string),
+            tag: tag
+        ))
     }
 
     func pushRemoveTarget(_ acc: String, serviceJID: String, node: String) async {

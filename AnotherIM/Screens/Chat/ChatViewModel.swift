@@ -625,9 +625,7 @@ final class ChatViewModel: ObservableObject {
                 keptPlace = appEnv.chatPlaces[placeKey]
             }
 
-            if let secret {
-                Task { await secret.start(runtime: runtime) }
-            }
+            secret?.startSoon(runtime: runtime)
             if !isGroupChat { peerPresence.start(api: runtime.api, connected: isOnline) }
             if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
                 Task { [weak self] in await self?.contactRequest.start(runtime: runtime) }

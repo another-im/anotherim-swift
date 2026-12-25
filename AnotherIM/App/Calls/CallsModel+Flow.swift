@@ -172,6 +172,9 @@ extension CallsModel {
         case .call, .groupCall, .mediaHostCommand, .connectionState(.ready), .rosterChanged, .accountRemoved:
             true
 
+        case .messageBlocked(_, let reason):
+            reason == "stranger"
+
         default:
             false
         }
@@ -204,6 +207,9 @@ extension CallsModel {
             guard let account = event.account else { return }
             callers.remove(account: account.rawValue)
             saveCallers()
+
+        case .messageBlocked(let from, _):
+            strangerRefused(from)
 
         default:
             break
@@ -243,13 +249,18 @@ extension CallsModel {
             await handleIncoming(sid: sid, account: account, from: args["from"].stringValue, video: args["video"].boolValue)
 
         case "Ringing":
-            update(sid) { if $0.phase == .placing { $0.phase = .ringingOut } }
+            // their device rings. after the connection too: libtacky 1.5 starts the session with a device that
+            // answers no propose (`DirectStart`), whose connection is made before it rings
+            update(sid) {
+                if $0.phase == .placing || ($0.phase == .connecting && $0.direction == .outgoing) { $0.phase = .ringingOut }
+            }
 
         case "Active":
             callBecameActive(sid)
 
         case "Ended":
-            // `Ended` names no reason: the record's (stale, busy, proxy, retracted, rang out) is the backend's log's alone.
+            // `Ended` names no reason but `tie-break` (libtacky 1.5: both called at once, and this call gave way to
+            // theirs): the record's (stale, busy, proxy, retracted, rang out) is the backend's log's alone.
             log("backend Ended", account: account, sid: sid, message: args["outcome"].stringValue)
             noteEnded(sid)
             let outcome = CallOutcome(wire: args["outcome"].stringValue)
@@ -498,9 +509,17 @@ extension CallsModel {
             // retracted, as the archive says at connect, told to CallKit as such
             pending.timeout?.cancel()
             dropPendingVoIPPush(pending, reason: failed ? .failed : Self.callKitReason(outcome, direction: .incoming))
+            if outcome == .missed, pending.action == nil, call?.id != sid {
+                tellMissed(sid: sid, account: pending.account, peer: pending.peer, video: pending.isVideo)
+            }
         }
         guard var call, call.id == sid, call.isLive else { return }
         let neverShown = call.isRingingIn
+        // the caller gave up or the ring ran out. the backend's full session tells of it by itself; its call
+        // session, all there is while the messages are closed, does not
+        if neverShown, outcome == .missed, call.direction == .incoming {
+            tellMissed(sid: sid, account: call.account.rawValue, peer: call.peer, video: ledger.offeredVideo, name: call.name)
+        }
         call.phase = .ended(CallEnd(outcome: outcome, reason: reason, failed: failed, at: Date()))
         call.isSelfViewRendering = false
         call.isPeerVideoRendering = false

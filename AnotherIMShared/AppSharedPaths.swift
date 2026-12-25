@@ -137,6 +137,11 @@ enum AppSharedPaths {
         try applicationSupportURL().appendingPathComponent(unreadMirrorFileName)
     }
 
+    /// Up to when each chat was told of (`AppToldMirror`), a file for each of its two writers.
+    static func toldMirrorURL(_ writer: String) throws -> URL {
+        try applicationSupportURL().appendingPathComponent("told-\(writer).json")
+    }
+
     /// The tags of the accounts registered at push.another.im's public path (`AppPushTags`).
     static func pushTagsURL() throws -> URL {
         try applicationSupportURL().appendingPathComponent(pushTagsFileName)

@@ -71,13 +71,20 @@ final class AppEnvironment: ObservableObject {
     private var regularPushTokenHex: String?
     private var voIPPushTokenHex: String?
     /// push for accounts on servers that are not ours (PublicPush.swift)
-    private lazy var publicPush = PublicPush { [logger] tags in
-        do {
-            try tags.save()
-        } catch {
-            logger.log("[push]", .error, "push tags save failed", error: error)
+    private lazy var publicPush: PublicPush = {
+        let push = PublicPush { [logger] tags in
+            do {
+                try tags.save()
+            } catch {
+                logger.log("[push]", .error, "push tags save failed", error: error)
+            }
         }
-    }
+        push.retry = { [weak self] account in
+            guard let self, let jid = try? BareJID(account), accounts.contains(where: { $0.enabled && $0.bareJID == jid }) else { return }
+            Task { await self.syncPushRegistration(for: jid) }
+        }
+        return push
+    }()
 
     private let runtime: XMPPRuntime?
     private let callKit: CallKitController
@@ -151,6 +158,15 @@ final class AppEnvironment: ObservableObject {
     /// auto-lock counts from here (`autolockIfAway`). A continuous clock, so
     /// neither a sleep nor a change of the wall clock shortens the delay.
     private var backgroundedAt: ContinuousClock.Instant?
+    /// The auto-lock's delay in seconds as the backend last said it or was
+    /// told it (`autolockIfAway`), nil until then. Only this app writes it.
+    private var autolockDelay: Int?
+    /// The backend asked about the delay beside a return the app judged by
+    /// itself (`confirmAutolock`).
+    private var autolockAsk: Task<Void, Never>?
+    /// Counts the returns: a close of the messages asked for while away is
+    /// dropped when its answer comes after one (`closeMainWhileAway`).
+    private var returns = 0
     /// K2 for opening the messages again without a prompt while the app
     /// lives (`closeMainWhileAway`, `reopenAfterAway`).
     let mainKeyHold = AppMainKeyHold()
@@ -166,6 +182,10 @@ final class AppEnvironment: ObservableObject {
     private var afterCallSuspend: Task<Void, Never>?
     /// the background wakes for pushes that name no chat, running now
     private var pushWakes = 0
+    /// the lock after a background wake, while it is at work (`relockAfterBackgroundWake`)
+    private var relock: Task<Void, Never>?
+    /// how long after the way out the messages close (`awayCloseDelay`); shorter in the tests
+    var awayCloseWait: Duration = AppEnvironment.awayCloseDelay
     /// the time the call's last stanzas are given to go out before the sockets drop; none in the tests
     var afterCallSuspendGrace: Duration = .seconds(2)
     /// The Mac's sleep, wake and screen lock (`MacPowerEvents`) and its
@@ -244,11 +264,22 @@ final class AppEnvironment: ObservableObject {
         // locks it again (`unlockToAnswer`).
         calls?.openStoreToAnswer = { [weak self] in await self?.unlockToAnswer() ?? false }
         calls?.onCallOver = { [weak self] in
-            await self?.relockAfterBackgroundWake()
+            // the call was all that let a woken app run: iOS freezes it a moment after the call's end, the lock half
+            // done and the accounts' sockets left open for a server that then pushes nothing until they time out
+            await self?.whileLetRun("call-over") {
+                await self?.relockAfterBackgroundWake()
+                await self?.closeLeftOpen()
+            }
             self?.suspendAfterCall()
         }
         calls?.onPersonActed = { [weak self] in
             Task { await self?.personActedOnCall() }
+        }
+        calls?.onMissedCall = { [weak self] ring in
+            // as the call's end: the ring was all that let a woken app run
+            await self?.whileLetRun("missed-call") {
+                await self?.localNotices.missedCall(account: ring.account, jid: ring.peer, sid: ring.sid, video: ring.video, name: ring.name)
+            }
         }
         // The phone locking (heard while the app runs, in front or in its
         // last seconds in the background) closes the messages at once.
@@ -312,12 +343,15 @@ final class AppEnvironment: ObservableObject {
                 Task.detached(priority: .utility) { try? await logger.store.setOn(false) }
             }
             let runtime = try XMPPRuntime.library(logger: logger, clientForm: TackyConfiguration.clientForm)
-            return AppEnvironment(
+            let env = AppEnvironment(
                 rootState: .loading,
                 runtime: runtime,
                 runtimeCreationError: nil,
                 logger: logger
             )
+            // what was told of is kept beside the extension's own note of its pushes; a test keeps it in memory
+            env.localNotices.keeper = .files
+            return env
         } catch {
             return AppEnvironment(
                 rootState: .failed(error.localizedDescription),
@@ -707,6 +741,7 @@ extension AppEnvironment {
 
     private func takeLockInfo(_ read: StorageLockInfo?) {
         if lockInfo != read { lockInfo = read }
+        if let read, read.saysAutolock { autolockDelay = read.autolockSeconds }
     }
 
     /// The accounts read again: the lists hear only of a change, once, whoever read it first.
@@ -890,7 +925,7 @@ extension AppEnvironment {
                 try await runtime.api.storageSplit(mainKey: presenceKey)
                 mainKeyHold.hold(presenceKey)
             }
-            try? await runtime.api.storageSetAutolock(seconds: 0)
+            await turnAutolockOff(runtime)
             pinGatePassed = true
             storageNotices.plaintextHandled()
             await onUnlocked()
@@ -1162,9 +1197,30 @@ extension AppEnvironment {
     /// `unlocked` on one from before the split; not while the person's own
     /// unlock runs, which opens it from `call`, nor under a push's wake still
     /// at work with the app away, which locks it itself as it ends.
+    ///
+    /// One at a time: a call's end asks twice at once (the ring's end and
+    /// the call's), and the second `storage lock` of two was refused by a
+    /// store the first had locked. Whoever asks meanwhile waits for the one
+    /// at work, which judges by how things stand when the store answers.
     private func relockAfterBackgroundWake() async {
-        guard pushWakes == 0 || isForeground, !pinGatePassed, !personUnlocking, calls?.hasLiveCall != true, let runtime,
-              let status = try? await runtime.api.storageStatus(), status == .unlocked || status == .call
+        if let relock {
+            await relock.value
+            return
+        }
+        let task = Task {
+            await relockNow()
+            // with its end, not after it: whoever asks next must not find a lock that is over
+            relock = nil
+        }
+        relock = task
+        await task.value
+    }
+
+    private func relockNow() async {
+        var mayLock: Bool { (pushWakes == 0 || isForeground) && !pinGatePassed && !personUnlocking && calls?.hasLiveCall != true }
+        guard mayLock, let runtime, let status = try? await runtime.api.storageStatus(), status == .unlocked || status == .call,
+              // asked again: a push's wake, a ring or the person's unlock may have begun while the store answered
+              mayLock
         else { return }
         do {
             try await runtime.api.storageLock()
@@ -1212,10 +1268,13 @@ extension AppEnvironment {
     /// Lock now: the backend drops every session and the key.
     func lock() async {
         pinGatePassed = false
+        autolockAsk?.cancel()
+        autolockAsk = nil
         mainKeyHold.drop()
         closedWhileAway = false
         await attachments?.lock()
         await calls?.terminateActiveCall()
+        await endSecretChats()
         do {
             try await runtime?.api.storageLock()
         } catch {
@@ -1252,7 +1311,15 @@ extension AppEnvironment {
         do {
             let runtime = try xmppRuntime()
             await calls?.terminateActiveCall()
+            // the servers would go on pushing for accounts that are no longer here, and the lock screen naming who
+            // writes to them: where the store is open the targets are withdrawn, given a moment to go out, and in any
+            // case the key their summaries are sealed to goes
+            if storageStatus?.isOpen == true, accounts.contains(where: \.enabled) {
+                for account in accounts where account.enabled { await disablePushRegistration(for: account.bareJID) }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             try await runtime.api.storageDestroy()
+            AppPushEncryption.reset()
             AppDeviceKey.reset()
             presence.reset()
             mainKeyHold.drop()
@@ -1344,7 +1411,7 @@ extension AppEnvironment {
                     logger.log("[storage]", .error, "the restored store was not split; it stays one tier", error: error)
                 }
             }
-            try? await runtime.api.storageSetAutolock(seconds: 0)
+            await turnAutolockOff(runtime)
             // The backup brought the installation's settings with it: the
             // app's own go over them again.
             await storeOpened()
@@ -1395,11 +1462,24 @@ extension AppEnvironment {
         return copy
     }
 
+    /// A new store, or a restored one, has no auto-lock until the person
+    /// chooses one. Unsaid, the delay is unknown again and the next return
+    /// asks the backend.
+    private func turnAutolockOff(_ runtime: XMPPRuntime) async {
+        do {
+            try await runtime.api.storageSetAutolock(seconds: 0)
+            autolockDelay = 0
+        } catch {
+            autolockDelay = nil
+        }
+    }
+
     /// The auto-lock delay, kept by the backend and run by the app
     /// (`autolockIfAway`): 0 turns it off.
     func setAutolock(seconds: Int) async -> String? {
         do {
             try await runtime?.api.storageSetAutolock(seconds: seconds)
+            autolockDelay = seconds
             return nil
         } catch {
             return XMPPError.from(error).message
@@ -1503,13 +1583,26 @@ extension AppEnvironment {
             await attachments?.suspendAccount(bareJID)
         }
         await publishAccountsChange()
+        // its push targets went with the switch (`disablePushRegistration`)
+        if enabled { await syncPushRegistration(for: bareJID) }
     }
 
-    /// Forget the account here; the server keeps it.
-    func removeAccountLocally(_ account: AccountRecord) async throws {
+    /// Forget the account here; the server keeps it, and with `retiring` this device first leaves the account's
+    /// OMEMO device lists: `account remove` leaves it on them, and contacts go on encrypting to a device that is gone
+    /// (libtacky 1.5 `omemo retire`). Asked while the session is up and given a short time: offline, refused or not
+    /// answered, the account goes all the same.
+    func removeAccountLocally(_ account: AccountRecord, retiring: Bool = true) async throws {
         let runtime = try xmppRuntime()
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
+        }
+        if retiring, account.enabled {
+            do {
+                let done = try await runtime.api.omemoRetire(account.bareJID.rawValue)
+                logger.log("[omemo]", .trace, "device retired at sign-out", ["jid": account.bareJID.rawValue, "ok": done ? "1" : "0"])
+            } catch {
+                logger.log("[omemo]", .warn, "device not retired at sign-out", ["jid": account.bareJID.rawValue], error: error)
+            }
         }
         await disablePushRegistration(for: account.bareJID)
         await attachments?.suspendAccount(account.bareJID)
@@ -1526,7 +1619,8 @@ extension AppEnvironment {
     func unregisterAccount(_ account: AccountRecord) async throws {
         let runtime = try xmppRuntime()
         try await runtime.api.accountUnregister(account.bareJID.rawValue)
-        try await removeAccountLocally(account)
+        // the account's lists went with it
+        try await removeAccountLocally(account, retiring: false)
     }
 
     private func publishAccountsChange() async {
@@ -1721,6 +1815,34 @@ extension AppEnvironment {
         return settled
     }
 
+    /// A wake-up over the public path (`AppPushEnvelope.Unsealed.wake`): the
+    /// account's server published something that has no body. A stock
+    /// server says no more of a call or of a room's message (MUC/Sub), and
+    /// says the same of every receipt, marker and chat state, so the account
+    /// connects as for a message that names no chat: a call then rings from
+    /// the session, through CallKit, and a message is told by LocalNotices
+    /// under the chat's rules. No notice came with the push and none is
+    /// posted for it, so a wake for a receipt leaves nothing behind. A call
+    /// that rings or runs when the wake ends keeps its session and the
+    /// store, and its own end puts them away (`onCallOver`). iOS runs the
+    /// app for few of these and late (a background push of priority 5, none
+    /// in Low Power Mode or after the app was swiped away), so a call on a
+    /// stock server rings only when it does. Whether something came.
+    func handleWakePush(account jid: String) async -> Bool {
+        guard !isForeground, let account = try? BareJID(jid) else {
+            await runtime?.networkChanged()
+            return false
+        }
+        let start = ContinuousClock.now
+        var settled = false
+        await whileLetRun("wake-push") {
+            settled = await catchUpForPush(account)
+        }
+        let came = localNotices.judgedLately(account: jid, within: .now - start) || calls?.hasLiveCall == true
+        logger.log("[push]", .trace, "wake push", ["jid": jid, "settled": settled ? "1" : "0", "came": came ? "1" : "0"])
+        return came
+    }
+
     private func catchUpForPush(_ account: BareJID) async -> Bool {
         let start = ContinuousClock.now
         pushWakes += 1
@@ -1750,17 +1872,26 @@ extension AppEnvironment {
                 isWanted: { !self.isForeground },
                 isSettled: { await runtime.isSettled(account) }
             )
-            // with the messages open what is unread was told by name, or is muted; the call tier cannot tell a muted one
-            if settled, (try? await runtime.api.storageStatus())?.isOpen == true {
-                ChatNotificationWithdrawal.withdraw(threads: [AppPushThread.senderless(account: account.rawValue)])
+            // with the messages open what is unread was told by name, or is muted. the call tier tells only some of
+            // what comes, so there the push's own notice goes only when a message was judged just now: the push that
+            // trails a burst (apushd sends one as its 10 s close) is for messages the wake before has told of
+            if settled {
+                let isOpen = (try? await runtime.api.storageStatus())?.isOpen == true
+                if isOpen || localNotices.judgedLately(account: account.rawValue) {
+                    ChatNotificationWithdrawal.withdraw(threads: [AppPushThread.senderless(account: account.rawValue)])
+                }
             }
         }
         pushWakes -= 1
+        // a call the session has just told of is still on its way to the ring: it is let ring or be refused first,
+        // and one that rings keeps its session and the store until its own end (`onCallOver`)
+        await calls?.incomingDecided()
         // away again, so the server pushes the next message; the last of several wakes does it
         guard pushWakes == 0, calls?.hasLiveCall != true else { return settled }
         if !isForeground { await suspendAccountsWhileAway() }
         // in front too: the wake may have opened the store after the return had locked it
         await relockAfterBackgroundWake()
+        await closeLeftOpen()
         return settled
     }
 
@@ -1950,9 +2081,19 @@ extension AppEnvironment {
             await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: voIPPushTokenHex)
         }
         guard let regularPushTokenHex else { return }
+        // for a server with a mod_apush of its own (`AppPushConfiguration.publicOptions`); without the key the bare
+        // target still goes
+        let envelopeKey: String?
+        do {
+            envelopeKey = try AppPushEncryption.publicKeyBase64()
+        } catch {
+            logger.log("[push]", .error, "push registration key failed", ["jid": account.rawValue], error: error)
+            envelopeKey = nil
+        }
         do {
             let registered = try await publicPush.register(
-                account.rawValue, node: regularPushTokenHex, module: AppPushConfiguration.pushModule, api: runtime.api
+                account.rawValue, node: regularPushTokenHex, module: AppPushConfiguration.pushModule, envelopeKey: envelopeKey,
+                api: runtime.api
             )
             #if DEBUG
                 if registered { AppPushDiagnosticsStore.recordRegistration(.regular, account: account.rawValue, success: true) }
@@ -1969,7 +2110,13 @@ extension AppEnvironment {
     private func disablePushRegistration(for account: BareJID) async {
         publicPush.forget(account: account.rawValue)
         guard let runtime else { return }
-        for node in [regularPushTokenHex, voIPPushTokenHex].compactMap({ $0 }) {
+        // before a token has come this launch, the ones declared last (`removeReplacedPushTarget`)
+        let defaults = UserDefaults.standard
+        let nodes = [
+            regularPushTokenHex ?? defaults.string(forKey: "push.declaredToken.regular"),
+            voIPPushTokenHex ?? defaults.string(forKey: "push.declaredToken.voIP")
+        ]
+        for node in nodes.compactMap({ $0 }) {
             await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
         }
         #if DEBUG
@@ -2200,6 +2347,8 @@ extension AppEnvironment {
         case .chatListItem(let entry):
             if let account = event.account {
                 noteMute(account: account, entry: entry)
+                // started again since the going away that ended it
+                if entry.isLiveSecret { secretsLeft.remove(SecretChat.key(account.rawValue, entry.jid)) }
             }
 
         case .settingChanged(let key, let value, _) where key == MessageStyling.settingKey && event.account == nil:
@@ -2289,6 +2438,7 @@ extension AppEnvironment {
         calls?.forgetCallers()
         showUnread([:])
         publicPush.forgetAll()
+        localNotices.forgetTold()
         IdleReport.shared.forget()
     }
 
@@ -2446,6 +2596,8 @@ extension AppEnvironment {
     /// the window, and the server still hears we are not on screen.
     private func cameBack(onScreen: Bool = true) async {
         isForeground = true
+        // before anything is awaited: a close of the messages still on its way is the stay's, not this return's
+        returns &+= 1
         afterCallSuspend?.cancel()
         afterCallSuspend = nil
         calls?.setForeground(true)
@@ -2470,6 +2622,8 @@ extension AppEnvironment {
     /// after `awayCloseDelay`.
     private func wentAway() async {
         isForeground = false
+        autolockAsk?.cancel()
+        autolockAsk = nil
         calls?.setForeground(false)
         startAutolockCount()
         scheduleAwayClose()
@@ -2484,15 +2638,16 @@ extension AppEnvironment {
     }
 
     /// away, a phone's sockets drop and the keys go with the open messages, while the other side still sees the device
-    /// online and writes into nothing: it is told while there is a socket. a Mac's window hidden stays connected
+    /// online and writes into nothing: it is told while there is a socket. so too wherever the messages close or the
+    /// store locks (a Mac's locked screen or sleep, Lock now, the auto-lock): libtacky drops a secret chat's keys
+    /// with the account's client and tells nobody. a Mac's window hidden stays connected and keeps them
     func endSecretChats() async {
-        #if !targetEnvironment(macCatalyst)
-            guard let runtime, let live = heldLiveSecrets?() else { return }
-            secretsLeft = Set(live.map { SecretChat.key($0.owner.rawValue, $0.chat) })
-            for secret in live {
-                try? await runtime.api.otrEnd(secret.owner.rawValue, jid: secret.chat)
-            }
-        #endif
+        guard let runtime, let live = heldLiveSecrets?(), !live.isEmpty else { return }
+        secretsLeft.formUnion(live.map { SecretChat.key($0.owner.rawValue, $0.chat) })
+        for secret in live {
+            // bounded: a lock or the messages' closing waits for it
+            try? await runtime.api.otrEnd(secret.owner.rawValue, jid: secret.chat, timeout: .seconds(3))
+        }
     }
 
     /// a call that rang or ran while the app was away brought the accounts up (`prepareForIncomingVoIPPush`); once
@@ -2516,6 +2671,8 @@ extension AppEnvironment {
             // before the store is asked: one the call opened is locked again, and the time is kept all the same
             await leaveScreen()
             guard (try? await runtime.api.storageStatus())?.isReadable == true else { return }
+            // a push's wake still at work is connected for what it came for, and suspends as it ends (`catchUpForPush`)
+            guard pushWakes == 0, !isForeground else { return }
             await suspendAccountsWhileAway()
         }
     }
@@ -2622,6 +2779,8 @@ extension AppEnvironment {
             guard !macPower.asleep else { return }
             macPower.asleep = true
             isForeground = false
+            autolockAsk?.cancel()
+            autolockAsk = nil
             startAutolockCount()
             if !macPower.screenLocked { await leaveScreen() }
             await suspendAccountsWhileAway()
@@ -2649,6 +2808,8 @@ extension AppEnvironment {
     /// a little under the half minute iOS gives it before it is suspended
     /// (a suspended app hears nothing, the phone's lock included).
     nonisolated static let awayCloseDelay: Duration = .seconds(20)
+    /// What the close is given before the background time goes back: iOS allows some 30 s from the way out.
+    nonisolated static let awayCloseBound: Duration = .seconds(6)
 
     /// The messages close while nobody can be looking at them, as on Android
     /// (DeviceLock.kt): when the phone locks, or after the app has stayed
@@ -2658,12 +2819,26 @@ extension AppEnvironment {
     /// sealed for the messages' next opening. Coming back opens them again
     /// without a prompt (`reopenAfterAway`). Not while a call is on, nor on
     /// a store with no K2 to reopen it (one tier, or no key held).
+    ///
+    /// The store is asked first, and a backend at work may answer after the
+    /// person is back: a close decided while away is then dropped, or it
+    /// would shut the messages under the chat they are reading, with nothing
+    /// left to open them again before the next return (`returns`).
     func closeMainWhileAway() async {
+        let asked = returns
         guard pinGatePassed, !closedWhileAway, mainKeyHold.isHeld, calls?.hasLiveCall != true, let runtime,
               (try? await runtime.api.storageStatus()) == .unlocked,
-              (try? await runtime.api.storageLockInfo())?.split == true
+              (try? await runtime.api.storageLockInfo())?.split == true,
+              // again after the answers: back in front, locked by the person, closed by the other of two askers
+              asked == returns, pinGatePassed, !closedWhileAway, mainKeyHold.isHeld, calls?.hasLiveCall != true
         else { return }
         closedWhileAway = true
+        await endSecretChats()
+        // and once more before the request itself: the secret chats' ends are waited for too
+        guard asked == returns, closedWhileAway else {
+            if asked != returns { logger.log("[storage]", .info, "back before the messages closed: they stay open") }
+            return
+        }
         do {
             let reply = try await runtime.api.storageCloseMain()
             if reply.closed != true {
@@ -2677,21 +2852,45 @@ extension AppEnvironment {
 
     /// The close after a stay in the background, inside the time iOS gives
     /// the app (a background task); coming back first cancels it.
+    ///
+    /// The time is given back when it is asked back and no later than
+    /// `awayCloseBound` after the close began, whatever the backend has
+    /// answered: iOS kills an app that holds a background task past its
+    /// end, and one whose backend was at work did not answer `storage
+    /// status` in the ten seconds left, was killed 31 s after it went away
+    /// and came back locked. Frozen with the messages open is the lesser
+    /// harm: the close goes on if its answers come when the process next
+    /// runs, a wake closes what was left open (`closeLeftOpen`), and the
+    /// return judges the auto-lock by the app's own count.
     private func scheduleAwayClose() {
         guard pinGatePassed, mainKeyHold.isHeld else { return }
         cancelAwayClose()
         awayBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "close-messages") { [weak self] in
-            Task { @MainActor [weak self] in
-                await self?.closeMainWhileAway()
-                self?.endAwayBackgroundTask()
-            }
+            // at once: there is no time left to ask the store anything
+            MainActor.assumeIsolated { self?.endAwayBackgroundTask() }
         }
         awayCloseTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.awayCloseDelay)
+            try? await Task.sleep(for: self?.awayCloseWait ?? Self.awayCloseDelay)
             guard !Task.isCancelled else { return }
+            let bound = Task { [weak self] in
+                do { try await Task.sleep(for: Self.awayCloseBound) } catch { return }
+                self?.logger.log("[storage]", .warn, "the messages are slow to close: the background time is given back")
+                self?.endAwayBackgroundTask()
+            }
             await self?.closeMainWhileAway()
+            bound.cancel()
             self?.endAwayBackgroundTask()
         }
+    }
+
+    /// A wake finds the messages open long after the app went away: the
+    /// close that was due did not get its answers before iOS froze the app.
+    /// Done as the wake ends, with nothing else of it running.
+    private func closeLeftOpen() async {
+        guard !isForeground, pinGatePassed, !closedWhileAway, pushWakes == 0, calls?.hasLiveCall != true,
+              let since = backgroundedAt, ContinuousClock.now - since >= awayCloseWait
+        else { return }
+        await closeMainWhileAway()
     }
 
     private func cancelAwayClose() {
@@ -2713,6 +2912,7 @@ extension AppEnvironment {
     /// way out settles the root screen here: while closed it is `.loading`,
     /// which `bootstrap` would take for a first start.
     func reopenAfterAway() async {
+        returns &+= 1
         cancelAwayClose()
         guard closedWhileAway, let runtime else { return }
         personUnlocking = true
@@ -2756,18 +2956,38 @@ extension AppEnvironment {
     /// back from the background after at least the stored delay, the app is
     /// locked as by *Lock now* -- unless a call is live, which locking would
     /// drop. A suspended app runs no timer, so the check is made on return; an
-    /// app killed in the background starts locked anyway. no answer about the delay
-    /// locks the app too: it says nothing of being open
+    /// app killed in the background starts locked anyway.
+    ///
+    /// The delay is the one the backend last said or was told
+    /// (`autolockDelay`), and the time away is the app's own count, so the
+    /// return waits for no answer: a backend at work on what came while the
+    /// app was away answered `storage info` half a minute late, the ten
+    /// seconds given it ran out, and the store was locked for a person back
+    /// well within their delay. The backend is asked all the same, beside
+    /// the return (`confirmAutolock`). Where the delay was never heard the
+    /// return waits for it, the launch screen over the chats, and no answer
+    /// locks the app: it says nothing of being open.
     private func autolockIfAway() async {
         guard let since = backgroundedAt else { return }
         guard pinGatePassed, calls?.hasLiveCall != true, let runtime else {
             backgroundedAt = nil
             return
         }
-        let seconds = try? await runtime.api.storageLockInfo(timeout: Self.autolockAnswerTimeout).autolockSeconds
-        if let seconds, seconds <= 0 || ContinuousClock.now - since < .seconds(seconds) {
+        let seconds: Int?
+        if let known = autolockDelay {
+            seconds = known
+        } else {
+            let info = try? await runtime.api.storageLockInfo(timeout: Self.autolockAnswerTimeout)
+            seconds = info?.autolockSeconds
+            if let info, info.saysAutolock { autolockDelay = info.autolockSeconds }
+        }
+        let away = ContinuousClock.now - since
+        if let seconds, seconds <= 0 || away < .seconds(seconds) {
             // gone again while the backend was asked: the count goes on
-            if isForeground { backgroundedAt = nil }
+            if isForeground {
+                backgroundedAt = nil
+                confirmAutolock(runtime, away: away, known: seconds)
+            }
             return
         }
         backgroundedAt = nil
@@ -2781,6 +3001,34 @@ extension AppEnvironment {
 
     /// the launch screen covers the chats while the backend is asked, so not the two minutes of any other request
     private static let autolockAnswerTimeout: Duration = .seconds(10)
+
+    /// The return was judged by the delay the app remembered; the backend
+    /// is asked beside it, for as long as any request, and while the app
+    /// stays in front. A refusal or no answer at all is a store that says
+    /// nothing of being open, and the app locks as it did when it waited for
+    /// the answer. A delay other than the remembered one is taken, and locks
+    /// if the stay away was past it. Dropped when the app goes away again
+    /// (iOS stops the backend and the clock of its answer alike) and when
+    /// the store is locked meanwhile.
+    private func confirmAutolock(_ runtime: XMPPRuntime, away: Duration, known: Int) {
+        autolockAsk?.cancel()
+        autolockAsk = Task { [weak self] in
+            let info = try? await runtime.api.storageLockInfo()
+            guard let self, !Task.isCancelled, pinGatePassed, isForeground else { return }
+            autolockAsk = nil
+            if let info {
+                guard info.saysAutolock else { return }
+                let seconds = info.autolockSeconds
+                autolockDelay = seconds
+                guard seconds != known, seconds > 0, away >= .seconds(seconds) else { return }
+            } else {
+                logger.log("[storage]", .warn, "no answer about the auto-lock: locked")
+            }
+            guard calls?.hasLiveCall != true else { return }
+            if info == nil { rootState = .locked }
+            await lock()
+        }
+    }
 
     private func handleNetworkPathChange(_ change: NetworkPathChange) async {
         guard isForeground || calls?.hasLiveCall == true, isStoreOpen, let runtime else { return }

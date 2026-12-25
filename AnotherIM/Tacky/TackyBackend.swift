@@ -315,7 +315,19 @@ actor TackyBackend {
                 "method": "\(event.args["module"].stringValue).\(event.args["method"].stringValue)"
             ])
         } else {
-            logger.log("[tacky]", .trace, "event", ["event": "\(event.module).\(event.name)"])
+            var metadata = ["event": "\(event.module).\(event.name)"]
+            #if DEBUG
+                // whose it is and which chat's, never what was said: several accounts' wakes read apart in the console
+                for key in ["acc", "jid", "chat", "kind", "state", "count", "reason", "mention", "quiet", "silent", "muted", "mentions"] {
+                    switch event.args[key] {
+                    case .string(let value) where !value.isEmpty: metadata[key] = value
+                    case .number(let value): metadata[key] = String(Int(value))
+                    case .bool(let value): metadata[key] = value ? "1" : "0"
+                    default: break
+                    }
+                }
+            #endif
+            logger.log("[tacky]", .trace, "event", metadata)
         }
         for continuation in subscribers.values {
             continuation.yield(event)

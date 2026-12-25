@@ -28,6 +28,31 @@ enum AppPushEnvelope {
         return account.lowercased() == tagged.lowercased()
     }
 
+    /// Whether a push has a tag that names no account here: one turned off
+    /// or removed that its server still pushes for, or a tag made elsewhere.
+    static func namesNobody(_ payload: [AnyHashable: Any], tags: AppPushTags) -> Bool {
+        isTagged(payload) && account(of: payload, tags: tags) == nil
+    }
+
+    /// What a push with no summary asks of the app that iOS runs for it.
+    enum Unsealed: Equatable {
+        /// apushd's alert beside the tag: a message came for the account, and the extension shows "New message"
+        case message(account: String)
+        /// no alert and no envelope: the account's server published something without a body. On a stock server
+        /// that is a receipt, a marker or a chat state, and also all it says of a call or of a room's message
+        /// (MUC/Sub), so the account has to look
+        case wake(account: String)
+    }
+
+    /// A push over the public path whose tag names an account here and whose envelope, if it had one, gave nothing
+    /// (`opened` false). A silent push that carries an envelope is a read or a call-end push and never a wake-up,
+    /// opened or not; one with no tag is our own server's keepalive, which has nothing to fetch.
+    static func unsealed(_ payload: [AnyHashable: Any], tags: AppPushTags, opened: Bool) -> Unsealed? {
+        guard !opened, let account = account(of: payload, tags: tags) else { return nil }
+        if (payload["aps"] as? [AnyHashable: Any])?["alert"] != nil { return .message(account: account) }
+        return payload["apushEncrypted"] == nil ? .wake(account: account) : nil
+    }
+
     private static func isTagged(_ payload: [AnyHashable: Any]) -> Bool {
         guard let tag = payload["apushTag"] else { return false }
         return (tag as? String)?.isEmpty != true

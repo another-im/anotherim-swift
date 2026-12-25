@@ -114,7 +114,8 @@ final class NotificationService: UNNotificationServiceExtension {
         // chat on Quiet too; Off, Settings' Mute all and a message sent
         // quietly are silent. An encrypted room's mention is not one here:
         // the push carries no text, and the server cannot see it.
-        if !AppPushSound.rings(summary, mirror: mirror, account: account, chat: chat) {
+        let rings = AppPushSound.rings(summary, mirror: mirror, account: account, chat: chat)
+        if !rings {
             content.sound = nil
             content.interruptionLevel = .passive
             logger.log("[nse]", .trace, "silent notice", [
@@ -133,9 +134,10 @@ final class NotificationService: UNNotificationServiceExtension {
         content.badge = NSNumber(value: unread.total)
         content.userInfo[AppNoticeFold.idsKey] = summary.ids
         // the chat is told of up to now: the app, reading the same messages from the archive later, rings for none
-        // of them again (`AppToldMirror`)
+        // of them again (`AppToldMirror`), but for a mention only the app can see where this came without a sound;
+        // Settings' Mute all is silence for mentions too
         var told = AppToldMirror.load(.push)
-        told.note(content.threadIdentifier, at: Date())
+        told.note(content.threadIdentifier, at: Date(), rings: rings || mirror.isAllMuted())
         told.prune(now: Date())
         try? told.save(.push)
         fold(content, contentHandler: contentHandler)

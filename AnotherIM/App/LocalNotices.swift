@@ -541,9 +541,9 @@ extension LocalNotices {
             // read meanwhile, on the way through the chats before it
             guard walked[thread] != nil else { continue }
             walked[thread] = nil
-            if isTold(thread, account: entry.account, at: entry.at, ids: [], delivered: delivered, pushed: pushed, here: false) { continue }
             var notice = entry.notice
             if toldHere.told(thread).map({ entry.at <= $0 }) == true { notice.sound = false }
+            if isTold(thread, account: entry.account, at: entry.at, ids: [], sound: notice.sound, delivered: delivered, pushed: pushed, here: false) { continue }
             await deliver(notice, account: entry.account, at: entry.at)
         }
     }
@@ -551,15 +551,18 @@ extension LocalNotices {
     /// Whether the message of `thread` stamped `at` was told of: by a notice still up that names it (`ids`) or
     /// that a push brought no earlier than it, by a push since, whose notice may be gone (the extension notes when
     /// it showed one), or (`here`) by a notice of this app's. A push's time is this clock's and a message's stamp
-    /// the server's, hence `pushLead`.
+    /// the server's, hence `pushLead`. For a message that rings (`sound`) a push without a sound does not count: the
+    /// server could not see that an encrypted one names us.
     private func isTold(
-        _ thread: String, account: String, at: Date?, ids: [String], delivered: [AppNoticeFold.Delivered], pushed: AppToldMirror, here: Bool = true
+        _ thread: String, account: String, at: Date?, ids: [String], sound: Bool,
+        delivered: [AppNoticeFold.Delivered], pushed: AppToldMirror, here: Bool = true
     ) -> Bool {
+        let delivered = sound && pushed.isSilent(thread) ? delivered.filter(\.isLocal) : delivered
         let wanted = Set(ids.filter { !$0.isEmpty })
         if !wanted.isEmpty, delivered.contains(where: { $0.thread == thread && !wanted.isDisjoint(with: $0.ids) }) { return true }
         guard let at else { return false }
         if here, let told = toldHere.told(thread), at <= told { return true }
-        if let told = pushed.told(thread), isAbout(at, push: told, account: account) { return true }
+        if let told = sound ? pushed.rang(thread) : pushed.told(thread), isAbout(at, push: told, account: account) { return true }
         return delivered.contains { shown in
             guard shown.thread == thread, !shown.isLocal, let date = shown.date else { return false }
             return isAbout(at, push: date, account: account)
@@ -621,7 +624,7 @@ extension LocalNotices {
         held = [:]
         var telling: [Telling] = []
         for (thread, entry) in due {
-            let fresh = entry.messages.filter { $0.isNews || !isTold(thread, account: entry.account, at: $0.at, ids: $0.ids, delivered: delivered, pushed: pushed) }
+            let fresh = entry.messages.filter { $0.isNews || !isTold(thread, account: entry.account, at: $0.at, ids: $0.ids, sound: $0.sound, delivered: delivered, pushed: pushed) }
             // told and put away since: nothing more to say. told and still up: the same notice by name, which a
             // sealed notice does not have, so the one that told stays
             if fresh.isEmpty, entry.isSealed || !delivered.contains(where: { $0.thread == thread }) { continue }
@@ -648,7 +651,7 @@ extension LocalNotices {
     }
 
     /// AppNoticeFold: the chat's other notices give way, and a message told
-    /// of already (by a push) is shown again without a sound.
+    /// of already (by a push that rang) is shown again without a sound.
     /// The account's push that named no chat gives way to any notice that does.
     /// `at`: the stamp of the message told of, kept so it is rung for once (`AppToldMirror`).
     private func deliver(_ notice: LocalNotice, account: String, at: Date? = nil) async {
@@ -660,7 +663,7 @@ extension LocalNotices {
             let decision = AppNoticeFold.fold(
                 thread: notice.thread, ids: notice.ids, keep: notice.identifier, delivered: await center.delivered()
             )
-            if decision.told != nil { notice.sound = false }
+            if let told = decision.told, told.isLocal || !keeper.pushed().isSilent(notice.thread) { notice.sound = false }
             if !decision.remove.isEmpty { center.remove(decision.remove) }
         }
         logger.log("[notify]", .trace, "local notice", ["thread": notice.thread, "sound": notice.sound ? "1" : "0"])

@@ -353,6 +353,65 @@ extension LocalNoticesTests {
         XCTAssertFalse(mirror.toldCall("call|a|b|s0"))
     }
 
+    /// an encrypted room on Quiet: the server cannot see the mention, so its push came without a sound
+    func testAMentionASilentPushToldOfRingsOnceItsNoticeUpOrPutAway() async throws {
+        let push = Date(timeIntervalSince1970: Double(Self.base + 100))
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: push, rings: false)
+        for isUp in [false, true] {
+            let rig = try await gathering(pushed: pushed)
+            let (center, transport) = (rig.center, rig.transport)
+            if isUp { center.shown = [AppNoticeFold.Delivered(identifier: "p", thread: thread, ids: ["m99", "a99"], isLocal: false, date: push)] }
+            told(transport, 99, ["mention": true, "quiet": true])
+            await gathered(center)
+            XCTAssertEqual(center.posted.map(\.sound), [true], "the push's notice up: \(isUp)")
+            XCTAssertEqual(center.posted.map(\.isRepeat), [false])
+            // the archive tells of it again: it rang
+            center.shown = []
+            told(transport, 99, ["mention": true, "quiet": true])
+            await gathered(center)
+            XCTAssertEqual(center.posted.count, 1)
+        }
+    }
+
+    func testAQuietMessageASilentPushToldOfStaysQuiet() async throws {
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: Date(timeIntervalSince1970: Double(Self.base + 100)), rings: false)
+        let rig = try await gathering(pushed: pushed)
+        told(rig.transport, 99, ["quiet": true])
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+    }
+
+    func testAMentionAPushRangForStaysQuietThoughASilentPushCameAfter() async throws {
+        var pushed = AppToldMirror()
+        pushed.note(thread, at: Date(timeIntervalSince1970: Double(Self.base + 50)))
+        pushed.note(thread, at: Date(timeIntervalSince1970: Double(Self.base + 100)), rings: false)
+        let rig = try await gathering(pushed: pushed)
+        told(rig.transport, 49, ["mention": true])
+        await gathered(rig.center)
+        XCTAssertTrue(rig.center.posted.isEmpty)
+        told(rig.transport, 99, ["mention": true])
+        await gathered(rig.center)
+        XCTAssertEqual(rig.center.posted.map(\.sound), [true])
+    }
+
+    func testTheToldMirrorKeepsUpToWhenAChatWasRungFor() {
+        var mirror = AppToldMirror()
+        let at = Date(timeIntervalSince1970: 2_000_000_000)
+        mirror.note("a|b", at: at, now: at)
+        XCTAssertFalse(mirror.isSilent("a|b"))
+        XCTAssertEqual(mirror.rang("a|b"), at)
+        mirror.note("a|b", at: at.addingTimeInterval(5), rings: false, now: at)
+        mirror.note("a|b", at: at.addingTimeInterval(9), rings: false, now: at)
+        XCTAssertTrue(mirror.isSilent("a|b"))
+        XCTAssertEqual(mirror.rang("a|b"), at, "the last that rang")
+        XCTAssertEqual(mirror.told("a|b"), at.addingTimeInterval(9))
+        mirror.note("a|b", at: at.addingTimeInterval(12), now: at)
+        XCTAssertFalse(mirror.isSilent("a|b"))
+        XCTAssertEqual(mirror.rang("a|b"), at.addingTimeInterval(12))
+    }
+
     func testAMessageUnreadForOverAMonthIsRungForOnceNotAtEachLaunch() async throws {
         var kept = AppToldMirror()
         var sounds: [Bool] = []

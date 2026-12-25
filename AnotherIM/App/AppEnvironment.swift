@@ -1334,9 +1334,9 @@ extension AppEnvironment {
             let runtime = try xmppRuntime()
             await calls?.terminateActiveCall()
             // the servers would go on pushing for accounts that are no longer here, and the lock screen naming who
-            // writes to them: where the store is open the targets are withdrawn, given a moment to go out, and in any
+            // writes to them: where the store is open, the call tier alone too, the targets are withdrawn, given a moment to go out, and in any
             // case the key their summaries are sealed to goes
-            if storageStatus?.isOpen == true, accounts.contains(where: \.enabled) {
+            if (try? await runtime.api.storageStatus())?.isReadable == true, accounts.contains(where: \.enabled) {
                 for account in accounts where account.enabled { await disablePushRegistration(for: account.bareJID) }
                 try? await Task.sleep(for: .milliseconds(500))
             }

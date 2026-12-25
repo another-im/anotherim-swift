@@ -262,6 +262,22 @@ extension TieredPinGateTests {
         XCTAssertTrue(env.pinGatePassed, "and the return opens them with no prompt")
     }
 
+    /// the store as a wake for a call leaves it, the lock screen over it
+    func testAStartOverWithTheCallTierAloneOpenWithdrawsThePushTargets() async throws {
+        let defaults = UserDefaults.standard
+        let before = defaults.string(forKey: "push.declaredToken.regular")
+        defaults.set("aa11", forKey: "push.declaredToken.regular")
+        defer { defaults.set(before, forKey: "push.declaredToken.regular") }
+        let app = try await wokenApp()
+        let opened = await app.env.unlockToAnswer()
+        XCTAssertTrue(opened)
+        XCTAssertEqual(app.store.status, "call")
+        _ = await app.env.resetStore()
+        let order = app.transport.sentMethods
+        XCTAssertEqual(app.transport.last("push", "remove_target")?.args["acc"], .string(Self.waker))
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: "push remove_target")), try XCTUnwrap(order.firstIndex(of: "storage destroy")))
+    }
+
     func testAWakeUpInFrontOpensNothing() async throws {
         let app = try await wokenApp()
         await app.env.handleScenePhase(.active)

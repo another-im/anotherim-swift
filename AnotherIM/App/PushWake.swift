@@ -15,6 +15,18 @@ enum PushWake {
     /// one more as its 10 s close, and that one's wake needs its own time.
     static let trail: Duration = .seconds(30)
 
+    /// Whether the "New message" of a push that named no chat may go, once
+    /// the account settled. With the messages open what is unread was told
+    /// by name, or is muted. With them closed (the call tier) it goes when a
+    /// message was judged just now (`judged`), or when the account's archive
+    /// was walked to its end since the push (`walkedWhole`) and gave nothing
+    /// to tell. That walk sees no room's message, which the server may push
+    /// as well, so it counts only where no room would alert (`roomsSilent`).
+    /// In doubt the notice stays: a lost message is worse than one too many.
+    static func isAnswered(isOpen: Bool, judged: Bool, walkedWhole: Bool, roomsSilent: Bool) -> Bool {
+        isOpen || judged || (walkedWhole && roomsSilent)
+    }
+
     /// Whether the account settled within `limit`; false as well when
     /// `isWanted` ended it (the app came to the front).
     static func settle(

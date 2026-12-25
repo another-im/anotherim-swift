@@ -11,7 +11,7 @@ import Foundation
 /// overwrites what the other noted: the notification service extension's
 /// (`push`: when a push that names the chat was shown) and the app's own
 /// (`app`: the stamp of the newest message its notices told of, and the
-/// missed calls told of). A chat is named by its notices' thread
+/// missed calls told of, the archive walks at work). A chat is named by its notices' thread
 /// (`AppPushThread`), as the unread mirror names it.
 struct AppToldMirror: Codable, Equatable, Sendable {
     enum Writer: String, Sendable {
@@ -23,6 +23,8 @@ struct AppToldMirror: Codable, Equatable, Sendable {
     var chats: [String: Double] = [:]
     /// a missed call's notice (`LocalNotice.identifier(missedCall:thread:)`) -> when it was told
     var calls: [String: Double] = [:]
+    /// the accounts whose archive walk has begun and not yet told what it found: one read back at a start was cut off
+    var walks: Set<String> = []
 
     /// What is kept: a chat silent for this long is read or forgotten.
     static let kept: TimeInterval = 30 * 24 * 3600
@@ -35,6 +37,7 @@ struct AppToldMirror: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         chats = try container.decodeIfPresent([String: Double].self, forKey: .chats) ?? [:]
         calls = try container.decodeIfPresent([String: Double].self, forKey: .calls) ?? [:]
+        walks = try container.decodeIfPresent(Set<String>.self, forKey: .walks) ?? []
     }
 
     func told(_ thread: String) -> Date? {

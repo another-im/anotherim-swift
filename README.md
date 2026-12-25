@@ -253,7 +253,11 @@ shows "New message"
 under the account's address, without a sound, one per account. apushd marks
 such a push `content-available`, so iOS may also run the app: it connects,
 tells who wrote by the chat's own mute (with the messages locked, who but
-not what) and takes the "New message" away (`handleSenderlessPush`). iOS
+not what) and takes the "New message" away (`handleSenderlessPush`). With
+the messages locked a push with nothing to tell (a muted chat, a message
+read elsewhere) loses its "New message" once the account's archive was read
+to its end, unless the account has a group chat that alerts: its messages
+are not in that archive (`PushWake.isAnswered`). iOS
 does not promise to run it, and never runs an app swiped away; the "New
 message" then stays until the account connects with the app open. push.another.im sees the account's address when it
 registers and its server's domain with each push. A push whose tag the app

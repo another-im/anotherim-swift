@@ -2,6 +2,8 @@ import Foundation
 import UIKit
 import UserNotifications
 
+// swiftlint:disable file_length
+
 /// The notices of the live session (anotherim-js state/notifications.ts,
 /// `NotificationController.cpp`'s job). While the app is connected the
 /// server sends no push, so what libtacky says deserves an alert is posted
@@ -66,7 +68,10 @@ final class LocalNotices {
     var blocks: @MainActor (_ account: String, _ chat: String, _ occupantID: String) async -> Bool = { _, _, _ in false }
     /// Where what was told is kept (`AppToldMirror`): in memory unless the app says the files.
     var keeper = ToldKeeper.memory {
-        didSet { toldHere = keeper.load() }
+        didSet {
+            toldHere = keeper.load()
+            cutOff = toldHere.walks
+        }
     }
 
     /// How long what libtacky tells (`<Notify>`, and `<Sealed>` outside a walk) is gathered before it is shown,
@@ -86,8 +91,12 @@ final class LocalNotices {
     private var occupantIDs: [String: String] = [:]
     /// per account, when a message of its was last judged here: told, left out for its mute, or read on another device
     private var judged: [String: ContinuousClock.Instant] = [:]
-    /// the accounts whose archive walk runs
-    private var walking: Set<String> = []
+    /// the accounts whose archive walk runs, and since when
+    private var walking: [String: ContinuousClock.Instant] = [:]
+    /// per account, when the walk began that this session ended whole: all of it read, and told
+    private var whole: [String: ContinuousClock.Instant] = [:]
+    /// the accounts whose walk an earlier process did not live to tell of
+    private var cutOff: Set<String> = []
     /// per thread, the notice a walk owes the chat once it ends
     private var walked: [String: Walked] = [:]
     /// per thread, what a burst of `<Notify>` owes the chat
@@ -219,18 +228,20 @@ final class LocalNotices {
             if gone?.kind == "secret" { await withdraw(Self.secretThread(account.rawValue, jid)) }
 
         case .messageCatchupStarted:
-            if let account = event.account { walking.insert(Self.key(account.rawValue)) }
+            if let account = event.account { walkBegan(account: account.rawValue) }
 
         case .messageCatchupDone, .connectionState:
-            // a walk a drop cut off says no more: what it told is told now
-            guard let account = event.account, walking.remove(Self.key(account.rawValue)) != nil else { return }
-            await tellWalked(account: account.rawValue)
+            guard let account = event.account else { return }
+            var isWhole = false
+            // `reason`: why it ended short of the archive's end
+            if case .messageCatchupDone = event.kind { isWhole = event.raw.args["reason"].stringValue.isEmpty }
+            await walkEnded(account: account.rawValue, isWhole: isWhole)
 
         case .accountRemoved:
             if let account = event.account {
                 chats[Self.key(account.rawValue)] = nil
                 judged[Self.key(account.rawValue)] = nil
-                walking.remove(Self.key(account.rawValue))
+                forgetWalk(account: account.rawValue)
                 walked = walked.filter { Self.key($0.value.account) != Self.key(account.rawValue) }
                 held = held.filter { Self.key($0.value.account) != Self.key(account.rawValue) }
             }
@@ -240,7 +251,9 @@ final class LocalNotices {
             sealed = [:]
             occupantIDs = [:]
             judged = [:]
-            walking = []
+            walking = [:]
+            whole = [:]
+            cutOff = []
             walked = [:]
             held = [:]
             toldHere = AppToldMirror()
@@ -430,7 +443,7 @@ final class LocalNotices {
             ids: [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
         )
         let at = Self.date(microseconds: event.timestamp)
-        if walking.contains(Self.key(account)) {
+        if walking[Self.key(account)] != nil {
             let rings = notice.sound || walked[thread]?.notice.sound == true
             var kept = notice
             kept.sound = rings
@@ -440,6 +453,53 @@ final class LocalNotices {
         // outside a walk too what a server had queued comes at once, several a chat, and a push may have told of
         // it: gathered and judged as `<Notify>` is
         await hold(notice, account: account, told: Told(at: at, ids: notice.ids, sound: notice.sound, isNews: false, isSealed: true))
+    }
+}
+
+// MARK: The archive walk
+
+extension LocalNotices {
+    private func walkBegan(account: String) {
+        let key = Self.key(account)
+        whole[key] = nil
+        walking[key] = now()
+        toldHere.walks.insert(key)
+        keepTold()
+    }
+
+    /// Its end, or a drop, with a walk running or not: one a drop cut off says no more, so what it told is told now.
+    private func walkEnded(account: String, isWhole: Bool) async {
+        let key = Self.key(account)
+        whole[key] = nil
+        guard let began = walking.removeValue(forKey: key) else { return }
+        await tellWalked(account: account)
+        if !cutOff.contains(key) {
+            toldHere.walks.remove(key)
+            keepTold()
+        }
+        if isWhole { whole[key] = began }
+    }
+
+    /// Whether the account's archive was walked to its end by a walk that began at `since` or later, and all it found
+    /// is told. libtacky tells a message once: after a walk whose process was killed before it told, the next one
+    /// finds nothing, so none counts until the messages have been open (`forgetCutOff`).
+    func walkedWhole(account: String, since: ContinuousClock.Instant) -> Bool {
+        guard let began = whole[Self.key(account)], !cutOff.contains(Self.key(account)) else { return false }
+        return began >= since
+    }
+
+    private func forgetWalk(account: String) {
+        walking[Self.key(account)] = nil
+        whole[Self.key(account)] = nil
+        forgetCutOff(account: account)
+    }
+
+    /// The messages are open: what a walk cut off left untold is read there.
+    func forgetCutOff(account: String) {
+        let key = Self.key(account)
+        cutOff.remove(key)
+        guard walking[key] == nil, toldHere.walks.remove(key) != nil else { return }
+        keepTold()
     }
 }
 
@@ -651,6 +711,7 @@ extension LocalNotices {
     /// The store is gone: no list is left of the chats that were told of.
     func forgetTold() {
         held = [:]
+        cutOff = []
         toldHere = AppToldMirror()
         keeper.erase()
     }

@@ -182,6 +182,8 @@ final class AppEnvironment: ObservableObject {
     private var afterCallSuspend: Task<Void, Never>?
     /// the background wakes for pushes that name no chat, running now
     private var pushWakes = 0
+    /// when the newest of them began
+    private var lastPushWake = ContinuousClock.now
     /// the lock after a background wake, while it is at work (`relockAfterBackgroundWake`)
     private var relock: Task<Void, Never>?
     /// how long after the way out the messages close (`awayCloseDelay`); shorter in the tests
@@ -1798,9 +1800,11 @@ extension AppEnvironment {
     /// and LocalNotices tells who wrote, by the chat's mute, in place of the
     /// extension's silent "New message". On a split store that the person
     /// left closed only the call tier opens, as for a call: `notify <Sealed>`
-    /// says who, never what. A closed store of one tier stays closed. Where
-    /// iOS does not run us, or the time runs out, the extension's notice
-    /// stays. Whether the account settled.
+    /// says who, never what, and a walk of the archive that finds nothing to
+    /// tell takes the "New message" away (`PushWake.isAnswered`). A closed
+    /// store of one tier stays closed. Where iOS does not run us, or the
+    /// time runs out, the extension's notice stays. Whether the account
+    /// settled.
     func handleSenderlessPush(account jid: String) async -> Bool {
         guard !isForeground, let account = try? BareJID(jid) else {
             // in front: a dead socket is found now, not at its next ping
@@ -1846,6 +1850,7 @@ extension AppEnvironment {
     private func catchUpForPush(_ account: BareJID) async -> Bool {
         let start = ContinuousClock.now
         pushWakes += 1
+        lastPushWake = start
         await bootstrap()
         guard let runtime else {
             pushWakes -= 1
@@ -1872,12 +1877,17 @@ extension AppEnvironment {
                 isWanted: { !self.isForeground },
                 isSettled: { await runtime.isSettled(account) }
             )
-            // with the messages open what is unread was told by name, or is muted. the call tier tells only some of
-            // what comes, so there the push's own notice goes only when a message was judged just now: the push that
-            // trails a burst (apushd sends one as its 10 s close) is for messages the wake before has told of
+            // the push that trails a burst (apushd sends one as its 10 s close) is for messages the wake before has
+            // told of: judged just now, or behind where this wake's walk began. a walk older than the newest push's
+            // wake says nothing of that push
             if settled {
                 let isOpen = (try? await runtime.api.storageStatus())?.isOpen == true
-                if isOpen || localNotices.judgedLately(account: account.rawValue) {
+                if PushWake.isAnswered(
+                    isOpen: isOpen,
+                    judged: localNotices.judgedLately(account: account.rawValue),
+                    walkedWhole: localNotices.walkedWhole(account: account.rawValue, since: lastPushWake),
+                    roomsSilent: muteMirror.roomsAreSilent(account: account.rawValue)
+                ) {
                     ChatNotificationWithdrawal.withdraw(threads: [AppPushThread.senderless(account: account.rawValue)])
                 }
             }
@@ -2369,6 +2379,7 @@ extension AppEnvironment {
                 // the session tells of what came by name; a call's own session (the messages closed) does not, and
                 // in the background iOS may stop us before it has (`handleSenderlessPush`)
                 if isForeground, storageStatus?.isOpen == true {
+                    localNotices.forgetCutOff(account: account.rawValue)
                     ChatNotificationWithdrawal.withdraw(threads: [AppPushThread.senderless(account: account.rawValue)])
                 }
             }
@@ -2403,9 +2414,13 @@ extension AppEnvironment {
     /// NOTIFY.md §2: the extension cannot ask the backend, so the app keeps
     /// the mute list in the app-group container, from every chat row it sees.
     private func noteMute(account: BareJID, entry: ChatEntry) {
+        // a room joined since the list was read; before it was read, the read brings them all
+        let rooms = muteMirror.rooms?[account.rawValue.lowercased()]
+        let isNewRoom = entry.isRoom && rooms?.contains(entry.bareJID.lowercased()) == false
         // Most rows change nothing here: the copy and compare are skipped.
-        guard entry.isMuted() || muteMirror.accounts[account.rawValue.lowercased()]?[entry.bareJID.lowercased()] != nil else { return }
+        guard isNewRoom || entry.isMuted() || muteMirror.accounts[account.rawValue.lowercased()]?[entry.bareJID.lowercased()] != nil else { return }
         var mirror = muteMirror
+        if isNewRoom, let rooms { mirror.setRooms(account: account.rawValue, rooms + [entry.bareJID]) }
         mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.isMuted() ? entry.mutedUntil : nil, mentions: entry.letsMentionsThrough)
         saveMuteMirror(mirror)
     }

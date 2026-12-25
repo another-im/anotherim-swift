@@ -44,6 +44,18 @@ final class PushWakeTests: XCTestCase {
         XCTAssertFalse(settled)
         XCTAssertEqual(asked, 3)
     }
+
+    func testTheNoticeGoesOnlyWhenItIsKnownWhatThePushWasFor() {
+        func goes(open: Bool = false, judged: Bool = false, walked: Bool = false, roomsSilent: Bool = false) -> Bool {
+            PushWake.isAnswered(isOpen: open, judged: judged, walkedWhole: walked, roomsSilent: roomsSilent)
+        }
+        XCTAssertTrue(goes(open: true))
+        XCTAssertTrue(goes(judged: true), "told, or left out for its mute")
+        XCTAssertTrue(goes(walked: true, roomsSilent: true), "nothing came that would alert")
+        XCTAssertFalse(goes(walked: true), "it may be a room's message, which the walk does not see")
+        XCTAssertFalse(goes(roomsSilent: true), "no walk, or one cut short")
+        XCTAssertFalse(goes())
+    }
 }
 
 /// a whole wake over the fake backend, the app away

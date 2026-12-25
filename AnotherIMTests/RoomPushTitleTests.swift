@@ -48,7 +48,32 @@ final class RoomPushTitleTests: XCTestCase {
         mirror.setRooms(account: "me@example.org", [])
         XCTAssertFalse(mirror.isRoom("team@conf.example.org"))
         mirror.setRooms(account: "other@example.org", [])
-        XCTAssertNil(mirror.rooms, "nothing left, nothing written")
+        XCTAssertEqual(mirror.rooms, ["me@example.org": [], "other@example.org": []], "none is not the same as not known")
+    }
+
+    func testTheRoomsAreSilentOnlyWhereNoneWouldAlert() {
+        let me = "Me@example.org"
+        var mirror = AppMuteMirror()
+        XCTAssertFalse(mirror.roomsAreSilent(account: me), "not known")
+        mirror.setAll(seconds: nil, on: true)
+        XCTAssertFalse(mirror.roomsAreSilent(account: me), "nor under Mute all")
+        mirror.setAll(seconds: nil, on: false)
+        mirror.setRooms(account: me, [])
+        XCTAssertTrue(mirror.roomsAreSilent(account: me))
+        XCTAssertFalse(mirror.roomsAreSilent(account: "other@example.org"))
+
+        mirror.setRooms(account: me, ["team@conf.example.org", "den@conf.example.org"])
+        mirror.set(account: me, jid: "team@conf.example.org", until: "never")
+        XCTAssertFalse(mirror.roomsAreSilent(account: me), "one of two")
+        mirror.set(account: me, jid: "den@conf.example.org", until: "never", mentions: true)
+        XCTAssertFalse(mirror.roomsAreSilent(account: me), "a mention would alert")
+        mirror.setAll(seconds: nil, on: true)
+        XCTAssertTrue(mirror.roomsAreSilent(account: me))
+        mirror.setAll(seconds: nil, on: false)
+        mirror.set(account: me, jid: "den@conf.example.org", until: "2026-01-01T00:00:00Z")
+        XCTAssertFalse(mirror.roomsAreSilent(account: me), "its mute is over")
+        mirror.set(account: me, jid: "den@conf.example.org", until: "never")
+        XCTAssertTrue(mirror.roomsAreSilent(account: me))
     }
 
     func testAMirrorWrittenBeforeRoomsStillReads() throws {

@@ -245,8 +245,19 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
     mutating func setRooms(account: String, _ jids: [String]) {
         var all = rooms ?? [:]
         let list = Array(Set(jids.map { $0.lowercased() })).sorted()
-        all[account.lowercased()] = list.isEmpty ? nil : list
-        rooms = all.isEmpty ? nil : all
+        // an empty list is kept: no rooms, where no list is not known (`roomsAreSilent`)
+        all[account.lowercased()] = list
+        rooms = all
+    }
+
+    /// Whether no message in any of the account's group chats would alert:
+    /// it has none, or each is muted, mentions too. No when its rooms are
+    /// not known.
+    func roomsAreSilent(account: String, at now: Date = Date()) -> Bool {
+        guard let list = rooms?[account.lowercased()] else { return false }
+        return isAllMuted(at: now) || list.allSatisfy {
+            isMuted(account: account, jid: $0, at: now) && !letsMentionsThrough(account: account, jid: $0)
+        }
     }
 
     static func load() -> AppMuteMirror {

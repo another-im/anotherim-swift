@@ -680,4 +680,74 @@ extension LocalNoticesTests {
         walked(transport)
         await waitUntil { await MainActor.run { center.posted.count == 1 } }
     }
+
+    // what a walk says of a push that named no chat (`PushWake.isAnswered`)
+
+    private func walk(_ transport: FakeTransport, _ event: String, _ extra: TackyArgs = [:]) async {
+        var args: TackyArgs = ["acc": "me@example.org", "jid": ""]
+        args.merge(extra) { _, new in new }
+        transport.emit("message", event, args)
+        await settle()
+    }
+
+    func testOnlyAWalkThatBeganSinceAndEndedWholeCounts() async throws {
+        let started = try await launch()
+        let (notices, transport) = (started.notices, started.transport)
+        let start = ContinuousClock.now
+        func whole(since: ContinuousClock.Instant? = nil) -> Bool { notices.walkedWhole(account: "Me@example.org", since: since ?? start) }
+        XCTAssertFalse(whole(), "none began")
+        await walk(transport, "CatchupDone", ["count": 0])
+        XCTAssertFalse(whole(), "an end with no beginning")
+        await walk(transport, "CatchupStarted")
+        XCTAssertFalse(whole(), "it runs")
+        await walk(transport, "CatchupDone", ["count": 0])
+        XCTAssertTrue(whole())
+        XCTAssertFalse(whole(since: .now), "a push that came after it")
+        XCTAssertFalse(notices.walkedWhole(account: "other@example.org", since: start))
+
+        await walk(transport, "CatchupStarted")
+        await walk(transport, "CatchupDone", ["count": 3, "reason": "full"])
+        XCTAssertFalse(whole(), "it ended short")
+        await walk(transport, "CatchupStarted")
+        await walk(transport, "CatchupDone", ["count": 0])
+        XCTAssertTrue(whole())
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "disconnected"])
+        await settle()
+        XCTAssertFalse(whole(), "what came since the drop is not known")
+        await walk(transport, "CatchupStarted")
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "disconnected"])
+        await walk(transport, "CatchupDone", ["count": 0])
+        XCTAssertFalse(whole(), "cut off")
+    }
+
+    func testAfterAWalkItsProcessDidNotLiveToTellNoWalkCountsUntilTheMessagesOpen() async throws {
+        var kept = AppToldMirror()
+        var keeper = ToldKeeper.memory
+        keeper.load = { kept }
+        keeper.save = { kept = $0 }
+        let start = ContinuousClock.now
+        let killed = try await launch()
+        killed.notices.keeper = keeper
+        await walk(killed.transport, "CatchupStarted")
+        walked(killed.transport)
+        await settle()
+        XCTAssertEqual(kept.walks, ["me@example.org"])
+
+        // libtacky told of the message once: the next processes' walks find nothing
+        for _ in 0 ..< 2 {
+            let later = try await launch()
+            later.notices.keeper = keeper
+            await walk(later.transport, "CatchupStarted")
+            await walk(later.transport, "CatchupDone", ["count": 0])
+            XCTAssertFalse(later.notices.walkedWhole(account: "me@example.org", since: start))
+        }
+        let opened = try await launch()
+        opened.notices.keeper = keeper
+        opened.notices.forgetCutOff(account: "me@example.org")
+        XCTAssertTrue(kept.walks.isEmpty)
+        await walk(opened.transport, "CatchupStarted")
+        await walk(opened.transport, "CatchupDone", ["count": 0])
+        XCTAssertTrue(opened.notices.walkedWhole(account: "me@example.org", since: start))
+        XCTAssertTrue(kept.walks.isEmpty, "told, so nothing is owed")
+    }
 }

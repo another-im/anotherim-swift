@@ -360,10 +360,11 @@ extension CallsModel {
 
     /// `message <Blocked>` with reason `stranger`: the backend refused someone's call or message unanswered. With
     /// the messages closed it tells a stranger's call so and never as `Incoming` (libtacky 1.5), so a ring the push
-    /// started for them, the mirror not knowing them yet, stops here and not when nothing has confirmed it.
-    func strangerRefused(_ from: String) {
+    /// started for them, the mirror not knowing them yet, stops here and not when nothing has confirmed it. On that
+    /// account alone: another may have them as a contact.
+    func strangerRefused(_ from: String, account: String) {
         guard let peer = bareJID(from) else { return }
-        for (sid, pending) in pendingVoIPPushes where pending.peer == peer {
+        for (sid, pending) in pendingVoIPPushes where pending.peer == peer && (pending.account.isEmpty || pending.account.lowercased() == account.lowercased()) {
             expirePendingVoIPPush(sid, why: "the backend refused a stranger")
         }
     }

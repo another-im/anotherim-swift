@@ -21,10 +21,12 @@ struct AppToldMirror: Codable, Equatable, Sendable {
 
     /// thread -> seconds since 1970
     var chats: [String: Double] = [:]
+    /// thread -> when that was noted: a message may be older than what is kept
+    var noted: [String: Double] = [:]
     /// a missed call's notice (`LocalNotice.identifier(missedCall:thread:)`) -> when it was told
     var calls: [String: Double] = [:]
 
-    /// What is kept: a chat silent for this long is read or forgotten.
+    /// What is kept: a chat told of nothing new for this long is read or forgotten.
     static let kept: TimeInterval = 30 * 24 * 3600
     static let mostChats = 500
     static let mostCalls = 100
@@ -34,6 +36,7 @@ struct AppToldMirror: Codable, Equatable, Sendable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         chats = try container.decodeIfPresent([String: Double].self, forKey: .chats) ?? [:]
+        noted = try container.decodeIfPresent([String: Double].self, forKey: .noted) ?? [:]
         calls = try container.decodeIfPresent([String: Double].self, forKey: .calls) ?? [:]
     }
 
@@ -43,10 +46,11 @@ struct AppToldMirror: Codable, Equatable, Sendable {
 
     /// `thread` was told of up to `date`; an earlier date than the one kept changes nothing. Whether it changed.
     @discardableResult
-    mutating func note(_ thread: String, at date: Date) -> Bool {
+    mutating func note(_ thread: String, at date: Date, now: Date = Date()) -> Bool {
         let seconds = date.timeIntervalSince1970
         guard seconds > chats[thread] ?? -.infinity else { return false }
         chats[thread] = seconds
+        noted[thread] = now.timeIntervalSince1970
         return true
     }
 
@@ -61,7 +65,9 @@ struct AppToldMirror: Codable, Equatable, Sendable {
     /// The old entries go, and the oldest of too many.
     mutating func prune(now: Date) {
         let floor = now.timeIntervalSince1970 - Self.kept
-        chats = Self.pruned(chats, floor: floor, most: Self.mostChats)
+        // a file from before `noted` has the message's own time alone
+        noted = Self.pruned(chats.merging(noted) { $1 }, floor: floor, most: Self.mostChats)
+        chats = chats.filter { noted[$0.key] != nil }
         calls = Self.pruned(calls, floor: floor, most: Self.mostCalls)
     }
 

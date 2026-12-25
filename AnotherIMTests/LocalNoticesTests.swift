@@ -124,7 +124,7 @@ final class LocalNoticesTests: XCTestCase {
         let (center, transport) = try await start()
         transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
         notify(transport, jid: "den@rooms.example.org/Bob", ["nick": "Bob"])
-        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "pm", "nick": "Bob", "encrypted": false, "silent": false, "timestamp": 2])
+        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "pm", "nick": "Bob", "encrypted": false, "silent": false, "timestamp": 1_780_000_000_000_001])
         await waitUntil { await MainActor.run { center.posted.count == 2 } }
         XCTAssertEqual(center.posted.map(\.title), ["Bob · Den", "Bob · Den"])
         XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|den@rooms.example.org/Bob", "me@example.org|den@rooms.example.org/Bob"])
@@ -205,8 +205,8 @@ final class LocalNoticesTests: XCTestCase {
     func testAQuietMessageHasNoSoundUnlessItMentionsUs() async throws {
         let (center, transport) = try await start()
         notify(transport, ["silent": true])
-        notify(transport, ["quiet": true, "id": "m2", "server_id": "a2"])
-        notify(transport, ["quiet": true, "mention": true, "id": "m3", "server_id": "a3"])
+        notify(transport, ["quiet": true, "id": "m2", "server_id": "a2", "timestamp": 1_780_000_000_000_001])
+        notify(transport, ["quiet": true, "mention": true, "id": "m3", "server_id": "a3", "timestamp": 1_780_000_000_000_002])
         await waitUntil { await MainActor.run { center.posted.count == 3 } }
         XCTAssertEqual(center.posted.map(\.sound), [false, false, true])
     }
@@ -297,13 +297,15 @@ final class LocalNoticesTests: XCTestCase {
 
     func testSealedMessagesCountUntilTheChatIsRead() async throws {
         let (center, transport) = try await start()
-        let sealed: TackyArgs = ["acc": "me@example.org", "chat": "ann@example.org", "kind": "chat", "encrypted": true, "silent": false, "timestamp": 1]
+        var sealed: TackyArgs = ["acc": "me@example.org", "chat": "ann@example.org", "kind": "chat", "encrypted": true, "silent": false, "timestamp": 1]
         transport.emit("notify", "Sealed", sealed)
+        sealed["timestamp"] = 2
         transport.emit("notify", "Sealed", sealed)
         await waitUntil { await MainActor.run { center.posted.count == 2 } }
         XCTAssertEqual(center.posted.last?.body, AppPushTitle.body(count: 2))
         XCTAssertEqual(center.posted.last?.title, "ann")
         transport.emit("message", "OwnRead", ["acc": "me@example.org", "jid": "ann@example.org", "timestamp": 2])
+        sealed["timestamp"] = 3
         transport.emit("notify", "Sealed", sealed)
         await waitUntil { await MainActor.run { center.posted.count == 3 } }
         XCTAssertEqual(center.posted.last?.body, AppPushTitle.body(count: 1))
@@ -561,6 +563,7 @@ extension LocalNoticesTests {
         ]
         transport.emit("notify", "Sealed", sealed)
         sealed["quiet"] = true
+        sealed["timestamp"] = 2
         transport.emit("notify", "Sealed", sealed)
         await waitUntil { await MainActor.run { center.posted.count == 2 } }
         XCTAssertEqual(center.posted.map(\.sound), [true, false])
@@ -569,7 +572,7 @@ extension LocalNoticesTests {
 
     func testASealedMessageOfSomeoneNotListedIsUnderTheNameItCarries() async throws {
         let (center, transport) = try await start()
-        let sealed: TackyArgs = [
+        var sealed: TackyArgs = [
             "acc": "me@example.org", "chat": "1332845929@telegram.example.org", "kind": "chat", "encrypted": false, "silent": false,
             "timestamp": 1, "name": " Bob\u{202E} Stone "
         ]
@@ -579,6 +582,7 @@ extension LocalNoticesTests {
         transport.emit("chatlist", "Item", [
             "acc": "me@example.org", "item": ["jid": "1332845929@telegram.example.org", "kind": "chat", "name": "Robert", "source": "roster"]
         ])
+        sealed["timestamp"] = 2
         transport.emit("notify", "Sealed", sealed)
         await waitUntil { await MainActor.run { center.posted.count == 2 } }
         XCTAssertEqual(center.posted.last?.title, "Robert", "the list's own name stands")

@@ -336,13 +336,14 @@ extension LocalNoticesTests {
     func testTheToldMirrorKeepsTheLatestAndLetsTheOldGo() {
         var mirror = AppToldMirror()
         let now = Date(timeIntervalSince1970: 2_000_000_000)
-        XCTAssertTrue(mirror.note("a|b", at: now))
+        XCTAssertTrue(mirror.note("a|b", at: now, now: now))
         XCTAssertFalse(mirror.note("a|b", at: now.addingTimeInterval(-5)), "an older word changes nothing")
         XCTAssertEqual(mirror.told("a|b"), now)
-        mirror.note("a|old", at: now.addingTimeInterval(-AppToldMirror.kept - 1))
+        let long = now.addingTimeInterval(-AppToldMirror.kept - 1)
+        mirror.note("a|old", at: long, now: long)
         mirror.noteCall("call|a|b|s1", at: now)
         mirror.noteCall("call|a|b|s0", at: now.addingTimeInterval(-AppToldMirror.kept - 1))
-        for index in 0 ..< AppToldMirror.mostChats + 20 { mirror.note("a|c\(index)", at: now.addingTimeInterval(Double(index))) }
+        for index in 0 ..< AppToldMirror.mostChats + 20 { mirror.note("a|c\(index)", at: long, now: now.addingTimeInterval(Double(index))) }
         mirror.prune(now: now)
         XCTAssertNil(mirror.told("a|old"))
         XCTAssertEqual(mirror.chats.count, AppToldMirror.mostChats)
@@ -350,6 +351,33 @@ extension LocalNoticesTests {
         XCTAssertNotNil(mirror.told("a|c\(AppToldMirror.mostChats + 19)"))
         XCTAssertTrue(mirror.toldCall("call|a|b|s1"))
         XCTAssertFalse(mirror.toldCall("call|a|b|s0"))
+    }
+
+    func testAMessageUnreadForOverAMonthIsRungForOnceNotAtEachLaunch() async throws {
+        var kept = AppToldMirror()
+        var sounds: [Bool] = []
+        for _ in 1 ... 3 {
+            let rig = try await gathering()
+            var keeper = ToldKeeper.memory
+            keeper.load = { kept }
+            keeper.save = { kept = $0 }
+            rig.notices.keeper = keeper
+            told(rig.transport, -31 * 24 * 3600)
+            await gathered(rig.center)
+            sounds += rig.center.posted.map(\.sound)
+        }
+        XCTAssertEqual(sounds, [true])
+    }
+
+    func testAToldMirrorFromBeforeItNotedWhenIsReadAndPrunedByTheMessagesTime() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        var mirror = try JSONDecoder().decode(AppToldMirror.self, from: Data(#"{"chats":{"a|b":1999999000,"a|old":5},"calls":{"c":1999999000}}"#.utf8))
+        mirror.prune(now: now)
+        XCTAssertEqual(mirror.told("a|b"), Date(timeIntervalSince1970: 1_999_999_000))
+        XCTAssertNil(mirror.told("a|old"))
+        XCTAssertTrue(mirror.toldCall("c"))
+        let again = try JSONDecoder().decode(AppToldMirror.self, from: JSONEncoder().encode(mirror))
+        XCTAssertEqual(again, mirror)
     }
 
     func testAToldMirrorFromBeforeTheCallsIsRead() throws {

@@ -45,16 +45,17 @@ struct ContactMediaSection: View {
     @StateObject private var place = ContactMediaPlace()
     @StateObject private var pager = ContactMediaPager()
     @Binding private var shown: ContactMediaShown
+    private let peerName: String?
     private let autoFetches: Bool
 
-    /// `chatJID`: a group's chat, where it is not the peer's address; `autoFetches`: a contact's, whose media load
-    /// by themselves
-    init(env: AppEnvironment, owner: BareJID, peer: BareJID, chatJID: String? = nil, autoFetches: Bool = false, shown: Binding<ContactMediaShown>) {
-        self.init(viewModel: ContactAttachmentsViewModel(appEnv: env, owner: owner, peerJID: peer, chatJID: chatJID), autoFetches: autoFetches, shown: shown)
-    }
-
-    init(viewModel: @escaping @autoclosure () -> ContactAttachmentsViewModel, autoFetches: Bool = false, shown: Binding<ContactMediaShown>) {
-        _viewModel = StateObject(wrappedValue: viewModel())
+    /// `peerName`: a contact's, over their pictures; `chatJID`: a group's chat, where it is not the peer's address;
+    /// `autoFetches`: a contact's, whose media load by themselves
+    init(
+        env: AppEnvironment, owner: BareJID, peer: BareJID, peerName: String? = nil, chatJID: String? = nil,
+        autoFetches: Bool = false, shown: Binding<ContactMediaShown>
+    ) {
+        _viewModel = StateObject(wrappedValue: ContactAttachmentsViewModel(appEnv: env, owner: owner, peerJID: peer, chatJID: chatJID))
+        self.peerName = peerName
         self.autoFetches = autoFetches
         _shown = shown
     }
@@ -67,7 +68,7 @@ struct ContactMediaSection: View {
                         .background(ContactMediaPlaceProbe(place: place))
                         .listRowInsets(EdgeInsets())
                 }
-                ContactMediaRows(viewModel: viewModel, swipe: swipe, viewerURL: $shown.viewerURL, share: $shown.share)
+                ContactMediaRows(viewModel: viewModel, peerName: peerName, swipe: swipe, viewerURL: $shown.viewerURL, share: $shown.share)
             } else {
                 // a form drops an empty group and its task with it: a clear line carries the task until counts come
                 Color.clear
@@ -127,6 +128,7 @@ struct ContactMediaTabs: View {
 struct ContactMediaRows: View {
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var viewModel: ContactAttachmentsViewModel
+    let peerName: String?
     let swipe: KitPageOffset
     @Binding var viewerURL: URL?
     @Binding var share: AttachmentFileItem?
@@ -357,7 +359,7 @@ struct ContactMediaRows: View {
                 return
             }
             PhotoViewerController.present(
-                PhotoViewerItem(message: message, attachment: attachment),
+                PhotoViewerItem(message: message, attachment: attachment, peerName: peerName),
                 showInChat: { showInChat(at: $0) },
                 chat: viewModel.chatJID,
                 owner: viewModel.owner,

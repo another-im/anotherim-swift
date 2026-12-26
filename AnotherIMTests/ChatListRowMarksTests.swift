@@ -42,9 +42,17 @@ final class ChatListRowMarksTests: XCTestCase {
                 }
             }
         }
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        func nameWidth() throws -> CGFloat {
+            TextScale.shared.setStep(TextScale.defaultStep)
+            let name = try ChatListName(avatars: env.avatars, name: "Ann", peer: BareJID("ann@late.example.org"), account: BareJID("me@example.net"))
+            return UIHostingController(rootView: name).sizeThatFits(in: CGSize(width: 393, height: 100)).width
+        }
+        let bare = try nameWidth()
         let before = try heights()
         let network = await GatewayDomains.shared.network(of: "ann@late.example.org", acc: "me@example.net", api: api)
         XCTAssertEqual(network, .telegram)
+        XCTAssertEqual(try nameWidth(), bare + ChatListMarkSlot.width + ChatListMarkSlot.gap, accuracy: 1, "the mark stands before the name")
         XCTAssertEqual(try heights(), before)
         XCTAssertEqual(Set(before).count, TextScale.steps.count, "one height for every name at a size")
     }

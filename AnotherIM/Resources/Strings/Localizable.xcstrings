@@ -8522,17 +8522,6 @@
         }
       }
     },
-    "ChatsList.Status.Encryption.plaintext" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unencrypted message"
-          }
-        }
-      }
-    },
     "ChatsList.swipe.close" : {
       "extractionState" : "manual",
       "localizations" : {

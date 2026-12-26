@@ -44,6 +44,14 @@ enum ChatNetwork: String, Equatable, Sendable {
         )
     }
 
+    /// The colour of its symbol with no disc under it: Matrix's and Slack's are too dark to be seen on the dark
+    /// theme's ground, and take the words' colour there.
+    var ink: Color {
+        guard self == .matrix || self == .slack else { return color }
+        let (light, dark) = (UIColor(color), UIColor(SharedStyle.Colors.Text.main))
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark.resolvedColor(with: $0) : light })
+    }
+
     /// A system glyph where one says the network; the bridge's otherwise.
     var symbol: String {
         switch self {

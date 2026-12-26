@@ -297,6 +297,12 @@ final class AvatarService: ObservableObject {
         updatingAccounts.removeAll()
         progressMessages.removeAll()
     }
+
+    /// The network the pair's chat goes through, for the picture's badge or the mark before the name.
+    func network(of jid: BareJID, account: BareJID) async -> ChatNetwork? {
+        guard let runtime else { return nil }
+        return await GatewayDomains.shared.network(of: jid.rawValue, acc: account.rawValue, api: runtime.api)
+    }
 }
 
 // MARK: - Events
@@ -338,12 +344,6 @@ private extension AvatarService {
         default:
             break
         }
-    }
-
-    /// The network the pair's chat goes through, for the picture's badge.
-    func network(of jid: BareJID, account: BareJID) async -> ChatNetwork? {
-        guard let runtime else { return nil }
-        return await GatewayDomains.shared.network(of: jid.rawValue, acc: account.rawValue, api: runtime.api)
     }
 
     /// Place the `visible` mark once.
@@ -489,10 +489,13 @@ struct PeerAvatarView: View {
     let iconSize: SharedListRowIconSize
     let letterSource: String?
     let isRoom: Bool
+    /// off where the network stands beside the name (the chat list)
+    let showsNetwork: Bool
     @State private var network: ChatNetwork?
 
     init(
-        avatars: AvatarService, jid: BareJID, account: BareJID, iconSize: SharedListRowIconSize, letterSource: String? = nil, isRoom: Bool = false
+        avatars: AvatarService, jid: BareJID, account: BareJID, iconSize: SharedListRowIconSize, letterSource: String? = nil, isRoom: Bool = false,
+        showsNetwork: Bool = true
     ) {
         self.avatars = avatars
         _slot = ObservedObject(wrappedValue: avatars.slot(for: jid, account: account))
@@ -500,7 +503,8 @@ struct PeerAvatarView: View {
         self.iconSize = iconSize
         self.letterSource = letterSource
         self.isRoom = isRoom
-        _network = State(initialValue: GatewayDomains.shared.knownNetwork(of: jid.rawValue, acc: account.rawValue))
+        self.showsNetwork = showsNetwork
+        _network = State(initialValue: !showsNetwork ? nil : GatewayDomains.shared.knownNetwork(of: jid.rawValue, acc: account.rawValue))
     }
 
     var body: some View {
@@ -516,6 +520,7 @@ struct PeerAvatarView: View {
                 await avatars.watch(slot.jid, account: account)
             }
             .task(id: pair) {
+                guard showsNetwork else { return }
                 network = await avatars.network(of: slot.jid, account: account)
             }
     }

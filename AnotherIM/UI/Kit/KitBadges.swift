@@ -53,12 +53,27 @@ struct KitPresenceDot: View {
 
     var body: some View {
         let side = SharedStyle.Fonts.element(SharedStyle.Size.presenceDot)
-        Circle()
-            .fill(SharedStyle.Colors.Status.presence(show))
-            .frame(width: side, height: side)
+        SharedPresenceDot(show: show, size: side)
             .padding(SharedStyle.Space.x2)
             .background(ring, in: Circle())
-            .accessibilityHidden(true)
+    }
+}
+
+/// A group's mark over an avatar's corner, where a person has the presence dot, ringed as the dot is.
+struct KitGroupBadge: View {
+    var ring: Color = Color(.systemBackground)
+
+    var body: some View {
+        let side = SharedStyle.Fonts.element(SharedStyle.Size.badge)
+        Image(systemName: "person.2.fill")
+            .font(SharedStyle.Fonts.shapeGlyph(side * 0.5, weight: .medium))
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .frame(width: side, height: side)
+            .background(Color(.systemGray5), in: Circle())
+            .padding(SharedStyle.Space.x2)
+            .background(ring, in: Circle())
+            .accessibilityElement()
+            .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
     }
 }
 

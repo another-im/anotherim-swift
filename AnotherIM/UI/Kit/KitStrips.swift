@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// A strip under a screen's bar, in the bar's `strip` slot: a pinned message, a contact request, a call going
-/// on, an encryption notice, search in the chat. The bar's ground runs under it; a rule parts it from the bar.
+/// on, search in the chat. The bar's ground runs under it; a rule parts it from the bar.
 struct KitStrip<Content: View>: View {
-    var action: (() -> Void)?
     @ViewBuilder var content: () -> Content
 
     @Environment(\.displayScale) private var displayScale
@@ -13,26 +12,14 @@ struct KitStrip<Content: View>: View {
             Rectangle()
                 .fill(SharedStyle.Colors.Shape.separator)
                 .frame(height: SharedStyle.Size.hairline / displayScale)
-            Group {
-                if let action {
-                    Button(action: action) { row }
-                        .buttonStyle(KitRowButtonStyle())
-                } else {
-                    row
-                }
+            HStack(spacing: SharedStyle.Space.x12) {
+                content()
             }
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x6)
+            .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget, alignment: .leading)
         }
         .transition(.move(edge: .top).combined(with: .opacity))
-    }
-
-    private var row: some View {
-        HStack(spacing: SharedStyle.Space.x12) {
-            content()
-        }
-        .padding(.horizontal, SharedStyle.Space.x16)
-        .padding(.vertical, SharedStyle.Space.x6)
-        .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget, alignment: .leading)
-        .contentShape(Rectangle())
     }
 }
 

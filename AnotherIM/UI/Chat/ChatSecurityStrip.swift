@@ -1,45 +1,38 @@
 import SwiftUI
 
-/// The strip under the bar while the chat is not plainly encrypted: off, no device to encrypt to, keys to review,
-/// or still loading. The padlock is the switch; this says why, tinted by how much it matters, and opens the keys.
+/// The narrow strip right under the bar while the chat is not plainly encrypted: off, no device to encrypt to, keys
+/// to review, or still loading. The padlock is the switch; this says why, tinted by how much it matters, and opens
+/// the keys. Thinner than a finger, so its touch runs on below it.
 struct ChatScreenSecurityStatusView: View {
     let state: ChatSecurityState
     let action: () -> Void
 
     var body: some View {
-        KitStrip(action: action) {
-            if state == .loading {
-                ProgressView()
-                    .controlSize(.small)
-            } else {
-                Image(systemName: iconName)
-                    .font(SharedStyle.Fonts.subheadline)
-                    .foregroundStyle(color)
-                    .accessibilityHidden(true)
-            }
+        Button(action: action) {
             Text(text)
-                .font(SharedStyle.Fonts.subheadline)
-                .foregroundStyle(SharedStyle.Colors.Text.main)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(SharedStyle.Fonts.footnote.weight(.semibold))
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .accessibilityHidden(true)
+                .font(SharedStyle.Fonts.caption.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, SharedStyle.Space.x16)
+                .padding(.vertical, SharedStyle.Space.x4)
+                .frame(maxWidth: .infinity)
+                .background(color.opacity(0.18))
+                .contentShape(Rectangle())
+                .overlay(alignment: .top) {
+                    Color.clear
+                        .frame(height: SharedStyle.Size.hitTarget)
+                        .contentShape(Rectangle())
+                }
         }
+        .buttonStyle(KitRowButtonStyle())
         .accessibilityHint(String(localized: .omemoSecurityTitle))
+        .accessibilityIdentifier("chat.securityStrip")
+        .transition(.move(edge: .top).combined(with: .opacity))
+        // over the pins, which are drawn after it
+        .zIndex(1)
     }
 
-    private var iconName: String {
-        switch state {
-        case .loading: "arrow.circlepath"
-        case .disabled: "lock.open"
-        case .noDevices: "lock.slash"
-        case .review: "lock.trianglebadge.exclamationmark"
-        case .encrypted: "lock.fill"
-        }
-    }
-
-    private var text: String {
+    var text: String {
         switch state {
         case .loading: String(localized: .omemoSyncStateLoading)
         case .disabled: String(localized: .omemoPolicyDisabledThis)

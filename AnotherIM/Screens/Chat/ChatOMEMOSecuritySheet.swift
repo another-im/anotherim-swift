@@ -130,9 +130,11 @@ struct OMEMOKeysScreen: View {
         SharedSection {
             let state = model.chatState
             HStack(alignment: .top, spacing: SharedStyle.Space.x12) {
-                Image(systemName: state?.enabled == false ? "lock.open.fill" : "lock.fill")
+                let isPending = state?.isPending == true
+                let isOff = state?.enabled == false
+                Image(systemName: isPending ? "clock" : isOff ? "lock.open.fill" : "lock.fill")
                     .font(SharedStyle.Fonts.glyph)
-                    .foregroundStyle(state?.enabled == false ? SharedStyle.Colors.Status.orange : SharedStyle.Colors.Status.green)
+                    .foregroundStyle(isPending ? SharedStyle.Colors.Text.sub : isOff ? SharedStyle.Colors.Status.orange : SharedStyle.Colors.Status.green)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(OMEMOChatWords.title(state))
@@ -202,7 +204,11 @@ struct OMEMOKeysScreen: View {
                 ForEach(waiting) { device in
                     SharedOMEMOKeyRow(
                         device: device,
-                        onPick: { level in Task { await own.setLevel(device.id, level) } },
+                        onPick: { level in
+                            Task {
+                                if await !own.setLevel(device, level) { router.showStatusToast(.warning(title: OMEMOChatWords.keyChanged)) }
+                            }
+                        },
                         onAccept: { _ in }
                     )
                 }

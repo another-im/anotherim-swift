@@ -2379,9 +2379,17 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func reactionRefused(_ error: any Error) {
-        let reason = XMPPError.from(error).message
-        lastError = String(localized: "Chat.Error.reactionNotSent", defaultValue: "Reaction not sent: \(reason)")
+        lastError = Self.refused("reaction", reason: XMPPError.from(error).message)
         appEnv.logChatError(operation: "message.react", owner: owner, dialog: peer, error: error)
+    }
+
+    /// what was refused, `change` as `message <EditRefused>` names it, and why
+    private static func refused(_ change: String, reason: String) -> String {
+        switch change {
+        case "reaction": String(localized: "Chat.Error.reactionNotSent", defaultValue: "Reaction not sent: \(reason)")
+        case "retract": String(localized: "Chat.Error.notDeleted", defaultValue: "Message not deleted: \(reason)")
+        default: String(localized: "Chat.Error.editNotSent", defaultValue: "Edit not sent: \(reason)")
+        }
     }
 
     /// A tombstone; the view confirms first.
@@ -3048,6 +3056,9 @@ final class ChatViewModel: ObservableObject {
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _), .messageCleared(let jid):
             return jid.isEmpty || ours(jid)
 
+        case .messageEditRefused(let jid, _, _):
+            return ours(jid)
+
         case .messageNew(let jid, _), .messageEdited(let jid, _), .messageRemoved(let jid, _), .messageTail(let jid, _), .messageDeleted(let jid, _):
             return ours(jid)
 
@@ -3098,6 +3109,13 @@ final class ChatViewModel: ObservableObject {
         peerTypingTask = nil
         peerPresence.chatState(state)
         if state == "composing" { expirePeerTyping() }
+    }
+
+    private func tailMoved(to timestamp: Int64) {
+        tailTimestamp = timestamp
+        guard !atTail, !messages.isEmpty, !replacingWindow, newestTimestamp == timestamp else { return }
+        atTail = true
+        markReadIfReading()
     }
 
     // swiftlint:disable:next cyclomatic_complexity
@@ -3189,11 +3207,7 @@ final class ChatViewModel: ObservableObject {
 
         case .messageTail(let jid, let timestamp):
             guard isThisChat(jid) else { return }
-            tailTimestamp = timestamp
-            if !atTail, !messages.isEmpty, !replacingWindow, newestTimestamp == timestamp {
-                atTail = true
-                markReadIfReading()
-            }
+            tailMoved(to: timestamp)
 
         case .messageChatState(let jid, let state, _):
             // A room's typing is the room model's (the header names who).
@@ -3206,6 +3220,10 @@ final class ChatViewModel: ObservableObject {
             guard jid.isEmpty || (isThisChat(jid) && secret == nil) else { return }
             refreshWindow()
             selection.clear()
+
+        case .messageEditRefused(let jid, let change, let reason):
+            guard isThisChat(jid) else { return }
+            lastError = Self.refused(change, reason: reason)
 
         case .messageOwnRead(let jid, let timestamp):
             guard isThisChat(jid) else { return }

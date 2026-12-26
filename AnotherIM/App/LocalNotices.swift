@@ -339,6 +339,8 @@ final class LocalNotices {
         let words: String
         if isSecret {
             words = Self.secretBody
+        } else if event.unreadable == "key_changed" {
+            words = TackyMessage.keyChangedWords
         } else if !(event.unreadable ?? "").isEmpty {
             // an OMEMO message this device has no key for or could not open (libtacky 1.5 tells of one, once a chat
             // until it is read): its body is libtacky's placeholder, in English

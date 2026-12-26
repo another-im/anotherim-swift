@@ -239,17 +239,26 @@ struct SharedOMEMOTrustList: View {
     private func row(_ device: OMEMODevice) -> some View {
         SharedOMEMOKeyRow(
             device: device,
-            onPick: { level in Task { await model.setLevel(device.id, level) } },
+            onPick: { level in told { await model.setLevel(device, level) } },
             onAccept: { claimed in
                 Task {
                     do {
                         try await model.acceptKey(device.id, fingerprint: claimed)
                     } catch {
-                        onError(String(localized: "Omemo.devices.acceptKey.failed", defaultValue: "The new key could not be accepted"))
+                        onError(TackyAPI.isAnotherKey(error)
+                            ? OMEMOChatWords.keyChanged
+                            : String(localized: "Omemo.devices.acceptKey.failed", defaultValue: "The new key could not be accepted"))
                     }
                 }
             }
         )
+    }
+
+    /// a trust given, and said when the key changed under it
+    private func told(_ trust: @escaping () async -> Bool) {
+        Task {
+            if await !trust() { onError(OMEMOChatWords.keyChanged) }
+        }
     }
 
     private func foot(inactive: Int) -> some View {
@@ -301,13 +310,13 @@ struct SharedOMEMOTrustList: View {
     @ViewBuilder private func setAllButtons(_ plan: OMEMOSetAllPlan) -> some View {
         if !plan.plain.isEmpty {
             Button(String(localized: "Omemo.devices.setAll.set", defaultValue: "Set")) {
-                Task { await model.setAllLevel(plan, withRefused: false) }
+                told { await model.setAllLevel(plan, withRefused: false) }
             }
         }
         if !plan.refused.isEmpty {
             let refused = plan.refused.count
             Button(String(localized: "Omemo.devices.setAll.withRefused", defaultValue: "Set, also the \(refused) not trusted")) {
-                Task { await model.setAllLevel(plan, withRefused: true) }
+                told { await model.setAllLevel(plan, withRefused: true) }
             }
         }
         Button(.globalCancel, role: .cancel) {}

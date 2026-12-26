@@ -136,6 +136,13 @@ final class ChatSelectionTests: XCTestCase {
         XCTAssertEqual(ChatFailedLine.reason(refused), "Not sent", "unblocked since: plain, with Retry")
     }
 
+    func testAMessageToARoomThatNeverSaidWhatItIsSaysWhyInOurWords() {
+        let failed = row(1, id: "a", fields: [
+            "is_outgoing": true, "server_status": "failed", "fail_reason": "room_unknown", "error": "the room did not say what it is"
+        ])
+        XCTAssertEqual(ChatFailedLine.reason(failed), "Not sent: the room did not say whether it is encrypted")
+    }
+
     func testTheMarkedRowsAreKeptUntilTheRowsOrAMarkChange() {
         let items = ChatScreenLayout.buildItems([row(1, id: "a"), row(2, id: "b")], isGroupChat: false, highlightedTimestamp: nil)
         var marks = ChatRowMarks()

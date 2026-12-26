@@ -176,6 +176,7 @@ struct OMEMOOwnDeviceRow: View {
 /// with Verify and Decline, then what happens to new devices: blind trust and automatic trust.
 struct OMEMOOwnDevicesView: View {
     @EnvironmentObject private var env: AppEnvironment
+    @Environment(\.router) private var router
     @StateObject private var model: OMEMODevicesModel
     @State private var isRenaming = false
     @State private var labelDraft = ""
@@ -216,7 +217,11 @@ struct OMEMOOwnDevicesView: View {
             presenting: declining
         ) { device in
             Button(String(localized: "OwnVerify.decline", defaultValue: "Decline"), role: .destructive) {
-                Task { await env.ownVerify.decline(model.owner, device: device.id) }
+                Task {
+                    guard await !env.ownVerify.decline(model.owner, device: device.id, fingerprint: device.fingerprint) else { return }
+                    router.showStatusToast(.warning(title: OMEMOChatWords.keyChanged))
+                    await model.refresh()
+                }
             }
             Button(.globalCancel, role: .cancel) {}
         } message: { device in

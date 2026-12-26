@@ -123,8 +123,9 @@ final class OwnVerifyTests: XCTestCase {
             frame.method == "start" ? session("s1") : frame.method == "undecided" ? .array([ownDevice(7, online: true)]) : .array([])
         }
         let verify = OwnVerify(api: { TackyAPI(backend: backend) })
-        await verify.decline(me, device: 7)
-        await waitUntil { await MainActor.run { transport.last("omemo", "trust") != nil } }
+        let taken = await verify.decline(me, device: 7, fingerprint: "ab")
+        XCTAssertTrue(taken)
+        XCTAssertEqual(transport.last("omemo", "trust")?.args["fingerprint"], "ab")
         XCTAssertEqual(transport.last("omemo", "trust")?.args["state"], "untrusted")
         XCTAssertEqual(transport.last("omemo", "trust")?.args["jid"], "me@example.org")
 

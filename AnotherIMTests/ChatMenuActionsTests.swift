@@ -43,6 +43,31 @@ final class ChatMenuActionsTests: XCTestCase {
 }
 
 extension ChatMenuActionsTests {
+    func testAChangeRefusedAfterItWentSaysWhichAndWhy() async throws {
+        let (model, transport) = try await model()
+        let hold = ChatScreenHold(chat: model)
+        hold.appeared()
+        defer { hold.disappeared() }
+        let refusals: [(fields: TackyArgs, words: String)] = [
+            (["change": "edit", "condition": "not-acceptable", "error": "Too old"], "Edit not sent: Too old"),
+            (["condition": "not-acceptable", "error": ""], "Edit not sent: not-acceptable"),
+            (["change": "retract", "condition": "encrypt", "error": "No keys"], "Message not deleted: No keys"),
+            (["change": "reaction", "condition": "forbidden", "error": "Muted"], "Reaction not sent: Muted")
+        ]
+        try await Task.sleep(for: .milliseconds(200))
+        for refusal in refusals {
+            var event: TackyArgs = ["acc": "me@example.org", "jid": "ann@example.org", "id": "r1", "timestamp": 1]
+            event.merge(refusal.fields) { $1 }
+            transport.emit("message", "<EditRefused>", event)
+            await waitUntil { await MainActor.run { model.lastError == refusal.words } }
+            XCTAssertEqual(model.lastError, refusal.words)
+        }
+        model.clearLastError()
+        transport.emit("message", "<EditRefused>", ["acc": "me@example.org", "jid": "bob@example.org", "change": "edit", "error": "no"])
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(model.lastError, "another chat's")
+    }
+
     private func invite(_ room: String, voice: Bool = false) -> TackyMessage {
         TackyMessage(["timestamp": 1, "id": "m1", "content": [
             "type": "call_invite", "room": .string(room), "inviter": "ann@example.org", "state": "pending", "voice": .bool(voice)

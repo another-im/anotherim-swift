@@ -139,11 +139,24 @@ extension OMEMODevice {
     }
 }
 
+extension TackyTypes.OmemoChatState {
+    /// the room has not said yet whether it is encrypted, though `enabled` is true: neither padlock is drawn
+    var isPending: Bool { reason == "mode_pending" }
+}
+
+extension TackyTypes.OmemoRoomStatus {
+    /// the same, as `omemo room_status` says it
+    var isPending: Bool { reasons.contains("unknown") }
+}
+
 /// The OMEMO keys window's state card (encryption-info.ts `encryptionTitle`
 /// and `encryptionReason`), from `omemo chat_state`.
 enum OMEMOChatWords {
+    /// a key replaced between the question and the answer: nothing was trusted (trust-list.ts `#acceptKey`)
+    static var keyChanged: String { String(localized: "Omemo.trust.keyChanged", defaultValue: "The device changed its key. Check the new one") }
+
     static func title(_ state: TackyTypes.OmemoChatState?) -> String {
-        guard let state else {
+        guard let state, !state.isPending else {
             return String(localized: "Omemo.state.checking", defaultValue: "Checking encryption…")
         }
         return state.enabled
@@ -153,7 +166,7 @@ enum OMEMOChatWords {
 
     /// Why the chat is so; `name` is the contact's.
     static func reason(_ state: TackyTypes.OmemoChatState?, name: String) -> String {
-        guard let state else { return "" }
+        guard let state, !state.isPending else { return "" }
         switch state.reason {
         case "explicit":
             return String(localized: "Omemo.reason.explicit", defaultValue: "End-to-end encrypted, turned on by you")

@@ -33,7 +33,7 @@ final class OMEMOPromptTests: XCTestCase {
         transport.answerRequests { frame in
             switch (frame.module, frame.method) {
             case ("omemo", "trust_list"): .array(rows(frame.args["jid"].stringValue))
-            case ("omemo", "accept_identity"): .string("")
+            case ("omemo", "accept_identity"), ("omemo", "trust"): .string("")
             default: nil
             }
         }
@@ -77,6 +77,7 @@ final class OMEMOPromptTests: XCTestCase {
         XCTAssertEqual(trust.args["device"].intValue, 1)
         XCTAssertEqual(trust.args["state"].stringValue, "trusted")
         XCTAssertEqual(trust.args["blind"].intValue, 1)
+        XCTAssertEqual(trust.args["fingerprint"].stringValue, Self.fingerprint)
         XCTAssertEqual(env.pendingOMEMOPrompt?.device, 2)
 
         try await env.answerOMEMOPrompt(.later)
@@ -97,6 +98,40 @@ final class OMEMOPromptTests: XCTestCase {
         try await env.answerOMEMOPrompt(.acceptKey)
         let accept = try XCTUnwrap(transport.last("omemo", "accept_identity"))
         XCTAssertEqual(accept.args["fingerprint"].stringValue, Self.changed)
+        XCTAssertNil(env.pendingOMEMOPrompt)
+    }
+
+    func testAKeyReplacedUnderTheQuestionTakesNoAnswerAndIsShown() async throws {
+        let transport = FakeTransport()
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        let replaced = Locked(false)
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            switch (frame.module, frame.method) {
+            case ("omemo", "trust") where !replaced.value:
+                replaced.value = true
+                transport?.fail(token, "ann@example.org/1 now has another key than the one shown")
+
+            case ("omemo", "trust_list"):
+                let key = replaced.value ? Self.changed : Self.fingerprint
+                transport?.answer(token, [["device": 1, "fingerprint": .string(key), "trust": "undecided", "active": true]])
+
+            default:
+                transport?.answer(token, .string(""))
+            }
+        }
+        await env.noteOMEMOPrompt(try XCTUnwrap(newDevice("ann@example.org", 1)))
+        do {
+            try await env.answerOMEMOPrompt(.verified)
+            XCTFail("the answer was for the old key")
+        } catch {
+            XCTAssertEqual(XMPPError.from(error).message, "The device changed its key. Check the new one")
+        }
+        XCTAssertEqual(env.pendingOMEMOPrompt?.fingerprint, Self.changed)
+
+        try await env.answerOMEMOPrompt(.verified)
+        XCTAssertEqual(transport.last("omemo", "trust")?.args["fingerprint"].stringValue, Self.changed)
         XCTAssertNil(env.pendingOMEMOPrompt)
     }
 

@@ -203,10 +203,10 @@ final class OwnVerify: ObservableObject {
         shown = session(waiting, account: closed.account)
     }
 
-    /// Decline: the device is refused, nothing is encrypted to it.
-    func decline(_ account: BareJID, device: Int) async {
-        guard let api = api() else { return }
-        await api.omemoTrust(account.rawValue, jid: account.rawValue, device: device, state: "untrusted")
+    /// Decline: the device is refused, nothing is encrypted to it. False when its key is not `fingerprint` any more.
+    func decline(_ account: BareJID, device: Int, fingerprint: String) async -> Bool {
+        guard let api = api() else { return true }
+        return await api.omemoTrust(account.rawValue, jid: account.rawValue, device: device, state: "untrusted", fingerprint: fingerprint)
     }
 
     /// The reminder's cross: gone until the device is seen online again.

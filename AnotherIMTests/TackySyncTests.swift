@@ -13,6 +13,10 @@ final class TackySyncTests: XCTestCase {
         XCTAssertEqual(LibraryTransport.headerABIVersion, LibraryTransport.abiVersion)
         // OMEMO is built into the iOS archive.
         XCTAssertNotEqual(LibraryTransport.builtProtocols & 0x01, 0)
+        // so are olm, otr, mtproto and livekit, which libtacky leaves out unless told
+        for bit: UInt32 in [0x02, 0x04, 0x08, 0x80] {
+            XCTAssertNotEqual(LibraryTransport.builtProtocols & bit, 0, "protocol bit \(bit)")
+        }
     }
 
     func testAChangeHeardDuringAReadIsKept() {

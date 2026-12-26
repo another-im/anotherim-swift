@@ -92,6 +92,7 @@ IOS_MK = $(MAKE) -C $(TACKY_ABS) -f platforms/ios.mk \
     'DEPSDIR=$(BACKEND_ABS)/tacky/ios-$$(IOS_SDK)/deps' SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
     'LIBRESSL_TAR=$(BACKEND_ABS)/dl/libressl-$$(LIBRESSL_VER).tar.gz' \
     IOS_SDKS='$(IOS_SDKS)' IOS_MIN=$(IOS_MIN) \
+    WITH_OLM=1 WITH_OTR=1 WITH_MTPROTO=1 WITH_LIVEKIT=1 \
     $(if $(JOBS),JOBS=$(JOBS))
 
 # ---------------------------------------------------------------------------

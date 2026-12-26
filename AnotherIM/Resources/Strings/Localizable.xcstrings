@@ -6628,6 +6628,28 @@
         }
       }
     },
+    "Chat.Error.notDeleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message not deleted: %@"
+          }
+        }
+      }
+    },
+    "Chat.Error.editNotSent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit not sent: %@"
+          }
+        }
+      }
+    },
     "Chat.header.account" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7781,6 +7803,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "(%lld could not be decrypted)"
+          }
+        }
+      }
+    },
+    "Chat.unreadable.keyChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message not opened: the sender’s key changed. A reinstalled app looks like this, and so does someone else posing as them"
           }
         }
       }
@@ -15573,6 +15606,17 @@
         }
       }
     },
+    "Omemo.trust.keyChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device changed its key. Check the new one"
+          }
+        }
+      }
+    },
     "Omemo.mode.both" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21153,6 +21197,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not sent: you are not in this room"
+          }
+        }
+      }
+    },
+    "Chat.message.failed.roomUnknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: the room did not say whether it is encrypted"
           }
         }
       }

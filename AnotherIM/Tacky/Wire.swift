@@ -502,7 +502,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     let encryption: String
     /// OMEMO this device could not read: `run` on a day's run row (content
     /// `unreadable`), `not_for_us` or `crypto` on a single placeholder that
-    /// arrived live; `""` on every other row.
+    /// arrived live, `key_changed` on one refused for its sender's new key,
+    /// a warning told as a message is; `""` on every other row.
     let unreadable: String
     /// The chat, when the row says it.
     let jid: String
@@ -634,6 +635,13 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             : String(localized: .chatMessageDeleted)
     }
 
+    static var keyChangedWords: String {
+        String(
+            localized: "Chat.unreadable.keyChanged",
+            defaultValue: "Message not opened: the sender’s key changed. A reinstalled app looks like this, and so does someone else posing as them"
+        )
+    }
+
     /// Whether the row is a day's run of unreadable OMEMO messages rather
     /// than something said (anotherim-js `unreadableRun`).
     var isUnreadableRun: Bool {
@@ -683,6 +691,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     var body: String {
         // `invite`, `call_invite` and kinds not drawn here carry their text in `body` too.
         guard !retracted, let content, content.type != .call else { return "" }
+        if unreadable == "key_changed" { return Self.keyChangedWords }
         return content.type == .media ? content.caption : content.body
     }
 

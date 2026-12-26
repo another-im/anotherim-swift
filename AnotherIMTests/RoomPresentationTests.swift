@@ -139,6 +139,11 @@ final class RoomPresentationTests: XCTestCase {
         XCTAssertEqual(RoomPresentation.encryptionIndicator(status(list: "")), .encrypted(partial: false))
     }
 
+    func testARoomThatHasNotSaidWhatItIsIsNotCalledEncrypted() {
+        XCTAssertEqual(RoomEncryptionScreen.title(status(eligible: false, reasons: ["unknown"])), "Checking encryption…")
+        XCTAssertEqual(RoomEncryptionScreen.title(status()), "Encrypted with OMEMO")
+    }
+
     func testEncryptionSummaryNamesTheCountAndTheReasons() {
         XCTAssertTrue(RoomPresentation.encryptionSummary(status()).contains("2 members"))
         XCTAssertTrue(RoomPresentation.encryptionSummary(status(list: "partial")).contains("member list is incomplete"))

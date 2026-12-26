@@ -11,16 +11,16 @@ struct VerifyContact: View {
     }
 
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var model: OMEMODevicesModel
-    let name: String
-    @StateObject private var reader: VerifyCodeReader
+    @ObservedObject private var model: OMEMODevicesModel
+    @ObservedObject private var reader: VerifyCodeReader
+    private let name: String
     @State private var pasted = ""
     @State private var scans = false
 
-    init(model: OMEMODevicesModel, name: String, reader: @autoclosure @escaping () -> VerifyCodeReader? = nil) {
-        self.model = model
+    init(reader: VerifyCodeReader, name: String) {
+        model = reader.model
+        self.reader = reader
         self.name = name
-        _reader = StateObject(wrappedValue: reader() ?? VerifyCodeReader(model: model))
     }
 
     var body: some View {
@@ -84,12 +84,13 @@ struct VerifyContact: View {
     }
 }
 
-/// what the last code did, until it is closed or one of the keys it was read against changes
+/// what the last code did, until it is closed or one of the keys it was read against changes. held by the page that opens
+/// the sheet: swiftui builds the sheet's content anew when a tap puts the keyboard away
 @MainActor
-final class VerifyCodeReader: ObservableObject {
+final class VerifyCodeReader: ObservableObject, Identifiable {
     @Published private(set) var result: OMEMOCodeResult?
     @Published private(set) var isBusy = false
-    private let model: OMEMODevicesModel
+    let model: OMEMODevicesModel
     private var keys: [OMEMODevice] = []
     private var watch: AnyCancellable?
 

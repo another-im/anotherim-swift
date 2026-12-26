@@ -20,10 +20,10 @@ struct RoomEncryptionScreen: View {
     @State private var verified: VerifiedMember?
 
     struct VerifiedMember: Identifiable {
-        let model: OMEMODevicesModel
+        let reader: VerifyCodeReader
         let name: String
 
-        var id: String { model.peer.rawValue }
+        var id: ObjectIdentifier { reader.id }
     }
 
     init(room: RoomViewModel, verified: VerifiedMember? = nil) {
@@ -41,7 +41,7 @@ struct RoomEncryptionScreen: View {
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .kitPageChrome(String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: room.title)
-        .sharedSheet(item: $verified) { VerifySheet(subject: .contact($0.model, name: $0.name)) }
+        .sharedSheet(item: $verified) { VerifySheet(subject: .contact($0.reader, name: $0.name)) }
         .task {
             listen(to: order)
             await room.start()
@@ -133,7 +133,7 @@ struct RoomEncryptionScreen: View {
                     owner: room.owner,
                     member: member,
                     name: room.displayName(ofJID: member.jid),
-                    onVerify: { verified = VerifiedMember(model: $0, name: room.displayName(ofJID: member.jid)) },
+                    onVerify: { verified = VerifiedMember(reader: VerifyCodeReader(model: $0), name: room.displayName(ofJID: member.jid)) },
                     onError: { router.showStatusToast(.warning(title: $0)) }
                 )
             }

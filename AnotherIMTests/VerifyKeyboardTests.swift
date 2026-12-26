@@ -38,7 +38,7 @@ final class VerifyKeyboardTests: XCTestCase {
         try await env.xmppRuntime().start()
         let model = OMEMODevicesModel(env: env, owner: try BareJID(account), peer: try BareJID("ann@example.org"))
         await model.refresh()
-        try await checkFields(1, VerifyContact(model: model, name: "Ann"))
+        try await checkFields(1, VerifyContact(reader: VerifyCodeReader(model: model), name: "Ann"))
     }
 
     func testASecretChatsQuestionAndAnswer() async throws {

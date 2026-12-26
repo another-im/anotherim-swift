@@ -219,7 +219,7 @@ final class VerifySheetTests: XCTestCase {
     func testAContactsResultGoesWithTheKeyItWasAbout() async throws {
         let (model, transport) = try await contact()
         let reader = VerifyCodeReader(model: model)
-        let sheet = VerifyContact(model: model, name: "Ann", reader: reader)
+        let sheet = VerifyContact(reader: reader, name: "Ann")
         let code = OMEMOKeyCode.uri(jid: Self.peer, device: 1, fingerprint: Self.key)
         let read = await reader.read(code)
         XCTAssertEqual(read, .verified(1))
@@ -288,7 +288,7 @@ final class VerifySheetTests: XCTestCase {
         let room = RoomViewModel(appEnv: env, owner: owner, room: try BareJID("team@conf.example.org"))
         await room.start()
         await verifySettles { room.state.omemo?.members.count == 1 }
-        let member = RoomEncryptionScreen.VerifiedMember(model: OMEMODevicesModel(env: env, owner: owner, peer: try BareJID(Self.peer)), name: "Ann")
+        let member = RoomEncryptionScreen.VerifiedMember(reader: VerifyCodeReader(model: OMEMODevicesModel(env: env, owner: owner, peer: try BareJID(Self.peer))), name: "Ann")
         let window = verifyWindow(RouterView { _ in RoomEncryptionScreen(room: room, verified: member) }.environmentObject(env))
         defer { window.isHidden = true }
         await verifySettles { window.rootViewController?.presentedViewController != nil }

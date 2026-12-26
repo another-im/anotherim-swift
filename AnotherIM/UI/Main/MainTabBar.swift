@@ -1,0 +1,101 @@
+import SwiftUI
+
+extension View {
+    /// The narrow window's tab bar over the screens: a capsule at the window's foot, behind the keyboard when it is
+    /// up. `room` hears how much of the safe area's foot it takes, for the screens' last lines to stand clear of it.
+    func mainTabBar(_ bar: MainTabBar, room: Binding<CGFloat>) -> some View {
+        overlay {
+            GeometryReader { geometry in
+                let safe = geometry.safeAreaInsets.bottom
+                let gap = max(SharedStyle.Space.x20, safe - SharedStyle.Space.x12)
+                bar
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        room.wrappedValue = height + gap - safe + SharedStyle.Space.x8
+                    }
+                    .padding(.horizontal, SharedStyle.Space.x20)
+                    .padding(.bottom, gap)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea(.container, edges: .bottom)
+            }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+        }
+    }
+}
+
+/// The tabs on a floating capsule: a filled icon on the accent's wash marks the open one, the counts stand beside
+/// their icons, red as the system's. It grows with the text up to the largest plain size; past it a held item shows large, as the system's
+/// own bar does.
+struct MainTabBar: View {
+    let selectedTab: MainTab
+    var badges: [MainTab: Int] = [:]
+    let onSelect: (MainTab) -> Void
+
+    @Namespace private var selection
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(MainTab.bar, id: \.self) { tab in
+                item(tab)
+            }
+        }
+        .padding(SharedStyle.Space.x4)
+        .kitGlass(in: Capsule())
+        .animation(SharedStyle.Motion.bar, value: selectedTab)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
+        // read after the screen, as the system's
+        .accessibilitySortPriority(-1)
+        .accessibilityIdentifier("main.tabBar")
+    }
+
+    private func item(_ tab: MainTab) -> some View {
+        let isSelected = tab == selectedTab
+        let badge = badges[tab] ?? 0
+        return Button {
+            onSelect(tab)
+        } label: {
+            MainTabFace(tab: tab, badge: badge, isSelected: isSelected)
+                .background {
+                    if isSelected {
+                        Capsule()
+                            .fill(SharedStyle.Colors.Elements.active.opacity(0.12))
+                            .matchedGeometryEffect(id: "selection", in: selection)
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+        .accessibilityValue(badge > 0 ? String(localized: "ChatsList.folder.unreadCount", defaultValue: "\(badge) unread") : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer {
+            Label(tab.title, systemImage: tab.icon)
+        }
+    }
+}
+
+private struct MainTabFace: View {
+    let tab: MainTab
+    let badge: Int
+    let isSelected: Bool
+
+    @ScaledMetric(relativeTo: .title3) private var iconHeight = SharedStyle.Rail.iconHeight
+
+    var body: some View {
+        VStack(spacing: SharedStyle.Space.x2) {
+            Image(systemName: tab.icon)
+                .symbolVariant(isSelected ? .fill : .none)
+                .font(SharedStyle.Fonts.title3)
+                .frame(height: iconHeight)
+                .railBadge(badge, fill: SharedStyle.Colors.Status.red)
+            Text(tab.title)
+                .font(SharedStyle.Fonts.caption2.weight(isSelected ? .semibold : .regular))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(isSelected ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
+        .padding(.vertical, SharedStyle.Rail.itemPadding)
+        .frame(maxWidth: SharedStyle.Rail.width, minHeight: SharedStyle.Size.hitTarget)
+    }
+}

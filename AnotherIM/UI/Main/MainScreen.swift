@@ -17,7 +17,7 @@ import SwiftUI
 }
 
 /// The window. Below `wideWidth` -- a phone, a narrow Mac or iPad window --
-/// there is room for one pane: the tabs on the system's bar, a chat pushed
+/// there is room for one pane: the tabs on a floating bar, a chat pushed
 /// over them. A wide one is laid out as Telegram for macOS lays out its
 /// window: a rail of the tabs, the selected tab's
 /// list, the open chat, and the chat's info as a panel at the right.
@@ -96,8 +96,8 @@ struct MainScreen: View {
                     .noticeTaps()
                     .privacySyncedToast()
                 }
-                // The tabs drawn as on a phone, their bar at the bottom of
-                // the column, not the iPad's bar over the window's top.
+                // The tabs drawn as on a phone, not as the iPad's bar over
+                // the window's top.
                 .environment(\.horizontalSizeClass, .compact)
                 .environment(\.listColumnBarBackground, isWide ? .color(SharedStyle.Colors.Background.light) : nil)
                 .frame(width: isWide ? Self.listWidth : width)

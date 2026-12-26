@@ -9,7 +9,7 @@ struct OwnVerifySheetHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content.sharedSheet(item: Binding(get: { isActive ? verify.shown : nil }, set: { _ in })) { shown in
-            DeviceVerifySheet(verify: verify, opened: shown)
+            VerifySheet(subject: .ownDevice(verify, opened: shown))
                 .environmentObject(env)
         }
     }

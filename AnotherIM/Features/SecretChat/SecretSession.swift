@@ -186,6 +186,35 @@ final class SecretSession: ObservableObject {
         check = .none
     }
 
+    // MARK: Verification
+
+    /// both sides must have typed the same `answer`; an empty question is not sent
+    func ask(_ question: String, answer: String) async throws {
+        try await running().otrSmpStart(owner.rawValue, jid: chat, secret: Self.trimmed(answer), question: Self.trimmed(question))
+    }
+
+    func reply(_ answer: String) async throws {
+        try await running().otrSmpRespond(owner.rawValue, jid: chat, secret: Self.trimmed(answer))
+    }
+
+    func abortCheck() async throws {
+        try await running().otrSmpAbort(owner.rawValue, jid: chat)
+    }
+
+    /// `fingerprint` is the one on screen: libtacky refuses it when the key has changed since
+    func mark(_ fingerprint: String, verified: Bool) async throws {
+        try await running().otrVerify(owner.rawValue, jid: chat, fingerprint: fingerprint, verified: verified)
+    }
+
+    private func running() throws -> TackyAPI {
+        guard let api = api() else { throw XMPPError.notRunning }
+        return api
+    }
+
+    private static func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     func closeFailure() {
         failure = nil
     }

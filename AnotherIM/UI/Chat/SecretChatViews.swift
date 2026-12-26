@@ -109,7 +109,7 @@ struct SecretChatStrip: View {
                     } else if let failure = secret.failure {
                         line(SecretWords.words(failure, name: name), close: secret.closeFailure)
                     } else {
-                        line(String(localized: "SecretChat.strip.unverified", defaultValue: "Make sure it is \(name) at the other end"), button: SecretWords.verify) { act(.verify) }
+                        line(SecretWords.whoIsThere(name), button: SecretWords.verify) { act(.verify) }
                     }
                 }
             }

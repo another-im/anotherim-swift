@@ -8,7 +8,6 @@ import SwiftUI
 /// switch is the padlock's long press, as for a contact.
 struct RoomEncryptionScreen: View {
     @Environment(\.router) private var router
-    @Environment(\.sharedModal) private var modal
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
 
@@ -119,9 +118,6 @@ struct RoomEncryptionScreen: View {
                     owner: room.owner,
                     member: member,
                     name: room.displayName(ofJID: member.jid),
-                    onVerify: { model in
-                        router.showModal(in: modal) { OMEMOVerifyKeysScreen(model: model) }
-                    },
                     onError: { router.showStatusToast(.warning(title: $0)) }
                 )
             }
@@ -178,9 +174,9 @@ struct RoomEncryptionScreen: View {
 /// attention, then their own keys, through the member's shared model.
 private struct RoomMemberKeysSection: View {
     @StateObject private var model: OMEMODevicesModel
+    @State private var verifies = false
     let member: TackyTypes.OmemoMemberKeys
     let name: String
-    let onVerify: (OMEMODevicesModel) -> Void
     let onError: (String) -> Void
 
     init(
@@ -188,14 +184,12 @@ private struct RoomMemberKeysSection: View {
         owner: BareJID,
         member: TackyTypes.OmemoMemberKeys,
         name: String,
-        onVerify: @escaping (OMEMODevicesModel) -> Void,
         onError: @escaping (String) -> Void
     ) {
         let peer = (try? BareJID(member.jid)) ?? owner
         _model = StateObject(wrappedValue: OMEMODevicesModel.shared(env: env, owner: owner, peer: peer))
         self.member = member
         self.name = name
-        self.onVerify = onVerify
         self.onError = onError
     }
 
@@ -219,7 +213,10 @@ private struct RoomMemberKeysSection: View {
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 KitBarButton(systemImage: "qrcode.viewfinder", label: String(localized: "Omemo.keys.verifyQR", defaultValue: "Verify keys with a QR code")) {
-                    onVerify(model)
+                    verifies = true
+                }
+                .sharedSheet(isPresented: $verifies) {
+                    VerifySheet(subject: .contact(model, name: name))
                 }
             }
         }

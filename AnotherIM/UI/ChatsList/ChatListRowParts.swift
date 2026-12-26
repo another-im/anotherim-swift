@@ -37,7 +37,8 @@ struct ChatListAvatar: View {
 }
 
 /// A list row's name with its marks before it, the network's and a secret chat's lock. The marks stand over blank
-/// room at the first line's start, so a name wrapped at a large text size goes on from the column's edge.
+/// room at the first line's start, so a name wrapped at a large text size goes on from the column's edge. The network
+/// is learnt late, so it never adds a line: the name keeps the lines it takes without that mark.
 struct ChatListName: View {
     /// not observed: asked for the network alone
     let avatars: AvatarService
@@ -78,14 +79,35 @@ struct ChatListName: View {
     }
 
     var body: some View {
+        Group {
+            if network != nil, SharedStyle.ChatList.nameLines > 1 {
+                words(after: isSecret ? 1 : 0)
+                    .hidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .topLeading) { markedName }
+            } else {
+                markedName
+            }
+        }
+        .task(id: peer.map { "\(account.rawValue)|\($0.rawValue)" }) {
+            guard let peer else { return }
+            asked = await avatars.network(of: peer, account: account)
+        }
+    }
+
+    private func words(after marks: Int) -> some View {
+        (marks == 0 ? Text(name) : Text(ChatListMarkSlot.indent(marks)) + Text(name))
+            .font(isAddress ? SharedStyle.Fonts.rowPreview : SharedStyle.Fonts.rowTitle)
+            .foregroundStyle(color)
+            .italic(isItalic)
+            .lineLimit(isAddress ? 1 : SharedStyle.ChatList.nameLines)
+            .truncationMode(isAddress ? .middle : .tail)
+    }
+
+    private var markedName: some View {
         let marks = marks
-        ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
-            (marks.isEmpty ? Text(name) : Text(ChatListMarkSlot.indent(marks.count)) + Text(name))
-                .font(isAddress ? SharedStyle.Fonts.rowPreview : SharedStyle.Fonts.rowTitle)
-                .foregroundStyle(color)
-                .italic(isItalic)
-                .lineLimit(isAddress ? 1 : SharedStyle.ChatList.nameLines)
-                .truncationMode(isAddress ? .middle : .tail)
+        return ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
+            words(after: marks.count)
                 .accessibilityLabel((marks.map(\.label) + [name]).joined(separator: ", "))
             HStack(alignment: .firstTextBaseline, spacing: ChatListMarkSlot.gap) {
                 ForEach(marks) { mark in
@@ -96,10 +118,6 @@ struct ChatListName: View {
                 }
             }
             .accessibilityHidden(true)
-        }
-        .task(id: peer.map { "\(account.rawValue)|\($0.rawValue)" }) {
-            guard let peer else { return }
-            asked = await avatars.network(of: peer, account: account)
         }
     }
 }
@@ -122,41 +140,25 @@ enum ChatListMarkSlot {
 }
 
 /// A list row's words pinned to its top. At the accessibility sizes the time and the marks go to a line of their own
-/// under the words, so a name has the column's width and may take two lines; the room for the longest is kept
-/// under a shorter one, so a network's mark come late never makes the row higher.
+/// under the words, so a name has the column's width and may take two lines, and the last message takes one: the row
+/// is as high as with the time beside the name and two lines of the message.
 struct ChatListColumn<Content: View, Foot: View>: View {
     @ViewBuilder let content: Content
     /// the time and the marks, drawn at the accessibility sizes alone
     @ViewBuilder let foot: Foot
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+            content
             if SharedStyle.ChatList.isLargeText {
-                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                    Text(verbatim: " ")
-                        .font(SharedStyle.Fonts.rowTitle)
-                        .lineLimit(SharedStyle.ChatList.nameLines, reservesSpace: true)
-                    Text(verbatim: " ")
-                        .font(SharedStyle.Fonts.rowPreview)
-                        .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: true)
-                    footLine
+                HStack(spacing: SharedStyle.Space.x6) {
+                    foot
+                    Spacer(minLength: 0)
                 }
-                .hidden()
-            }
-            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                content
-                if SharedStyle.ChatList.isLargeText { footLine }
             }
         }
         // the name keeps its place whatever is under it: the text starts at the row's top
         .frame(maxHeight: .infinity, alignment: .top)
-    }
-
-    private var footLine: some View {
-        HStack(spacing: SharedStyle.Space.x6) {
-            foot
-            Spacer(minLength: 0)
-        }
     }
 }
 
@@ -167,4 +169,6 @@ extension SharedStyle.ChatList {
     }
 
     static var nameLines: Int { isLargeText ? 2 : 1 }
+
+    static var messageLines: Int { isLargeText ? 1 : previewLines }
 }

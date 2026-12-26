@@ -27,7 +27,7 @@ struct ChatListMessageHitRow: View {
                     Text(Self.highlighted(ChatMessagePreview.text(for: hit.message, groupchat: isRoom, limit: 140), query: query))
                         .font(SharedStyle.Fonts.rowPreview)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: !SharedStyle.ChatList.isLargeText)
+                        .lineLimit(SharedStyle.ChatList.messageLines, reservesSpace: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } foot: {
                     date

@@ -73,7 +73,7 @@ struct Muc2HeadRow: View {
                     Text(preview)
                         .font(SharedStyle.Fonts.rowPreview)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: !SharedStyle.ChatList.isLargeText)
+                        .lineLimit(SharedStyle.ChatList.messageLines, reservesSpace: true)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                     if !SharedStyle.ChatList.isLargeText {
                         marks

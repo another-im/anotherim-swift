@@ -281,8 +281,8 @@ extension ChatListRow: Equatable {
 // MARK: - The last message
 
 extension ChatListRow {
-    /// Two lines always kept (at the accessibility sizes by `ChatListColumn`). A contact request's mark before the words stands over blank room at the first line's
-    /// start, so the wrapped line starts at the column's edge, under the mark (style guide 4в10).
+    /// Two lines always kept, one at the accessibility sizes. A contact request's mark before the words stands over blank
+    /// room at the first line's start, so the wrapped line starts at the column's edge, under the mark (style guide 4в10).
     @ViewBuilder var preview: some View {
         if let draft = shownDraft {
             (Text(String(localized: "ChatsList.draft", defaultValue: "Draft:"))
@@ -290,13 +290,13 @@ extension ChatListRow {
                 + Text(verbatim: " \(draft)")
                 .foregroundStyle(subColor))
                 .font(SharedStyle.Fonts.rowPreview)
-                .lineLimit(previewLineCount, reservesSpace: !SharedStyle.ChatList.isLargeText)
+                .lineLimit(previewLineCount, reservesSpace: true)
         } else {
             ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
                 (isContactRequest ? Text(ChatListMarkSlot.indent()) + previewWords : previewWords)
                     .font(SharedStyle.Fonts.rowPreview)
                     .foregroundStyle(isContactRequest ? requestColor : subColor)
-                    .lineLimit(previewLineCount, reservesSpace: !SharedStyle.ChatList.isLargeText)
+                    .lineLimit(previewLineCount, reservesSpace: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(previewText)
                 if isContactRequest {
@@ -316,10 +316,11 @@ extension ChatListRow {
     }
 
     /// the address under a stranger's own name (style guide 4в16); none behind a gateway, whose mark is before
-    /// the name
+    /// the name. At the accessibility sizes there too: it has a line of its own, and the row would lose it when the
+    /// network is learnt
     var strangerAddress: String? {
         guard let address = entry.strangerAddress, address != item.displayName,
-              GatewayDomains.shared.knownNetwork(of: address, acc: item.owner.rawValue) == nil
+              SharedStyle.ChatList.isLargeText || GatewayDomains.shared.knownNetwork(of: address, acc: item.owner.rawValue) == nil
         else { return nil }
         return address
     }
@@ -339,7 +340,7 @@ extension ChatListRow {
 
     /// a stranger's address takes the first of the preview's lines, so the row keeps its height
     var previewLineCount: Int {
-        strangerAddress == nil ? SharedStyle.ChatList.previewLines : max(1, SharedStyle.ChatList.previewLines - 1)
+        strangerAddress == nil ? SharedStyle.ChatList.messageLines : max(1, SharedStyle.ChatList.messageLines - 1)
     }
 
     /// "You: ", a forward's arrow, the file's glyph, then the words, in one run so the glyphs wrap with them

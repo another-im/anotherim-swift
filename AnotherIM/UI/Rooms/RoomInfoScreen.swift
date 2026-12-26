@@ -127,7 +127,7 @@ private extension RoomInfoScreen {
     var barPeer: KitPagePeer {
         KitPagePeer(
             name: room.title,
-            line: .room(subtitle: room.subtitle, typists: []),
+            line: .room(subtitle: room.subtitle, short: room.shortSubtitle, typists: []),
             avatar: AnyView(KitAvatar(avatars: env.avatars, jid: room.room, account: room.owner, size: .small, name: room.title, isRoom: true))
         )
     }

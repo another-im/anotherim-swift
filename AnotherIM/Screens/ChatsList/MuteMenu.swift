@@ -29,9 +29,10 @@ enum MuteActions {
         await api.chatMute(owner.rawValue, jid: jid, untilSeconds: choice.untilSeconds)
     }
 
-    /// A room's `chats unmute` puts it back on its default, mentions only,
-    /// which is how it came to look muted (BUG_89_room_unmute_keeps_muted):
-    /// a room is unmuted to every message, `notify set -muted 0`.
+    /// A room's `chats unmute` puts it back on the level it had before the
+    /// mute, its default when none is known, which is how it came to look
+    /// muted (BUG_89_room_unmute_keeps_muted): a room is unmuted to every
+    /// message, `notify set -muted 0`.
     static func unmute(api: TackyAPI, owner: BareJID, jid: String) async {
         if jid.hasSuffix("?join") {
             await api.notifySet(owner.rawValue, chat: jid, muted: false)
@@ -40,12 +41,18 @@ enum MuteActions {
         }
     }
 
-    /// A room's level from Group info: every message, mentions only (the
-    /// room's default, `chats unmute`), or nothing (`chats mute` for ever).
+    /// A room on mentions only, whatever it was on: `chats unmute` leaves a room
+    /// that is not muted as it is, and puts a muted one on its level before the mute.
+    static func mentionsOnly(api: TackyAPI, owner: BareJID, jid: String) async {
+        await api.notifySet(owner.rawValue, chat: jid, muted: true, mentions: true, until: "")
+    }
+
+    /// A room's level from Group info: every message, mentions only, or
+    /// nothing (`chats mute` for ever).
     static func setLevel(_ mode: RoomPresentation.NotificationMode, api: TackyAPI, owner: BareJID, jid: String) async {
         switch mode {
         case .all: await unmute(api: api, owner: owner, jid: jid)
-        case .mentions: await api.chatUnmute(owner.rawValue, jid: jid)
+        case .mentions: await mentionsOnly(api: api, owner: owner, jid: jid)
         case .none: await api.chatMute(owner.rawValue, jid: jid, untilSeconds: nil)
         }
     }
@@ -110,7 +117,7 @@ extension ChatNotifyLevel {
 
 extension MuteActions {
     /// One level from the Notifications menu (anotherim-js `Mutes`): every message
-    /// `notify set -muted 0 -quiet 0`; a room's mentions only `chats unmute`; quiet
+    /// `notify set -muted 0 -quiet 0`; a room's mentions only `notify set -muted 1 -mentions 1 -until ""`; quiet
     /// `notify set -muted 0 -quiet 1`; off `chats mute`, a room's mentions included.
     static func apply(_ choice: ChatNotifyChoice, api: TackyAPI, owner: BareJID, jid: String) async {
         let acc = owner.rawValue
@@ -120,7 +127,7 @@ extension MuteActions {
             await api.notifySet(acc, chat: jid, muted: false, quiet: false)
 
         case .mentions:
-            await api.chatUnmute(acc, jid: jid)
+            await mentionsOnly(api: api, owner: owner, jid: jid)
 
         case .quiet:
             await api.notifySet(acc, chat: jid, muted: false, quiet: true)

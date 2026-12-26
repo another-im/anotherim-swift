@@ -107,11 +107,23 @@ private struct ChatHeaderLineView: View {
                 ChatTypingDots()
                     .transition(.opacity)
             }
-            Text(line.text)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .contentTransition(.opacity)
+            if let short = line.shortText {
+                ViewThatFits(in: .horizontal) {
+                    cut(line.text)
+                    cut(short)
+                        .accessibilityLabel(line.text)
+                }
+            } else {
+                cut(line.text)
+            }
         }
+    }
+
+    private func cut(_ shown: String) -> some View {
+        Text(shown)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .contentTransition(.opacity)
     }
 
     private var color: Color {

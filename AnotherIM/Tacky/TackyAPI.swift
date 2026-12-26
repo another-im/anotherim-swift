@@ -457,8 +457,9 @@ extension TackyAPI {
 
     /// Set a chat's mute outright (`notify set`); synced to our other devices.
     /// `quiet`: every message with no sound unless it mentions us (libtacky 1.3).
-    func notifySet(_ acc: String, chat: String, muted: Bool, quiet: Bool? = nil) async {
-        await backend.tell(TackyWire.Notify.set(acc: acc, chat: chat, muted: muted ? "1" : "0", quiet: quiet))
+    /// `mentions`: a muted room's mentions still alert; `until`: "" for no end. What is left out stays as it was.
+    func notifySet(_ acc: String, chat: String, muted: Bool, mentions: Bool? = nil, quiet: Bool? = nil, until: String? = nil) async {
+        await backend.tell(TackyWire.Notify.set(acc: acc, chat: chat, muted: muted ? "1" : "0", mentions: mentions, quiet: quiet, until: until))
     }
 
     /// Keep the chat's draft for the other devices (the sync store's

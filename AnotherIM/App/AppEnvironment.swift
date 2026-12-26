@@ -1254,7 +1254,12 @@ extension AppEnvironment {
 
     /// `rebuildingScreens` false for the silent reopen after a stay away:
     /// the screens built before it go on (`reopenAfterAway`).
+    /// in a task of its own: the lock screen that asked is gone halfway, and its cancelled task would lose the reads
     private func onUnlocked(rebuildingScreens: Bool = true) async {
+        await Task { await readUnlocked(rebuildingScreens: rebuildingScreens) }.value
+    }
+
+    private func readUnlocked(rebuildingScreens: Bool) async {
         if rebuildingScreens {
             clientScopeRevision &+= 1
         }

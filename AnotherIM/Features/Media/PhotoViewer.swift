@@ -5,12 +5,14 @@ import UIKit
 struct PhotoViewerItem: Equatable, Sendable {
     let message: TackyMessage
     let attachment: TackyAttachment
+    /// a 1:1 chat's peer, named as the chat names them; nil in a room, where each message says its nick
+    let peerName: String?
 
     var id: String { "\(message.timestamp):\(attachment.url)" }
 
     var sender: String {
         if message.isOutgoing { return String(localized: .chatMessageYou) }
-        return message.nick.isEmpty ? message.fromJID : message.nick
+        return peerName ?? (message.nick.isEmpty ? message.fromJID : message.nick)
     }
 
     /// the message's words, unless they are only the file's address
@@ -101,7 +103,7 @@ final class PhotoViewerSource {
             return nil
         }
         let pictures = rows.filter { !$0.retracted }.flatMap { message in
-            message.attachments.filter(PhotoViewerItem.shows).map { PhotoViewerItem(message: message, attachment: $0) }
+            message.attachments.filter(PhotoViewerItem.shows).map { PhotoViewerItem(message: message, attachment: $0, peerName: items.first?.peerName) }
         }
         return Page(items: pictures, before: rows.last?.timestamp, hasMore: rows.count >= Self.pageSize)
     }

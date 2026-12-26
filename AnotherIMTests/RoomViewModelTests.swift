@@ -468,7 +468,8 @@ extension RoomViewModelTests {
         XCTAssertEqual(transport.last("notify", "set")?.args["muted"], "0", "every message: unmuted, not chats unmute")
         XCTAssertEqual(transport.last("notify", "set")?.args["chat"], "team@conf.example.org?join")
         await model.setNotificationMode(.mentions)
-        XCTAssertEqual(transport.last("chats", "unmute")?.args["jid"], "team@conf.example.org?join", "a room's default")
+        XCTAssertEqual(transport.last("notify", "set")?.args["muted"], "1")
+        XCTAssertEqual(transport.last("notify", "set")?.args["mentions"], 1)
         await model.setNotificationMode(.none)
         XCTAssertEqual(transport.last("chats", "mute")?.args["until"], "never")
     }

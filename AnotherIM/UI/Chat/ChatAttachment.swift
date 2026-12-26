@@ -212,7 +212,7 @@ private extension AttachmentBubbleView {
         // a room's pictures are its `?join` chat's, which the row names; the bare address is a private chat with it
         let chat = message.raw["chat_jid"].stringValue
         PhotoViewerController.present(
-            PhotoViewerItem(message: message, attachment: attachment),
+            PhotoViewerItem(message: message, attachment: attachment, peerName: chatForGoto.flatMap { $0.isGroupChat ? nil : $0.title }),
             origin: PhotoViewerOrigin(
                 frame: mediaFrame.rect,
                 cornerRadius: SharedStyle.Radius.small,

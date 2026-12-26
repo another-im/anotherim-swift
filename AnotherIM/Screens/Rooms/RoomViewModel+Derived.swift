@@ -13,6 +13,10 @@ extension RoomViewModel {
         RoomPresentation.subtitle(state, now: now, isOnline: isOnline, ignored: ignored)
     }
 
+    var shortSubtitle: String {
+        RoomPresentation.subtitle(state, now: now, isOnline: isOnline, ignored: ignored, short: true)
+    }
+
     /// Every row of the member list, in its order.
     var memberRows: [RoomPresentation.MemberRow] {
         memberSections().flatMap(\.rows)

@@ -744,7 +744,7 @@ private extension ChatScreen {
                 : .secret(SecretWords.header(secret.phase, failure: secret.failure))
             line.secretLock = secret.takesWords
         } else if let room = viewModel.room {
-            line = .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
+            line = .room(subtitle: room.subtitle, short: room.shortSubtitle, typists: room.state.typingNicks(now: room.now))
         } else {
             let presence = viewModel.peerPresence
             line = .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)

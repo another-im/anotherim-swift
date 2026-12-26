@@ -33,6 +33,17 @@ final class ContactMediaTests: XCTestCase {
         XCTAssertEqual(ContactMediaGrid.cellWidth(width) * 3 + 2, width, accuracy: 0.0001)
     }
 
+    /// the viewer names a 1:1 chat's peer as the chat does, never by address; a room's sender by nick
+    func testThePhotoViewerNamesTheSender() {
+        func sender(from: String, nick: String = "", outgoing: Bool = false, peerName: String?) -> String {
+            let message = TackyMessage(.object(["from_jid": .string(from), "nick": .string(nick), "is_outgoing": .bool(outgoing)]))
+            return PhotoViewerItem(message: message, attachment: TackyAttachment(.object([:])), peerName: peerName).sender
+        }
+        XCTAssertEqual(sender(from: "ann@example.org", peerName: "Ann"), "Ann")
+        XCTAssertEqual(sender(from: "me@example.org", outgoing: true, peerName: "Ann"), String(localized: .chatMessageYou))
+        XCTAssertEqual(sender(from: "team@conf.example.org/ben", nick: "ben", peerName: nil), "ben")
+    }
+
     /// a stranger's or a room's card waits for a tap
     func testAnyOtherCardWaitsForATap() async throws {
         let sent = try await fetchesOnCard { model in await model.activate() }

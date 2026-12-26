@@ -277,6 +277,32 @@ final class TieredPinGateTests: XCTestCase {
         return (AppEnvironment.makeForTesting(transport: transport, presence: presence.keys), transport)
     }
 
+    /// the lock screen's task is cancelled as the screen goes, in the middle of the unlock
+    func testTheSettingsAreReadThoughTheLockScreenThatAskedIsGone() async {
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(TieredStore(status: "locked", split: false), presence)
+        let answer = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            if frame.module == "setting", frame.method == "get_many", let token = frame.token {
+                transport?.answer(token, ["link_previews": "never"])
+            } else {
+                answer?(frame)
+            }
+        }
+        await env.bootstrap()
+        XCTAssertEqual(env.rootState, .locked)
+        XCTAssertNotEqual(env.privacySettings.linkPreviews, .never)
+
+        let asking = Task { await env.unlockWithDevice() }
+        let screen = env.$rootState.dropFirst().sink { if $0 != .locked { asking.cancel() } }
+        _ = await asking.value
+        XCTAssertTrue(asking.isCancelled)
+        XCTAssertNotEqual(env.rootState, .locked)
+        XCTAssertEqual(env.privacySettings.linkPreviews, .never)
+        screen.cancel()
+    }
+
     private func base64(_ data: Data) -> JSONValue {
         .string(data.base64EncodedString())
     }

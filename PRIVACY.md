@@ -1,6 +1,6 @@
 # another.im for iOS: Privacy Policy
 
-Last updated: 21 December 2026
+Last updated: 25 December 2026
 
 another.im is an XMPP messenger published by Narayana OÜ ("we"). This policy explains what the iOS app does with your data. In short: we run no accounts, no analytics and no ads, and we cannot read your messages.
 
@@ -30,12 +30,19 @@ By default your contacts see when you last used the app: while it is in the back
 
 To wake the app when a message or call arrives, the app registers with our push service, push.another.im, which forwards a signal to Apple's Push Notification service (APNs).
 
-- **What we receive:** your account's address (JID), the device's APNs tokens, and a public key generated on your device.
-- **What a notification carries:** a short summary sealed to that key, which only your device can open. We cannot read it.
+- **What we receive:** your account's address (JID), the device's APNs tokens, and a public key generated on your device. For an account on another.im, our server also receives the chats you muted, made quiet or set to mentions only, the last two with your nickname in a group, so that it knows how to notify you.
+- **What a notification carries:** a short summary your server seals to that key: who wrote or is calling and how many messages, never their text; a contact request comes with the line sent with it. Only your device can open it; the push service cannot. The push service sees when a notification is sent and whether it is for a call.
 - **Not received:** we do not receive your messages, contacts or password.
-- **Retention:** we keep the registration while push is on for your account. Turning notifications off for an account, signing out or removing the app ends it.
+- **Retention:** the registration lasts while the account is on in the app. Turning the account off or signing out tells your server to end it, if the app is online; starting over does so where the app can still open its accounts, and deletes the device's key. Muting chats or turning notifications off in the system's settings does not end it.
 
-If your account is on a server that does not work with our push service directly, the app registers it with push.another.im in a simpler way. We then receive your account's address and the device's APNs token for messages, but no key and no token for calls. Your server receives a secret that lets it ask us to wake your device, and a random mark the app made for that account. Such a notification carries that mark and no summary: it says "New message" without a sender, and we see your server's domain with each one. A server that says it can do more receives more from the app: one that can seal notifications itself receives the device's public key for them, the wish to hear of calls and of a chat read on another device, and the chats you muted, so its notifications say who wrote or who is calling, in a summary we cannot read, and none come for a muted chat; one that only filters muted chats receives the chats you muted for good. Calls to such an account do not ring while the app is closed. The registration ends the same way.
+If your account is on a server that does not work with our push service directly, the app registers it with push.another.im in a simpler way, and renews that about once a day while you use the app. We then receive your account's address, the device's APNs token for messages and a random mark the app made for that account, but no key and no token for calls. Your server receives the same token and mark, and a secret that lets it ask us to wake your device. We see your server's domain and the mark with each notification.
+
+What such a notification says depends on your server:
+
+- **A server that can seal notifications itself** also receives the device's public key, the wish to hear of calls and of a chat read on another device, and the chats you muted, made quiet or set to mentions only, the last two with your nickname in a group. Its notifications say who wrote or who is calling, in a summary we cannot read, and none come for a muted chat.
+- **Any other server** receives nothing more. The notification carries no sealed summary and says "New message" without a sender; the same goes for a server that only filters muted chats, which also receives the chats you muted for good.
+
+Calls to such an account may not ring while the app is closed. The registration ends the same way.
 
 Apple handles delivery under its own policy.
 

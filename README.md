@@ -206,7 +206,10 @@ Two names because a module has one topic and one delivery class, so a
 PushKit token can only be delivered through a `voip` module. The PushKit
 registration carries `apushCalls: only`, which tells ejabberd's `mod_apush`
 (anotherim-server) to push it calls and nothing else; the APNs one carries
-none, which is messages only. Both carry the app's own X25519 key
+none, which is messages only, and asks for read pushes (`apushRead: 1`).
+libtacky adds the mute lists to both: the chats muted, quiet or on mentions
+only, the last two with our nick in a room; they stay on the account's
+server. Both carry the app's own X25519 key
 (`apushEncryptionPublicKey`, TACKY-MIGRATION.md D7): `mod_apush` seals a
 JSON summary to it (who, how many, a call's session and media; never a
 message's text) under the label `apush-v2`, apushd passes it on unread as
@@ -231,14 +234,15 @@ when libtacky has walked its server's services (`search <Services>`);
 accounts on another.im never take the public one. A command apushd refuses
 (it takes ten an hour) is asked again after one minute, two, four, at most
 hourly. That server gets the token, the secret and a random tag, never the
-PushKit token, so **calls do not ring while the app is not running**.
+PushKit token, so while the app is not running **a call rings only if iOS
+runs it for the push** (below).
 
 What else it gets depends on what it says of itself (libtacky 1.5,
 `set_public_target`'s `options` and `muteLists`;
 `AppPushConfiguration.publicOptions`). A server with a mod_apush of its own
 (anotherim-server's `prosody/mod_apush`, `https://ns.another.im/push/apush/0`
 in its disco#info) also gets the envelope key, the wish for read pushes and
-for calls (`apushCalls: also`) and the muted chats: it seals a summary as
+for calls (`apushCalls: also`) and the same mute lists: it seals a summary as
 our own servers do and pushes nothing for a muted chat, apushd passes the
 envelope on unread, and the notice names the chat and the count. A call
 comes the same way, as an alert: the extension shows who calls ("Incoming
@@ -255,10 +259,16 @@ such a push `content-available`, so iOS may also run the app: it connects,
 tells who wrote by the chat's own mute (with the messages locked, who but
 not what) and takes the "New message" away (`handleSenderlessPush`). iOS
 does not promise to run it, and never runs an app swiped away; the "New
-message" then stays until the account connects with the app open. push.another.im sees the account's address when it
-registers and its server's domain with each push. A push whose tag the app
+message" then stays until the account connects with the app open. A push
+with no body, all such a server says of a call or of a room's message, has no
+alert: if iOS runs the app, it connects, and a call then rings through
+CallKit (`handleWakePush`). push.another.im sees the account's address, token
+and tag when it registers, about once a day, and its server's domain and the
+tag with each push. A push whose tag the app
 did not make is not believed (`AppPushEnvelope`): it is shown as "New
-message" under no name, without a sound.
+message" under no name, without a sound. Turning an account off, signing out
+and Start over send XEP-0357's `<disable/>` to the account's server; nothing
+is sent to push.another.im.
 
 The four modules are in anotherim-server's `push/settings.sh`, which writes
 apushd's `settings.json`: `anotherimIOSdev` and `anotherimIOSprod` with

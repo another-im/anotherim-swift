@@ -19,6 +19,8 @@ struct ChatHeaderLine: Equatable {
     }
 
     let text: String
+    /// drawn where the whole does not fit; nil to cut it in the middle
+    var shortText: String?
     let style: Style
     /// `PersonLine.tone` for the dot after the name; nil for none (a room, a blocked contact).
     let dotTone: String?
@@ -50,8 +52,8 @@ struct ChatHeaderLine: Equatable {
 
     /// A room's: its subtitle, which names the typists while anyone types
     /// (`RoomPresentation.subtitle`), in the accent then.
-    static func room(subtitle: String, typists: [String]) -> ChatHeaderLine {
-        ChatHeaderLine(text: subtitle, style: typists.isEmpty ? .plain : .typing, dotTone: nil)
+    static func room(subtitle: String, short: String, typists: [String]) -> ChatHeaderLine {
+        ChatHeaderLine(text: subtitle, shortText: short == subtitle ? nil : short, style: typists.isEmpty ? .plain : .typing, dotTone: nil)
     }
 }
 

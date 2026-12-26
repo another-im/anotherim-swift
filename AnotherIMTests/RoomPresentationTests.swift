@@ -66,6 +66,7 @@ final class RoomPresentationTests: XCTestCase {
             TackyTypes.MucMember(affiliation: "member", jid: "c@x", nick: "c")
         ]
         XCTAssertEqual(RoomPresentation.subtitle(state, now: now, isOnline: true), "3 members, 1 online")
+        XCTAssertEqual(RoomPresentation.subtitle(state, now: now, isOnline: true, short: true), "1 online")
         var kicked = state
         kicked.apply(.kicked(room: roomJID, nick: "me", actor: "", reason: ""))
         XCTAssertEqual(RoomPresentation.subtitle(kicked, now: now, isOnline: true), "You are not in this group")

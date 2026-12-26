@@ -24,7 +24,8 @@ enum RoomPresentation {
     }
 
     /// The line under the room's name: typing, then the join state, then the head count.
-    static func subtitle(_ state: RoomState, now: Date, isOnline: Bool, ignored: RoomIgnored = RoomIgnored()) -> String {
+    /// `short`: for a narrow header, who is online without the members.
+    static func subtitle(_ state: RoomState, now: Date, isOnline: Bool, ignored: RoomIgnored = RoomIgnored(), short: Bool = false) -> String {
         if let typing = typingLine(state.typingNicks(now: now)) {
             return typing
         }
@@ -57,7 +58,7 @@ enum RoomPresentation {
         // the ignored are not counted, as the members page sets them apart (room-headcount.ts)
         let online = ignored.isEmpty ? state.occupants.count : state.occupants.values.count { !isIgnored($0, in: state, ignored) }
         let total = max(state.members?.count ?? state.info?.occupants ?? 0, 0)
-        if let members = state.members, state.info?.membersOnly == true, members.count >= state.occupants.count {
+        if !short, let members = state.members, state.info?.membersOnly == true, members.count >= state.occupants.count {
             let count = ignored.isEmpty ? members.count : members.count { !isIgnored($0, in: state, ignored) }
             return String(localized: "Rooms.status.members", defaultValue: "\(count) members, \(online) online")
         }

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import AnotherIM
 
@@ -36,11 +37,29 @@ final class ChatHeaderTests: XCTestCase {
     }
 
     func testARoomsLineIsItsSubtitleInTheAccentWhileAnyoneTypes() {
-        let quiet = ChatHeaderLine.room(subtitle: "5 online", typists: [])
+        let quiet = ChatHeaderLine.room(subtitle: "5 online", short: "5 online", typists: [])
         XCTAssertEqual(quiet, ChatHeaderLine(text: "5 online", style: .plain, dotTone: nil))
-        let typing = ChatHeaderLine.room(subtitle: "alice is typing…", typists: ["alice"])
+        let typing = ChatHeaderLine.room(subtitle: "alice is typing…", short: "alice is typing…", typists: ["alice"])
         XCTAssertEqual(typing.style, .typing)
         XCTAssertNil(typing.dotTone)
+    }
+
+    /// the members give way first, never the middle of the line
+    @MainActor
+    func testANarrowHeaderSaysWhoIsOnlineWithoutTheMembers() throws {
+        let line = ChatHeaderLine.room(subtitle: "2 members, 2 online", short: "2 online", typists: [])
+        XCTAssertEqual(line.text, "2 members, 2 online")
+        XCTAssertEqual(line.shortText, "2 online")
+        func drawn(_ line: ChatHeaderLine, width: CGFloat) throws -> Data {
+            let header = ChatHeaderIdentityLabel(name: "Mox", line: line) { EmptyView() }
+            let picture = ImageRenderer(content: header.frame(width: width)).uiImage?.pngData()
+            return try XCTUnwrap(picture)
+        }
+        let short = ChatHeaderLine.room(subtitle: "2 online", short: "2 online", typists: [])
+        XCTAssertEqual(try drawn(line, width: 80), try drawn(short, width: 80))
+        let whole = ChatHeaderLine(text: "2 members, 2 online", style: .plain, dotTone: nil)
+        XCTAssertEqual(try drawn(line, width: 300), try drawn(whole, width: 300))
+        XCTAssertNotEqual(try drawn(line, width: 300), try drawn(short, width: 300))
     }
 
     func testAOneToOnePadlockFollowsTheSecurityLine() {

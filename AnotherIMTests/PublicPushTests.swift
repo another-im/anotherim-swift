@@ -2,10 +2,13 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-/// Push over push.another.im's public path: which accounts take it, when the
-/// register command runs, and whose a tagged push is.
+private func discoInfo(_ features: [String]) -> JSONValue {
+    ["identities": [], "features": .array(features.map(JSONValue.string)), "forms": []]
+}
+
+/// Which way an account's push goes: our own, or push.another.im's public path.
 @MainActor
-final class PublicPushTests: XCTestCase {
+final class PublicPushWayTests: XCTestCase {
     private let account = "Ann@example.org"
     private let key = "ann@example.org"
     private let node = "a1b2"
@@ -30,14 +33,107 @@ final class PublicPushTests: XCTestCase {
         XCTAssertEqual(push.way(of: account), .public)
     }
 
-    func testAnOwnServerStandsThroughASweepThatMissesIt() {
+    func testAnOwnServerStandsThroughASweepThatMissesIt() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in discoInfo(["urn:xmpp:push:0", "https://ns.another.im/push/apush/0"]) }
         let push = PublicPush(tags: AppPushTags()) { _ in }
         push.note(services: ["Push.Another.im"], account: account)
+        XCTAssertEqual(push.way(of: account), .undecided, "not before the server said whether it runs a mod_apush")
+        await push.askServer(account, api: api)
+        XCTAssertEqual(transport.last("disco", "info")?.args["jid"], .string(account))
         XCTAssertEqual(push.way(of: account), .own)
+        await push.askServer(account, api: api)
+        XCTAssertEqual(transport.calls("disco", "info").count, 1, "asked once a sweep")
         push.note(services: [], account: account)
+        await push.askServer(account, api: api)
         XCTAssertEqual(push.way(of: account), .own)
         push.forget(account: account)
         XCTAssertEqual(push.way(of: account), .undecided)
+    }
+
+    func testAServerThatListsOurServiceWithoutAModApushGoesPublic() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in discoInfo(["urn:xmpp:push:0"]) }
+        let push = PublicPush(tags: AppPushTags()) { _ in }
+        push.note(services: ["push.another.im"], account: account)
+        await push.askServer(account, api: api)
+        XCTAssertEqual(push.way(of: account), .public)
+        XCTAssertEqual(push.tags.own, [])
+    }
+
+    func testOnlyAServerThatListsOurServiceIsAsked() async throws {
+        let (api, transport) = try await makeAPI()
+        let push = PublicPush(tags: AppPushTags()) { _ in }
+        push.note(services: ["push.another.im"], account: "ann@another.im")
+        await push.askServer("ann@another.im", api: api)
+        push.note(services: ["push.example.org"], account: account)
+        await push.askServer(account, api: api)
+        XCTAssertNil(transport.last("disco", "info"))
+        XCTAssertEqual(push.way(of: "ann@another.im"), .own)
+        XCTAssertEqual(push.way(of: account), .public)
+    }
+
+    func testAServerThatDoesNotAnswerIsAskedAgain() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            transport?.fail(token, "The entity did not describe itself (remote-server-timeout)")
+        }
+        var waits: [TimeInterval] = []
+        let push = PublicPush(tags: AppPushTags(), sleep: { waits.append($0) }, save: { _ in })
+        var asked: [String] = []
+        push.retry = { asked.append($0) }
+        push.note(services: ["push.another.im"], account: account)
+        await push.askServer(account, api: api, now: start)
+        XCTAssertEqual(push.way(of: account), .undecided)
+        for _ in 0 ..< 100 where asked.isEmpty { await Task.yield() }
+        XCTAssertEqual(waits, [60])
+        XCTAssertEqual(asked, [key])
+    }
+
+    /// An older build took the server's services alone for the own way.
+    func testAnAccountAnOlderBuildRegisteredTheOwnWayIsMovedOnce() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { $0.method == "info" ? discoInfo(["urn:xmpp:push:0"]) : "" }
+        var saved = AppPushTags(own: [key])
+        let push = PublicPush(tags: saved) { saved = $0 }
+        XCTAssertEqual(push.way(of: account), .undecided)
+        await push.askServer(account, api: api)
+        XCTAssertEqual(push.way(of: account), .public)
+
+        let moved = try await push.register(account, node: node, module: module, envelopeKey: "S2V5", api: api, now: start)
+        XCTAssertTrue(moved)
+        XCTAssertEqual(
+            transport.sentMethods.filter { $0.hasPrefix("push ") }, ["push remove_target", "push set_public_target"],
+            "withdrawn first: the register command may be refused"
+        )
+        XCTAssertEqual(transport.last("push", "remove_target")?.args["node"], .string(node))
+        XCTAssertEqual(saved.own, [])
+        XCTAssertEqual(saved.accounts[key]?.node, node)
+
+        let relaunched = PublicPush(tags: saved) { saved = $0 }
+        relaunched.note(services: ["push.another.im"], account: account)
+        await relaunched.askServer(account, api: api)
+        XCTAssertEqual(relaunched.way(of: account), .public)
+        let again = try await relaunched.register(account, node: node, module: module, envelopeKey: "S2V5", api: api, now: start)
+        XCTAssertFalse(again)
+        XCTAssertEqual(transport.calls("push", "remove_target").count, 1)
+    }
+}
+
+/// Push over push.another.im's public path: when the register command runs,
+/// and whose a tagged push is.
+@MainActor
+final class PublicPushTests: XCTestCase {
+    private let account = "Ann@example.org"
+    private let key = "ann@example.org"
+    private let node = "a1b2"
+    private let module = "anotherimIOSprod"
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func makeAPI() async throws -> (TackyAPI, FakeTransport) {
+        let (backend, transport) = try await makeBackend()
+        return (TackyAPI(backend: backend), transport)
     }
 
     func testItRegistersOnceADayAndForANewToken() async throws {
@@ -182,9 +278,14 @@ final class PublicPushTests: XCTestCase {
         push.note(services: [], account: account)
         transport.onSend = { [weak transport] frame in
             guard let token = frame.token else { return }
+            guard frame.method != "info" else {
+                transport?.answer(token, discoInfo(["https://ns.another.im/push/apush/0"]))
+                return
+            }
             Task { @MainActor in
                 // a later sweep finds push.another.im among the server's services
                 push.note(services: ["push.another.im"], account: "ann@example.org")
+                await push.askServer("ann@example.org", api: api)
                 XCTAssertEqual(push.way(of: "ann@example.org"), .own)
                 transport?.answer(token, "")
             }

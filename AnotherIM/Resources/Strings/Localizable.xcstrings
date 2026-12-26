@@ -6628,6 +6628,28 @@
         }
       }
     },
+    "Chat.Error.notDeleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message not deleted: %@"
+          }
+        }
+      }
+    },
+    "Chat.Error.editNotSent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit not sent: %@"
+          }
+        }
+      }
+    },
     "Chat.header.account" : {
       "extractionState" : "manual",
       "localizations" : {

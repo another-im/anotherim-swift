@@ -118,6 +118,8 @@ enum XMPPEventKind: Equatable, Sendable {
     /// `nick` names the room occupant; `""` in a 1:1 or a private message.
     case messageChatState(jid: String, state: String, nick: String)
     case messageCleared(jid: String)
+    /// Our edit, retraction or reaction refused after it went; the row is back as it was already.
+    case messageEditRefused(jid: String, change: String, reason: String)
     /// A stranger's message the stranger rule dropped.
     case messageBlocked(from: String, reason: String)
     /// `file Update` for a transfer the backend carries (unused by this app, which does its own HTTP).
@@ -374,6 +376,11 @@ struct XMPPEvent: Equatable, Sendable {
             return .messageChatState(jid: jid, state: args["state"].stringValue, nick: args["nick"].stringValue)
 
         case ("message", "Cleared"): return .messageCleared(jid: jid)
+
+        case ("message", "EditRefused"):
+            let why = args["error"].stringValue
+            return .messageEditRefused(jid: jid, change: args["change"].stringValue, reason: why.isEmpty ? args["condition"].stringValue : why)
+
         case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)
         case ("file", "Update"): return .fileUpdate(args)
         case ("ephemeral", "TimerChanged"): return .ephemeralTimerChanged(jid: jid, seconds: max(0, args["seconds"].intValue))

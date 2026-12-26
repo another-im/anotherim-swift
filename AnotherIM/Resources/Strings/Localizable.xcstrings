@@ -21168,6 +21168,17 @@
         }
       }
     },
+    "Chat.message.failed.roomUnknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: the room did not say whether it is encrypted"
+          }
+        }
+      }
+    },
     "Gallery.retry" : {
       "extractionState" : "manual",
       "localizations" : {

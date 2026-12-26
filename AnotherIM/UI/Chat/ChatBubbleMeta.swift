@@ -218,8 +218,8 @@ struct ChatFailedLine: View {
 
     /// why it failed, in words (message-row.ts `failReasonText`)
     static func reason(_ message: TackyMessage) -> String {
-        // a room's private message from outside the room: our words, not the room's refusal
-        if !message.error.isEmpty, message.failReason != "not-in-room", !message.isRefusedByBlock { return message.error }
+        // a room's private message from outside the room, a room that never said what it is: our words, not the error's
+        if !message.error.isEmpty, !["not-in-room", "room_unknown"].contains(message.failReason), !message.isRefusedByBlock { return message.error }
         switch message.failReason {
         case "upload": return String(localized: "Chat.message.failed.upload", defaultValue: "Upload failed")
         case "otr": return String(localized: "SecretChat.failed.notEncrypted", defaultValue: "Not sent: the secret chat had ended")
@@ -230,6 +230,7 @@ struct ChatFailedLine: View {
         case "delivery": return String(localized: "Chat.message.failed.delivery", defaultValue: "Could not deliver")
         case "declined": return String(localized: "Chat.message.failed.declined", defaultValue: "Declined by the contact")
         case "not-in-room": return String(localized: "Chat.message.failed.notInRoom", defaultValue: "Not sent: you are not in this room")
+        case "room_unknown": return String(localized: "Chat.message.failed.roomUnknown", defaultValue: "Not sent: the room did not say whether it is encrypted")
         default: return String(localized: "Chat.message.failed.notSent", defaultValue: "Not sent")
         }
     }

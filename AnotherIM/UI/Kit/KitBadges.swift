@@ -4,6 +4,7 @@ import SwiftUI
 struct KitCountBadge: View {
     let count: UInt64
     var isMuted = false
+    var fill = SharedStyle.Colors.Elements.activeFill
 
     var body: some View {
         Text(count > 999 ? "999+" : String(count))
@@ -12,7 +13,7 @@ struct KitCountBadge: View {
             .foregroundStyle(.white)
             .padding(SharedStyle.Label.badge)
             .frame(minWidth: SharedStyle.Fonts.element(SharedStyle.Size.badge), minHeight: SharedStyle.Fonts.element(SharedStyle.Size.badge))
-            .background(isMuted ? SharedStyle.Colors.Elements.inactive : SharedStyle.Colors.Elements.activeFill, in: Capsule())
+            .background(isMuted ? SharedStyle.Colors.Elements.inactive : fill, in: Capsule())
             .accessibilityLabel(String(localized: "Kit.badge.unread", defaultValue: "\(count) unread"))
     }
 }

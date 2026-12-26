@@ -77,12 +77,45 @@ final class VerifyWork: ObservableObject {
     }
 }
 
+extension EnvironmentValues {
+    /// the field typed in, for the frame to keep it in sight
+    @Entry var verifyTyped: Binding<String?> = .constant(nil)
+}
+
+extension View {
+    /// a text field of the sheet, in the row with this id
+    func verifyField(_ id: String) -> some View {
+        modifier(VerifyField(id: id))
+    }
+}
+
+private struct VerifyField: ViewModifier {
+    @Environment(\.verifyTyped) private var typed
+    @FocusState private var isFocused: Bool
+    let id: String
+
+    func body(content: Content) -> some View {
+        content
+            .focused($isFocused)
+            .onChange(of: isFocused) { _, isFocused in
+                if isFocused { typed.wrappedValue = id } else { leave() }
+            }
+            .onDisappear(perform: leave)
+    }
+
+    private func leave() {
+        if typed.wrappedValue == id { typed.wrappedValue = nil }
+    }
+}
+
 /// the frame every case is drawn on: the head, the ways when there are several, the way's own rows or the outcome in
 /// their place, an error, and the answers. they are held at the foot where the window has room, but never on a comparison
-/// (`isCompared`): "they match" comes after what is compared, or it is in reach before that is seen
+/// (`isCompared`): "they match" comes after what is compared, or it is in reach before that is seen. nor while a field
+/// is typed in: over the keyboard they would cover it
 struct VerifyFrame<Way: Hashable, Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var heightClass
+    @State private var typed: String?
     let head: VerifyHead
     var ways: [VerifyWay<Way>] = []
     @Binding var way: Way
@@ -97,9 +130,25 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
     let onClose: () -> Void
     @ViewBuilder var content: () -> Content
 
-    private var holdsAnswers: Bool { !typeSize.isAccessibilitySize && heightClass != .compact && (!isCompared || outcome != nil) }
+    private var holdsAnswers: Bool {
+        !typeSize.isAccessibilitySize && heightClass != .compact && (!isCompared || outcome != nil) && typed == nil
+    }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form
+                .onChange(of: typed) { _, typed in show(typed, proxy) }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in show(typed, proxy) }
+        }
+        .environment(\.verifyTyped, $typed)
+    }
+
+    private func show(_ field: String?, _ proxy: ScrollViewProxy) {
+        guard let field else { return }
+        withAnimation { proxy.scrollTo(field, anchor: .center) }
+    }
+
+    private var form: some View {
         KitForm {
             headSection
             if ways.count > 1, outcome == nil || keepsWays { waysSection }
@@ -294,11 +343,13 @@ struct VerifyPasteRow: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(SharedStyle.Fonts.body)
+                .verifyField("code")
                 .onSubmit { if usesOnReturn, !isWorking, !isEmpty { onUse() } }
             Button(String(localized: "OwnVerify.paste.use", defaultValue: "Use"), action: onUse)
                 .buttonStyle(.borderless)
-                .foregroundStyle(SharedStyle.Colors.Elements.active)
+                .foregroundStyle(SharedStyle.Colors.Elements.active.opacity(isWorking || isEmpty ? SharedStyle.Dim.muted : 1))
                 .disabled(isWorking || isEmpty)
         }
+        .id("code")
     }
 }

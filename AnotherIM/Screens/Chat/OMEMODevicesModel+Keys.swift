@@ -59,6 +59,17 @@ extension OMEMODevicesModel {
         }
     }
 
+    /// The keys a scanned or pasted code names set Verified on their devices (verify-keys.ts `verifyScanned`).
+    func verify(code: String) async -> OMEMOCodeResult {
+        guard let matched = OMEMOKeyCode.matches(code, contact: peer.rawValue, devices: devices) else { return .someoneElse }
+        guard !matched.isEmpty else { return .noMatch }
+        var taken = true
+        for device in matched where device.level != .verified {
+            if await !setLevel(device, .verified) { taken = false }
+        }
+        return taken ? .verified(matched.count) : .keyChanged
+    }
+
     /// The keys "Set all keys to …?" asks about, taken once as the question shows (the owner, 2026-12-11): the
     /// active keys not already at `level`, the refused ones apart (trust-list.ts `#setAll`).
     func setAllPlan(_ level: OMEMOTrustLevel) -> OMEMOSetAllPlan {
@@ -111,4 +122,10 @@ struct OMEMOSetAllPlan: Equatable {
     let level: OMEMOTrustLevel
     let plain: [OMEMODevice]
     let refused: [OMEMODevice]
+}
+
+/// What a code of the contact's keys did.
+enum OMEMOCodeResult: Equatable {
+    case someoneElse, noMatch, keyChanged
+    case verified(Int)
 }

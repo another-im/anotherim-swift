@@ -782,17 +782,6 @@
         }
       }
     },
-    "SecretChat.verify.title" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Verify %@"
-          }
-        }
-      }
-    },
     "SecretChat.verify.unmark" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -15828,28 +15817,6 @@
         }
       }
     },
-    "Omemo.verify.paste" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The code as text"
-          }
-        }
-      }
-    },
-    "Omemo.verify.verify" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verify"
-          }
-        }
-      }
-    },
     "Omemo.verify.scan" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15857,28 +15824,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scan theirs"
-          }
-        }
-      }
-    },
-    "Omemo.verify.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verify keys"
-          }
-        }
-      }
-    },
-    "Omemo.verify.denied" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Camera access is off for another.im. Allow it in Settings, or paste the code below"
           }
         }
       }
@@ -21307,17 +21252,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Device %@"
-          }
-        }
-      }
-    },
-    "OwnVerify.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verify device"
           }
         }
       }

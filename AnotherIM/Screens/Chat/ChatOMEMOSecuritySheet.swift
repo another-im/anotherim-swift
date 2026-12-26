@@ -81,10 +81,10 @@ extension SharedModalSize {
 /// screen; closing changes nothing.
 struct OMEMOKeysScreen: View {
     @Environment(\.router) private var router
-    @Environment(\.sharedModal) private var modal
     @StateObject private var model: OMEMODevicesModel
     @StateObject private var own: OMEMODevicesModel
     @State private var name: String
+    @State private var verifies = false
     private let env: AppEnvironment
 
     init(env: AppEnvironment, owner: BareJID, peer: BareJID) {
@@ -112,6 +112,9 @@ struct OMEMOKeysScreen: View {
         .onDisappear {
             model.detach()
             own.detach()
+        }
+        .sharedSheet(isPresented: $verifies) {
+            VerifySheet(subject: .contact(model, name: name))
         }
         .alert(
             String(localized: .globalError),
@@ -180,7 +183,7 @@ struct OMEMOKeysScreen: View {
             HStack {
                 Text(String(localized: "Omemo.keys.theirs", defaultValue: "\(name)'s keys"))
                 Spacer()
-                Button(action: showVerify) {
+                Button { verifies = true } label: {
                     Image(systemName: "qrcode.viewfinder")
                         .font(SharedStyle.Fonts.glyph)
                 }
@@ -229,13 +232,6 @@ struct OMEMOKeysScreen: View {
         } catch {
             let reason = XMPPError.from(error).message
             router.showStatusToast(.warning(title: String(localized: "Omemo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)")))
-        }
-    }
-
-    /// The QR check (verify-keys.ts), the next page of the keys' modal.
-    private func showVerify() {
-        router.showModal(in: modal) { [model] in
-            OMEMOVerifyKeysScreen(model: model)
         }
     }
 }

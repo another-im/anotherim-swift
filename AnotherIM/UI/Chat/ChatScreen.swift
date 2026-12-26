@@ -239,7 +239,7 @@ struct ChatScreen: View {
         }
         .sharedSheet(isPresented: $showsSecretVerify) {
             if let secret = viewModel.secret {
-                SecretVerifySheet(secret: secret, name: viewModel.title)
+                VerifySheet(subject: .secretChat(secret, name: viewModel.title))
                     .environmentObject(env)
             }
         }

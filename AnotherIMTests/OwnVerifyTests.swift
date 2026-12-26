@@ -55,7 +55,7 @@ final class OwnVerifyTests: XCTestCase {
 
         verify.handle(sessionEvent(session("s1", state: "cancelled", reason: "timeout")))
         XCTAssertEqual(verify.shown?.isRunning, false)
-        XCTAssertEqual(DeviceVerifySheet.reason(try XCTUnwrap(verify.shown?.session)), "The other device didn’t answer")
+        XCTAssertEqual(VerifyOwnDevice.reason(try XCTUnwrap(verify.shown?.session)), "The other device didn’t answer")
     }
 
     func testAnotherDevicesRequestOpensTheSheetAndAnEndedOneDoesNot() async throws {
@@ -138,7 +138,7 @@ final class OwnVerifyTests: XCTestCase {
     }
 
     func testTheAnsweringDeviceIsNotToldToOpenTheOther() {
-        XCTAssertEqual(DeviceVerifySheet.waitingTitle(role: "initiator"), "Open the app on the other device")
-        XCTAssertEqual(DeviceVerifySheet.waitingTitle(role: "responder"), "Connecting to the other device")
+        XCTAssertEqual(VerifyOwnDevice.waitingTitle(role: "initiator"), "Open the app on the other device")
+        XCTAssertEqual(VerifyOwnDevice.waitingTitle(role: "responder"), "Connecting to the other device")
     }
 }

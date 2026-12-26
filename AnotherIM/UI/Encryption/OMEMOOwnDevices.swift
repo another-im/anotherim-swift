@@ -2,7 +2,7 @@ import SwiftfulRouting
 import SwiftUI
 import UIKit
 
-/// A key in four columns of 8-hex groups, two where a narrow column or a large text has no room, each column in its
+/// A key in four columns of 8-hex groups, two or one where a narrow column or a large text has no room, each column in its
 /// own colour, the letters selectable (the sign-in's question about a key, the account's own devices).
 struct OMEMOFingerprintView: View {
     let fingerprint: String
@@ -26,6 +26,9 @@ struct OMEMOFingerprintView: View {
                     ForEach([0 ..< 2, 2 ..< 4, 4 ..< 6, 6 ..< 8], id: \.lowerBound) { range in
                         row(range)
                     }
+                }
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                    ForEach(0 ..< 8, id: \.self) { row($0 ..< $0 + 1) }
                 }
             }
             .textSelection(.enabled)

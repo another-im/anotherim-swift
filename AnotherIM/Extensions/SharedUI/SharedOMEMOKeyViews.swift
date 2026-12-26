@@ -5,7 +5,7 @@ import UIKit
 // MARK: - A key in colour
 
 /// A key as the OMEMO keys window draws it (anotherim-js fingerprint.ts,
-/// `compact colored`): its 8-hex groups in lower case, in equal columns so
+/// `compact colored`): its 8-hex groups in lower case, in equal columns (four, fewer where they do not fit) so
 /// two keys compare down as well as across, each group in its own hue taken
 /// from its first byte -- the same colours on every device that shows the
 /// key. A tap copies it, spaced.
@@ -18,23 +18,31 @@ struct SharedOMEMOKeyGroups: View {
     var body: some View {
         let groups = OMEMOFingerprint.groups(fingerprint).map { $0.lowercased() }
         Button(action: copy) {
-            Grid(alignment: .leading, horizontalSpacing: SharedStyle.Space.x8, verticalSpacing: 2) {
-                ForEach(Array(stride(from: 0, to: groups.count, by: 4)), id: \.self) { start in
-                    GridRow {
-                        ForEach(start ..< min(start + 4, groups.count), id: \.self) { index in
-                            Text(groups[index])
-                                .foregroundStyle(color(groups[index]))
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
-                    }
-                }
+            ViewThatFits(in: .horizontal) {
+                grid(groups, columns: 4)
+                grid(groups, columns: 2)
+                grid(groups, columns: 1)
             }
             .font(SharedStyle.Fonts.subheadline.monospaced())
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "Omemo.fingerprint.copy", defaultValue: "Copy the fingerprint"))
+    }
+
+    private func grid(_ groups: [String], columns: Int) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: SharedStyle.Space.x8, verticalSpacing: 2) {
+            ForEach(Array(stride(from: 0, to: groups.count, by: columns)), id: \.self) { start in
+                GridRow {
+                    ForEach(start ..< min(start + columns, groups.count), id: \.self) { index in
+                        Text(groups[index])
+                            .foregroundStyle(color(groups[index]))
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                }
+            }
+        }
     }
 
     /// The group's hue from its first byte (fingerprint.ts `groupHue`), at a

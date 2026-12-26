@@ -22,6 +22,8 @@ final class SecretSession: ObservableObject {
         case none
         case asked(question: String)
         case running, succeeded, failed, aborted
+
+        var isOver: Bool { self == .succeeded || self == .failed || self == .aborted }
     }
 
     enum Failure: Equatable {
@@ -40,7 +42,11 @@ final class SecretSession: ObservableObject {
     }
 
     @Published private(set) var state: TackyTypes.OtrStateReply
-    @Published private(set) var check = Check.none
+    @Published private(set) var check = Check.none {
+        didSet { if check != .none { isMatched = false } }
+    }
+    /// the fingerprints were compared and match, until it is closed, a question begins or the key changes
+    @Published private(set) var isMatched = false
     @Published private(set) var failure: Failure?
 
     let owner: BareJID
@@ -163,10 +169,16 @@ final class SecretSession: ObservableObject {
     }
 
     private func took(_ state: TackyTypes.OtrStateReply) {
+        let old = self.state
         self.state = state
+        // a result was about the key before: it says nothing of another one, nor of the same one come back held
+        if (state.fingerprintChanged && !old.fingerprintChanged) || (!old.fingerprint.isEmpty && state.fingerprint != old.fingerprint) {
+            closeCheck()
+        }
         if state.state == .awaiting || state.state == .encrypted { failure = nil }
         guard state.state == .encrypted else {
             check = .none
+            isMatched = false
             return
         }
         switch state.smp {
@@ -175,15 +187,44 @@ final class SecretSession: ObservableObject {
         case .running: check = .running
 
         case .none:
-            switch check {
-            case .asked, .running: check = .none
-            default: break
-            }
+            if !check.isOver { check = .none }
         }
     }
 
+    /// closes a result; a run going on stays
     func closeCheck() {
-        check = .none
+        if check.isOver { check = .none }
+        isMatched = false
+    }
+
+    // MARK: Verification
+
+    /// both sides must have typed the same `answer`; an empty question is not sent
+    func ask(_ question: String, answer: String) async throws {
+        try await running().otrSmpStart(owner.rawValue, jid: chat, secret: Self.trimmed(answer), question: Self.trimmed(question))
+    }
+
+    func reply(_ answer: String) async throws {
+        try await running().otrSmpRespond(owner.rawValue, jid: chat, secret: Self.trimmed(answer))
+    }
+
+    func abortCheck() async throws {
+        try await running().otrSmpAbort(owner.rawValue, jid: chat)
+    }
+
+    /// `fingerprint` is the one on screen: libtacky refuses it when the key has changed since
+    func mark(_ fingerprint: String, verified: Bool) async throws {
+        try await running().otrVerify(owner.rawValue, jid: chat, fingerprint: fingerprint, verified: verified)
+        isMatched = verified && state.fingerprint == fingerprint
+    }
+
+    private func running() throws -> TackyAPI {
+        guard let api = api() else { throw XMPPError.notRunning }
+        return api
+    }
+
+    private static func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func closeFailure() {

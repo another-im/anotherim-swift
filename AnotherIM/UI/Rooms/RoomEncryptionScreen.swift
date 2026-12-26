@@ -8,7 +8,6 @@ import SwiftUI
 /// switch is the padlock's long press, as for a contact.
 struct RoomEncryptionScreen: View {
     @Environment(\.router) private var router
-    @Environment(\.sharedModal) private var modal
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
 
@@ -17,6 +16,20 @@ struct RoomEncryptionScreen: View {
     @State private var order: [String] = []
     /// every member's keys heard while the window is open, not only while their card is on screen
     @State private var listened: [String: OMEMODevicesModel] = [:]
+    /// here, not in the member's section: that goes when they leave
+    @State private var verified: VerifiedMember?
+
+    struct VerifiedMember: Identifiable {
+        let model: OMEMODevicesModel
+        let name: String
+
+        var id: String { model.peer.rawValue }
+    }
+
+    init(room: RoomViewModel, verified: VerifiedMember? = nil) {
+        self.room = room
+        _verified = State(initialValue: verified)
+    }
 
     var body: some View {
         KitForm {
@@ -28,6 +41,7 @@ struct RoomEncryptionScreen: View {
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .kitPageChrome(String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: room.title)
+        .sharedSheet(item: $verified) { VerifySheet(subject: .contact($0.model, name: $0.name)) }
         .task {
             listen(to: order)
             await room.start()
@@ -119,9 +133,7 @@ struct RoomEncryptionScreen: View {
                     owner: room.owner,
                     member: member,
                     name: room.displayName(ofJID: member.jid),
-                    onVerify: { model in
-                        router.showModal(in: modal) { OMEMOVerifyKeysScreen(model: model) }
-                    },
+                    onVerify: { verified = VerifiedMember(model: $0, name: room.displayName(ofJID: member.jid)) },
                     onError: { router.showStatusToast(.warning(title: $0)) }
                 )
             }

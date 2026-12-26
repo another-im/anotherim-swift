@@ -122,6 +122,10 @@ enum SecretWords {
         String(localized: "SecretChat.verify", defaultValue: "Verify…")
     }
 
+    static func whoIsThere(_ name: String) -> String {
+        String(localized: "SecretChat.strip.unverified", defaultValue: "Make sure it is \(name) at the other end")
+    }
+
     static var answer: String {
         String(localized: "SecretChat.answer", defaultValue: "Answer")
     }

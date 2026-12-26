@@ -558,6 +558,14 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.first?.body, "Encrypted message this device can't read")
     }
 
+    func testAMessageRefusedForItsSendersNewKeySaysSo() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["unreadable": "key_changed", "body": "[OMEMO] Sender's identity key changed - possible MITM"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, TackyMessage.keyChangedWords)
+        XCTAssertEqual(center.posted.first?.sound, true)
+    }
+
     func testASealedMessageWithNoKeyForThisDeviceIsCountedWithoutASecondAlert() async throws {
         let (center, transport) = try await start()
         var sealed: TackyArgs = [

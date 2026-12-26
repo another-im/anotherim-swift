@@ -7785,6 +7785,17 @@
         }
       }
     },
+    "Chat.unreadable.keyChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message not opened: the sender’s key changed. A reinstalled app looks like this, and so does someone else posing as them"
+          }
+        }
+      }
+    },
     "Chat.unreadable.helps" : {
       "extractionState" : "manual",
       "localizations" : {

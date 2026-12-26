@@ -173,7 +173,7 @@ enum ChatScreenLayout {
 
     private static func countsUnread(_ message: TackyMessage) -> Bool {
         !message.isOutgoing && !message.retracted && !message.isUnreadableRun && !message.isNotice
-            && message.unreadable.isEmpty && message.content?.type != .call
+            && ["", "key_changed"].contains(message.unreadable) && message.content?.type != .call
     }
 
     /// Put a message into the ascending list by timestamp, replacing a row

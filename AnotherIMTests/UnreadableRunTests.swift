@@ -42,6 +42,16 @@ final class UnreadableRunTests: XCTestCase {
         XCTAssertFalse(placeholder.isUnreadableRun, "a single live placeholder is a message row")
     }
 
+    func testAMessageRefusedForItsSendersNewKeyIsAnUnreadRowInTheAppsWords() {
+        let row = TackyMessage([
+            "timestamp": 2, "unreadable": "key_changed", "content": ["type": "text", "body": "[OMEMO] Sender's identity key changed - possible MITM"]
+        ])
+        XCTAssertFalse(row.isUnreadableRun)
+        XCTAssertEqual(row.body, TackyMessage.keyChangedWords)
+        XCTAssertEqual(ChatMessagePreview.text(for: row, limit: 200), TackyMessage.keyChangedWords)
+        XCTAssertEqual(ChatScreenLayout.firstUnread(in: [row], after: 1), 2)
+    }
+
     func testACountMissingIsTheSumOfItsParts() {
         let row = TackyMessage(["timestamp": 1, "content": ["type": "unreadable", "not_for_us": 4, "crypto": 2]])
         XCTAssertEqual(row.content?.count, 6)

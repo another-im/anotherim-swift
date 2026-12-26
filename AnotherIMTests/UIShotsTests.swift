@@ -24,7 +24,8 @@ final class UIShotsTests: XCTestCase {
     /// the list's rows in every state, the networks of the gateways known
     func testTheChatList() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        let owner = try BareJID("me@example.org")
+        // an account of its own: the networks are remembered by account, and another test's say these domains have none
+        let owner = try BareJID("me@shots.example.org")
         try await Self.learnNetworks(owner)
         let items = Self.chatRows().map { ChatListItem(owner: owner, entry: $0) }
         let hits = items.filter { ["book@telegram.example.org?join", "lena@matrix.example.org"].contains($0.entry.jid) }
@@ -210,7 +211,8 @@ final class UIShotsTests: XCTestCase {
         }
         let api = TackyAPI(backend: backend)
         for network in networks {
-            _ = await GatewayDomains.shared.network(of: "someone@\(network).example.org", acc: owner.rawValue, api: api)
+            let known = await GatewayDomains.shared.network(of: "someone@\(network).example.org", acc: owner.rawValue, api: api)
+            XCTAssertEqual(known, ChatNetwork(gatewayType: network), "the rows would be drawn with no mark")
         }
     }
 

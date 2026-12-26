@@ -237,9 +237,7 @@ extension EnvironmentValues {
         publishViewportSignals()
         guard !rendered.isEmpty, !parent.isLoadingOlder, !isApplyingUpdate, !isAnimatingScroll else { return }
         if isInTopTriggerZone(scrollView) {
-            guard !hasTriggeredTopLoad else { return }
-            hasTriggeredTopLoad = true
-            parent.onReachedTop()
+            if !hasTriggeredTopLoad { tellReachedTop() }
             return
         }
         hasTriggeredTopLoad = false
@@ -268,10 +266,8 @@ extension EnvironmentValues {
     }
 
     func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
-        hasTriggeredTopLoad = true
         publishViewportSignals()
-        guard !parent.isLoadingOlder else { return }
-        parent.onReachedTop()
+        tellReachedTop()
     }
 }
 
@@ -459,8 +455,7 @@ private extension ScrollEngineCoordinator {
         // A page that did not fill the room above: the next one.
         if let topRow, let index = items.firstIndex(where: { $0.id == topRow.id }), index > topRow.index,
            !parent.isLoadingOlder, isInTopTriggerZone(collectionView) {
-            hasTriggeredTopLoad = true
-            parent.onReachedTop()
+            tellReachedTop()
         }
     }
 
@@ -692,6 +687,12 @@ private extension ScrollEngineCoordinator {
     func isInTopTriggerZone(_ scrollView: UIScrollView) -> Bool {
         let topThreshold = -scrollView.adjustedContentInset.top + 40
         return scrollView.contentOffset.y <= topThreshold
+    }
+
+    /// told on the next turn: an update of the list may be what got there, and swiftui takes no change in the middle of one
+    func tellReachedTop() {
+        hasTriggeredTopLoad = true
+        DispatchQueue.main.async { [weak self] in if let self, !parent.isLoadingOlder { parent.onReachedTop() } }
     }
 
     /// Whether the list is at its newest row, told once per turn and only

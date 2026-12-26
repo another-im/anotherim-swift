@@ -332,6 +332,8 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         let host = open(count: 50)
         XCTAssertEqual(host.model.reachedTop, 0)
         host.scrollToTop()
+        XCTAssertEqual(host.model.reachedTop, 0, "told on the next turn, not in the middle of an update")
+        host.pump(until: { host.model.reachedTop >= 1 })
         host.pump(0.05)
         XCTAssertEqual(host.model.reachedTop, 1)
         host.collectionView.contentOffset.y += 5
@@ -342,6 +344,7 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         host.pump(0.05)
         XCTAssertEqual(host.model.reachedTop, 1, "one row fills the zone")
         host.scrollToTop()
+        host.pump(until: { host.model.reachedTop >= 2 })
         host.pump(0.05)
         XCTAssertEqual(host.model.reachedTop, 2)
     }
@@ -368,17 +371,20 @@ extension ScrollEngineBehaviourTests {
     func testPagingUpTwiceAsksForTheSecondOlderPage() {
         let host = open(count: 50)
         host.scrollToTop()
+        host.pump(until: { host.model.reachedTop >= 1 })
         host.pump(0.05)
         XCTAssertEqual(host.model.reachedTop, 1)
         host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 80, from: -30))
         host.pump(0.05)
         XCTAssertEqual(host.model.reachedTop, 1, "the page left the zone")
         host.scrollToTop()
+        host.pump(until: { host.model.reachedTop >= 2 })
         host.pump(0.05)
         XCTAssertEqual(host.model.reachedTop, 2, "the second older page")
         host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 110, from: -60))
         host.pump(0.05)
         host.scrollToTop()
+        host.pump(until: { host.model.reachedTop >= 3 })
         host.pump(0.05)
         XCTAssertEqual(host.model.reachedTop, 3, "the third")
     }

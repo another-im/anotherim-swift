@@ -72,6 +72,26 @@ final class OMEMOSetAllTests: XCTestCase {
         XCTAssertEqual(trusted(transport), [1])
     }
 
+    func testAKeyThatChangedUnderTheTapIsNotTrustedAndIsReadAgain() async throws {
+        let keys = Keys()
+        keys.rows = [Self.row(1, trust: "undecided")]
+        let (model, transport) = try await model(keys)
+        let shown = try XCTUnwrap(model.devices.first)
+        let answers = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            guard frame.module == "omemo", frame.method == "trust", let token = frame.token else {
+                answers?(frame)
+                return
+            }
+            keys.rows = [Self.row(1, trust: "undecided", fingerprint: String(repeating: "deadbeef", count: 8))]
+            transport?.fail(token, "maya@another.im/1 now has another key than the one shown")
+        }
+        let taken = await model.setLevel(shown, .verified)
+        XCTAssertFalse(taken)
+        XCTAssertEqual(transport.last("omemo", "trust")?.args["fingerprint"].stringValue, shown.fingerprint)
+        XCTAssertEqual(model.devices.first?.fingerprint, String(repeating: "deadbeef", count: 8))
+    }
+
     func testTheRefusedFollowTheChoice() async throws {
         let keys = Keys()
         keys.rows = [Self.row(1, trust: "undecided"), Self.row(2, trust: "untrusted")]

@@ -152,6 +152,9 @@ extension TackyTypes.OmemoRoomStatus {
 /// The OMEMO keys window's state card (encryption-info.ts `encryptionTitle`
 /// and `encryptionReason`), from `omemo chat_state`.
 enum OMEMOChatWords {
+    /// a key replaced between the question and the answer: nothing was trusted (trust-list.ts `#acceptKey`)
+    static var keyChanged: String { String(localized: "Omemo.trust.keyChanged", defaultValue: "The device changed its key. Check the new one") }
+
     static func title(_ state: TackyTypes.OmemoChatState?) -> String {
         guard let state, !state.isPending else {
             return String(localized: "Omemo.state.checking", defaultValue: "Checking encryption…")

@@ -130,13 +130,18 @@ struct OMEMOVerifyKeysScreen: View {
             return
         }
         Task {
+            var taken = true
             for device in matched where device.level != .verified {
-                await model.setLevel(device.id, .verified)
+                if await !model.setLevel(device, .verified) { taken = false }
             }
+            guard taken else {
+                result = OMEMOChatWords.keyChanged
+                return
+            }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            result = matched.count == 1
+                ? String(localized: "Omemo.verify.oneDone", defaultValue: "1 key verified")
+                : String(localized: "Omemo.verify.done", defaultValue: "\(matched.count) keys verified.")
         }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        result = matched.count == 1
-            ? String(localized: "Omemo.verify.oneDone", defaultValue: "1 key verified")
-            : String(localized: "Omemo.verify.done", defaultValue: "\(matched.count) keys verified.")
     }
 }

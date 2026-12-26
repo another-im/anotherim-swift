@@ -125,29 +125,43 @@ extension AppEnvironment {
         await nextOMEMOPrompt()
     }
 
-    /// Answer the question shown, then show the next. Trust is a notify
-    /// (its outcome comes back as `omemo TrustList`); accepting a key is a
-    /// request, and its refusal -- the key changed again since it was
-    /// shown -- is thrown with the question left up.
+    /// Answer the question shown, then show the next. A key that changed
+    /// again since it was shown takes no answer: the question stays, with
+    /// the new key, and the reason is thrown.
     func answerOMEMOPrompt(_ answer: OMEMOPromptAnswer) async throws {
         guard let prompt = pendingOMEMOPrompt else { return }
         let api = try api()
         let acc = prompt.account.rawValue
+        // a changed key's question shows the key claimed, not the one the trust is on
+        let shown = prompt.kind == .keyChanged ? "" : prompt.fingerprint
+        var taken = true
         switch answer {
         case .verified:
-            await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: "trusted")
+            taken = await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: "trusted", fingerprint: shown)
 
         case .blind:
-            await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: "trusted", blind: true)
+            taken = await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: "trusted", blind: true, fingerprint: shown)
 
         case .declined:
-            await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: "untrusted")
+            taken = await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: "untrusted", fingerprint: shown)
 
         case .acceptKey:
-            try await api.omemoAcceptIdentity(acc, jid: prompt.jid, device: prompt.device, fingerprint: prompt.fingerprint)
+            do {
+                try await api.omemoAcceptIdentity(acc, jid: prompt.jid, device: prompt.device, fingerprint: prompt.fingerprint)
+            } catch where TackyAPI.isAnotherKey(error) {
+                taken = false
+            }
 
         case .later:
             break
+        }
+        if !taken {
+            let checked = await checkedOMEMOPrompt(prompt)
+            guard pendingOMEMOPrompt?.id == prompt.id else { return }
+            if let checked {
+                pendingOMEMOPrompt = checked
+                throw TackyError.backend(OMEMOChatWords.keyChanged)
+            }
         }
         if pendingOMEMOPrompt?.id == prompt.id {
             await nextOMEMOPrompt()

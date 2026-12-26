@@ -1158,11 +1158,26 @@ extension TackyAPI {
         try await backend.request(TackyWire.Omemo.deviceLabel(acc: acc, device: device, jid: jid)).stringValue
     }
 
-    /// `trusted`, `untrusted`, `undecided`; one notify per device. `blind`
+    /// `trusted`, `untrusted`, `undecided`; one request per device. `blind`
     /// trusts without the user having compared the key: the device reads
     /// as trusted but not verified, as blind trust would have taken it.
-    func omemoTrust(_ acc: String, jid: String, device: Int, state: String, blind: Bool = false) async {
-        await backend.tell(TackyWire.Omemo.trust(acc: acc, device: device, jid: jid, state: state, blind: blind ? true : nil))
+    /// `fingerprint` is the key the user was shown, `""` for none: false when
+    /// the device has another by now, and nothing changed.
+    func omemoTrust(_ acc: String, jid: String, device: Int, state: String, blind: Bool = false, fingerprint: String) async -> Bool {
+        do {
+            _ = try await backend.call(TackyWire.Omemo.trust(
+                acc: acc, device: device, jid: jid, state: state, blind: blind ? true : nil, fingerprint: fingerprint.isEmpty ? nil : fingerprint
+            ))
+            return true
+        } catch {
+            return !Self.isAnotherKey(error)
+        }
+    }
+
+    /// `OMEMO FINGERPRINT_MISMATCH`, which reaches the app as its words alone
+    nonisolated static func isAnotherKey(_ error: any Error) -> Bool {
+        guard case TackyError.backend(let words) = error else { return false }
+        return words.contains("another key than the one shown")
     }
 
     /// Fetch the peer's keys ahead of the first send; notify only.

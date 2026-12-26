@@ -80,7 +80,7 @@ struct OMEMOPromptSheet: View {
         }
         .interactiveDismissDisabled()
         // the next question reuses the sheet: what this one said goes
-        .onChange(of: prompt) { _, _ in
+        .onChange(of: prompt.id) { _, _ in
             error = nil
         }
     }

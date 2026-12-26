@@ -15584,6 +15584,17 @@
         }
       }
     },
+    "Omemo.trust.keyChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device changed its key. Check the new one"
+          }
+        }
+      }
+    },
     "Omemo.mode.both" : {
       "extractionState" : "manual",
       "localizations" : {

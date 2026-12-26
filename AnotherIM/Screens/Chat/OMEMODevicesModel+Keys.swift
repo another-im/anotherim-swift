@@ -33,13 +33,16 @@ extension OMEMODevicesModel {
 
     /// A key's trust from the menu: Verified is `trusted`, Accepted the same
     /// with `blind`, Not trusted `untrusted`. The new list comes as `omemo TrustList`.
-    func setLevel(_ device: Int, _ level: OMEMOTrustLevel) async {
-        guard let api = api() else { return }
-        switch level {
-        case .verified: await api.omemoTrust(owner.rawValue, jid: peer.rawValue, device: device, state: "trusted")
-        case .accepted: await api.omemoTrust(owner.rawValue, jid: peer.rawValue, device: device, state: "trusted", blind: true)
-        case .untrusted: await api.omemoTrust(owner.rawValue, jid: peer.rawValue, device: device, state: "untrusted")
-        }
+    /// False when the device has another key than `device` shows: nothing changed, and the list is read again.
+    @discardableResult
+    func setLevel(_ device: OMEMODevice, _ level: OMEMOTrustLevel) async -> Bool {
+        guard let api = api() else { return true }
+        let taken = await api.omemoTrust(
+            owner.rawValue, jid: peer.rawValue, device: device.id, state: level == .untrusted ? "untrusted" : "trusted",
+            blind: level == .accepted, fingerprint: device.fingerprint
+        )
+        if !taken { await refresh() }
+        return taken
     }
 
     /// The active keys "Set all keys…" would change to `level`; the refused
@@ -52,7 +55,7 @@ extension OMEMODevicesModel {
 
     func setAllLevel(_ level: OMEMOTrustLevel, withRefused: Bool) async {
         for device in keysToSet(level, withRefused: withRefused) {
-            await setLevel(device.id, level)
+            await setLevel(device, level)
         }
     }
 
@@ -65,12 +68,16 @@ extension OMEMODevicesModel {
     }
 
     /// The level on the keys the question named, the refused ones only with `withRefused`. A key that came after
-    /// the question is not among them; one whose key changed since, or that went, is skipped.
-    func setAllLevel(_ plan: OMEMOSetAllPlan, withRefused: Bool) async {
+    /// the question is not among them; one whose key changed since, or that went, is skipped. False when libtacky
+    /// refused one for that.
+    @discardableResult
+    func setAllLevel(_ plan: OMEMOSetAllPlan, withRefused: Bool) async -> Bool {
+        var taken = true
         for asked in plan.plain + (withRefused ? plan.refused : []) {
             guard let now = devices.first(where: { $0.id == asked.id }), now.hasTrustMenu, now.fingerprint == asked.fingerprint else { continue }
-            await setLevel(asked.id, plan.level)
+            if await !setLevel(asked, plan.level) { taken = false }
         }
+        return taken
     }
 
     /// The level every active key that has a menu shares, for "Set all keys…" to tick.
@@ -82,7 +89,12 @@ extension OMEMODevicesModel {
     /// Take the key a device claims now (`omemo accept_identity`), after the user checked it.
     func acceptKey(_ device: Int, fingerprint: String) async throws {
         guard let api = api() else { return }
-        try await api.omemoAcceptIdentity(owner.rawValue, jid: peer.rawValue, device: device, fingerprint: fingerprint)
+        do {
+            try await api.omemoAcceptIdentity(owner.rawValue, jid: peer.rawValue, device: device, fingerprint: fingerprint)
+        } catch {
+            if TackyAPI.isAnotherKey(error) { await refresh() }
+            throw error
+        }
         await refresh()
     }
 

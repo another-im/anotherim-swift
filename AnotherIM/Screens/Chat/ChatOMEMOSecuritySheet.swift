@@ -204,7 +204,11 @@ struct OMEMOKeysScreen: View {
                 ForEach(waiting) { device in
                     SharedOMEMOKeyRow(
                         device: device,
-                        onPick: { level in Task { await own.setLevel(device.id, level) } },
+                        onPick: { level in
+                            Task {
+                                if await !own.setLevel(device, level) { router.showStatusToast(.warning(title: OMEMOChatWords.keyChanged)) }
+                            }
+                        },
                         onAccept: { _ in }
                     )
                 }

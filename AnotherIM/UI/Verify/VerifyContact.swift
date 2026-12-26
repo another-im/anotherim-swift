@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -12,15 +13,14 @@ struct VerifyContact: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var model: OMEMODevicesModel
     let name: String
-    @State private var result: OMEMOCodeResult?
-    @State private var busy = false
+    @StateObject private var reader: VerifyCodeReader
     @State private var pasted = ""
     @State private var scans = false
 
-    init(model: OMEMODevicesModel, name: String, result: OMEMOCodeResult? = nil) {
+    init(model: OMEMODevicesModel, name: String, reader: @autoclosure @escaping () -> VerifyCodeReader? = nil) {
         self.model = model
         self.name = name
-        _result = State(initialValue: result)
+        _reader = StateObject(wrappedValue: reader() ?? VerifyCodeReader(model: model))
     }
 
     var body: some View {
@@ -28,8 +28,8 @@ struct VerifyContact: View {
             VerifyFrame(
                 head: VerifyHead(name: name, detail: model.peer.rawValue, why: SecretWords.whoIsThere(name)),
                 way: .constant(Way.code),
-                outcome: result?.outcome,
-                isWorking: busy,
+                outcome: reader.result?.outcome,
+                isWorking: reader.isBusy,
                 actions: actions,
                 onClose: { dismiss() },
                 content: { ownCode }
@@ -48,11 +48,9 @@ struct VerifyContact: View {
             title: String(localized: "Omemo.verify.show", defaultValue: "Show this to them"),
             note: String(localized: "Omemo.verify.showNote", defaultValue: "Scanning it on their device marks this device trusted there")
         ) {
-            if model.ownDeviceID != 0, !model.ownFingerprint.isEmpty {
-                VerifyCodeImage(
-                    uri: OMEMOKeyCode.uri(jid: model.owner.rawValue, device: model.ownDeviceID, fingerprint: model.ownFingerprint),
-                    label: String(localized: "Omemo.verify.show", defaultValue: "Show this to them")
-                )
+            if model.ownDeviceID != 0, !model.ownFingerprint.isEmpty,
+               let image = VerifyCodeImage.image(OMEMOKeyCode.uri(jid: model.owner.rawValue, device: model.ownDeviceID, fingerprint: model.ownFingerprint)) {
+                VerifyCodeImage(image: image, label: String(localized: "Omemo.verify.show", defaultValue: "Show this to them"))
             } else {
                 Text(String(localized: "Omemo.devices.ownPending", defaultValue: "Gets its key once the account connects"))
                     .font(SharedStyle.Fonts.body)
@@ -60,17 +58,17 @@ struct VerifyContact: View {
             }
         }
         KitSection {
-            VerifyPasteRow(text: $pasted, isWorking: busy) { read(pasted) }
+            VerifyPasteRow(text: $pasted, isWorking: reader.isBusy, usesOnReturn: true) { read(pasted) }
         }
     }
 
-    private var actions: [VerifyAction] {
-        switch result {
+    var actions: [VerifyAction] {
+        switch reader.result {
         case .verified:
             []
 
         case .someoneElse, .noMatch, .keyChanged:
-            [VerifyAction(title: String(localized: "OwnVerify.again", defaultValue: "Try again")) { result = nil }]
+            [VerifyAction(title: String(localized: "OwnVerify.again", defaultValue: "Try again")) { reader.close() }]
 
         case nil:
             [VerifyAction(title: String(localized: "Omemo.verify.scan", defaultValue: "Scan theirs"), systemImage: "qrcode.viewfinder") { scans = true }]
@@ -78,14 +76,59 @@ struct VerifyContact: View {
     }
 
     private func read(_ code: String) {
-        guard !busy else { return }
-        busy = true
         Task {
-            let result = await model.verify(code: code)
-            busy = false
+            guard let result = await reader.read(code) else { return }
             pasted = ""
-            self.result = result
             if case .verified = result { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        }
+    }
+}
+
+/// what the last code did, until it is closed or one of the keys it was read against changes
+@MainActor
+final class VerifyCodeReader: ObservableObject {
+    @Published private(set) var result: OMEMOCodeResult?
+    @Published private(set) var isBusy = false
+    private let model: OMEMODevicesModel
+    private var keys: [OMEMODevice] = []
+    private var watch: AnyCancellable?
+
+    init(model: OMEMODevicesModel, result: OMEMOCodeResult? = nil) {
+        self.model = model
+        self.result = result
+        keys = model.devices
+        watch = model.$devices.sink { [weak self] devices in
+            guard let self, self.result != nil, Self.isChanged(keys, devices) else { return }
+            self.result = nil
+        }
+    }
+
+    /// nil while another code is read
+    func read(_ code: String) async -> OMEMOCodeResult? {
+        guard !isBusy else { return nil }
+        isBusy = true
+        defer { isBusy = false }
+        let before = model.devices
+        let read = await model.verify(code: code)
+        keys = model.devices
+        // the key verified may be gone by the time libtacky answers
+        if case .verified = read, Self.isChanged(before, keys) {
+            result = .keyChanged
+        } else {
+            result = read
+        }
+        return result
+    }
+
+    func close() {
+        result = nil
+    }
+
+    /// a device that came or went changes no key
+    private static func isChanged(_ old: [OMEMODevice], _ new: [OMEMODevice]) -> Bool {
+        old.contains { device in
+            guard device.hasKey, let now = new.first(where: { $0.id == device.id }) else { return false }
+            return now.fingerprint != device.fingerprint || (!now.newFingerprintGroups.isEmpty && now.newFingerprintGroups != device.newFingerprintGroups)
         }
     }
 }

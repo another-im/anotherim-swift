@@ -56,6 +56,27 @@ struct VerifyAction: Identifiable {
     var id: String { title }
 }
 
+/// what an answer asks of libtacky, one at a time, and why it was refused
+@MainActor
+final class VerifyWork: ObservableObject {
+    @Published private(set) var isBusy = false
+    @Published var error: String?
+
+    func run(error words: @escaping (any Error) -> String, _ work: @escaping @MainActor () async throws -> Void) {
+        guard !isBusy else { return }
+        isBusy = true
+        error = nil
+        Task {
+            defer { isBusy = false }
+            do {
+                try await work()
+            } catch {
+                self.error = words(error)
+            }
+        }
+    }
+}
+
 /// the frame every case is drawn on: the head, the ways when there are several, the way's own rows or the outcome in
 /// their place, an error, and the answers. they are held at the foot where the window has room, but never on a comparison
 /// (`isCompared`): "they match" comes after what is compared, or it is in reach before that is seen
@@ -66,6 +87,8 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
     var ways: [VerifyWay<Way>] = []
     @Binding var way: Way
     var outcome: VerifyOutcome?
+    /// the ways stay over an outcome: another one may still tell more
+    var keepsWays = false
     var error: String?
     var isWorking = false
     var isCompared = false
@@ -79,10 +102,10 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
     var body: some View {
         KitForm {
             headSection
+            if ways.count > 1, outcome == nil || keepsWays { waysSection }
             if let outcome {
                 Section { VerifyOutcomeRow(outcome: outcome) }
             } else {
-                if ways.count > 1 { waysSection }
                 content()
             }
             if let error {
@@ -223,30 +246,36 @@ struct VerifyWaitingRow: View {
 
 /// a key as a code, on white in the dark too: a camera reads it no other way
 struct VerifyCodeImage: View {
-    let uri: String
+    let image: UIImage
     let label: String
-    @State private var image: UIImage?
+
+    private static let made: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 1
+        return cache
+    }()
+
+    /// nil when there is nothing to draw or it does not fit a code; kept, as every redraw asks
+    static func image(_ uri: String) -> UIImage? {
+        guard !uri.isEmpty else { return nil }
+        if let image = made.object(forKey: uri as NSString) { return image }
+        guard let image = QRCodeImage.make(uri) else { return nil }
+        made.setObject(image, forKey: uri as NSString)
+        return image
+    }
 
     var body: some View {
-        ZStack {
-            if let image {
-                Image(uiImage: image)
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
-            } else {
-                Color.white
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: 240)
-        .padding(SharedStyle.Space.x8)
-        .background(Color.white)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(.isImage)
-        .onChange(of: uri, initial: true) { image = QRCodeImage.make(uri) }
+        Image(uiImage: image)
+            .interpolation(.none)
+            .resizable()
+            .scaledToFit()
+            .frame(maxWidth: 240)
+            .padding(SharedStyle.Space.x8)
+            .background(Color.white)
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isImage)
     }
 }
 
@@ -254,6 +283,7 @@ struct VerifyCodeImage: View {
 struct VerifyPasteRow: View {
     @Binding var text: String
     let isWorking: Bool
+    var usesOnReturn = false
     let onUse: () -> Void
 
     private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -264,7 +294,7 @@ struct VerifyPasteRow: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(SharedStyle.Fonts.body)
-                .onSubmit { if !isWorking, !isEmpty { onUse() } }
+                .onSubmit { if usesOnReturn, !isWorking, !isEmpty { onUse() } }
             Button(String(localized: "OwnVerify.paste.use", defaultValue: "Use"), action: onUse)
                 .buttonStyle(.borderless)
                 .foregroundStyle(SharedStyle.Colors.Elements.active)

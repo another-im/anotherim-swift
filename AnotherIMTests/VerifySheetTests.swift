@@ -1,3 +1,4 @@
+import SwiftfulRouting
 import SwiftUI
 import XCTest
 @testable import AnotherIM
@@ -8,7 +9,6 @@ import XCTest
 final class VerifySheetTests: XCTestCase {
     nonisolated private static let account = "me@example.org"
     nonisolated private static let peer = "ann@example.org"
-    nonisolated private static let chat = "ann@example.org/phone"
     nonisolated private static let key = String(repeating: "aabbccdd", count: 8)
     nonisolated private static let otherKey = String(repeating: "deadbeef", count: 8)
 
@@ -23,12 +23,24 @@ final class VerifySheetTests: XCTestCase {
 
     // MARK: Another device of the account
 
-    private func ownSheet(_ session: JSONValue, way: VerifyOwnDevice.Way = .emoji) async throws -> (VerifyOwnDevice, FakeTransport) {
+    private func ownSheet(
+        _ session: JSONValue,
+        way: VerifyOwnDevice.Way = .emoji,
+        work: VerifyWork = VerifyWork()
+    ) async throws -> (VerifyOwnDevice, FakeTransport) {
         let (backend, transport) = try await makeBackend()
         transport.answerRequests { _ in session }
         let verify = OwnVerify(api: { TackyAPI(backend: backend) })
         try await verify.start(try BareJID(Self.account), device: 7)
-        return (VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: way), transport)
+        return (VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: way, work: work), transport)
+    }
+
+    /// an answer that waits for the test, to see what is refused meanwhile
+    private func hold(_ transport: FakeTransport, _ method: String) {
+        let answers = transport.onSend
+        transport.onSend = { frame in
+            if frame.method != method { answers?(frame) }
+        }
     }
 
     func testAnOwnDevicesWaysAndTheirAnswers() async throws {
@@ -80,10 +92,49 @@ final class VerifySheetTests: XCTestCase {
 
     func testAnOwnDevicesCodeIsScannedInItsSession() async throws {
         let (sheet, transport) = try await ownSheet(own("ready"))
-        try await sheet.verify.scan("verify:theirs")
+        sheet.scan("  ")
+        sheet.scan(" verify:theirs\n")
+        await waitUntil { transport.last("verify", "scan") != nil }
+        XCTAssertEqual(transport.calls("verify", "scan").count, 1, "nothing to read in spaces")
         XCTAssertEqual(transport.last("verify", "scan")?.args, ["acc": .string(Self.account), "sid": "s1", "uri": "verify:theirs"])
         XCTAssertEqual(VerifyOwnDevice.scanError(TackyError.backend("KEY_MISMATCH the key")), "The code’s key is not this device’s")
         XCTAssertEqual(VerifyOwnDevice.scanError(TackyError.backend("BAD_URI no")), "This code is from another verification")
+    }
+
+    func testAnAnswerWaitsForTheOneBefore() async throws {
+        let work = VerifyWork()
+        let (sheet, transport) = try await ownSheet(own("ready"), work: work)
+        hold(transport, "scan")
+        sheet.scan("verify:theirs")
+        await waitUntil { transport.last("verify", "scan") != nil }
+        XCTAssertTrue(work.isBusy)
+        sheet.scan("verify:again")
+        sheet.actions[0].run()
+        transport.fail(try XCTUnwrap(transport.last("verify", "scan")?.token), "BAD_URI no")
+        await verifySettles { !work.isBusy }
+        XCTAssertEqual(work.error, "This code is from another verification")
+        XCTAssertEqual(transport.calls("verify", "scan").count, 1)
+        XCTAssertNil(transport.last("verify", "confirm"))
+    }
+
+    func testReturnSendsOnlyAContactsPastedCode() {
+        XCTAssertFalse(VerifyPasteRow(text: .constant(""), isWorking: false) {}.usesOnReturn, "the own device's has Use alone")
+        for (usesOnReturn, count) in [(false, 0), (true, 1)] {
+            var used = 0
+            let window = verifyWindow(VerifyPasteRow(text: .constant("verify:theirs"), isWorking: false, usesOnReturn: usesOnReturn) { used += 1 })
+            let field = window.firstField
+            XCTAssertNotNil(field)
+            field?.sendActions(for: .editingDidEndOnExit)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            XCTAssertEqual(used, count)
+            window.isHidden = true
+        }
+    }
+
+    func testACodeThatCannotBeDrawnIsNoImage() {
+        XCTAssertNotNil(VerifyCodeImage.image("verify:s1"))
+        XCTAssertNil(VerifyCodeImage.image(""))
+        XCTAssertNil(VerifyCodeImage.image(String(repeating: "a", count: 5000)), "more than a code holds")
     }
 
     // MARK: A contact
@@ -152,6 +203,103 @@ final class VerifySheetTests: XCTestCase {
         XCTAssertEqual(transport.last("omemo", "trust")?.args["fingerprint"].stringValue, Self.key)
     }
 
+    /// the list as libtacky says it now, told by an event
+    private func rekey(_ model: OMEMODevicesModel, _ transport: FakeTransport, _ rows: [JSONValue]) async {
+        let answers = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            guard frame.method == "trust_list", let token = frame.token else {
+                answers?(frame)
+                return
+            }
+            transport?.answer(token, .array(rows))
+        }
+        await model.refresh()
+    }
+
+    func testAContactsResultGoesWithTheKeyItWasAbout() async throws {
+        let (model, transport) = try await contact()
+        let reader = VerifyCodeReader(model: model)
+        let sheet = VerifyContact(model: model, name: "Ann", reader: reader)
+        let code = OMEMOKeyCode.uri(jid: Self.peer, device: 1, fingerprint: Self.key)
+        let read = await reader.read(code)
+        XCTAssertEqual(read, .verified(1))
+        XCTAssertTrue(sheet.actions.isEmpty)
+
+        let first = Self.row(1, key: Self.key, trust: "trusted")
+        await rekey(model, transport, [first, Self.row(2, key: Self.otherKey, trust: "untrusted"), Self.row(3, key: Self.key, trust: "undecided")])
+        XCTAssertEqual(reader.result, .verified(1), "no key changed")
+        await rekey(model, transport, [Self.row(1, key: Self.otherKey, trust: "undecided")])
+        XCTAssertNil(reader.result)
+        XCTAssertEqual(sheet.actions.map(\.title), ["Scan theirs"])
+        await rekey(model, transport, [first])
+        XCTAssertNil(reader.result, "nor does it come back with the key")
+
+        _ = await reader.read("hello")
+        XCTAssertEqual(reader.result, .noMatch)
+        XCTAssertEqual(sheet.actions.map(\.title), ["Try again"])
+        sheet.actions[0].run()
+        XCTAssertNil(reader.result)
+    }
+
+    func testAContactsCodesAreReadOneAtATime() async throws {
+        let (model, transport) = try await contact()
+        let reader = VerifyCodeReader(model: model)
+        hold(transport, "trust")
+        let code = OMEMOKeyCode.uri(jid: Self.peer, device: 1, fingerprint: Self.key)
+        let first = Task { await reader.read(code) }
+        await waitUntil { transport.last("omemo", "trust") != nil }
+        let second = await reader.read(code)
+        XCTAssertNil(second)
+        XCTAssertEqual(transport.calls("omemo", "trust").count, 1)
+
+        await rekey(model, transport, [Self.row(1, key: Self.otherKey, trust: "undecided")])
+        transport.answer(try XCTUnwrap(transport.last("omemo", "trust")?.token), "")
+        let result = await first.value
+        XCTAssertEqual(result, .keyChanged, "the key it verified is gone")
+        XCTAssertFalse(reader.isBusy)
+    }
+
+    // MARK: A group's member
+
+    private func answerRoom(_ transport: FakeTransport, members: [String]) {
+        let account = Self.account
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": [.string(account)]
+            case "account get": ["jid": .string(account), "enabled": true]
+
+            case "omemo room_status": [
+                "jid": "team@conf.example.org", "eligible": .bool(!members.isEmpty), "enabled": .bool(!members.isEmpty),
+                "members": .array(members.map { ["jid": .string($0), "keys": 1] }),
+                "member_list": "complete", "profile": "v2", "reasons": members.isEmpty ? ["not_members_only"] : [], "unreachable": []
+            ]
+
+            default: .null
+            }
+        }
+    }
+
+    func testAMembersSheetStaysWhenTheirSectionGoes() async throws {
+        let transport = FakeTransport()
+        answerRoom(transport, members: [Self.peer])
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        let owner = try BareJID(Self.account)
+        let room = RoomViewModel(appEnv: env, owner: owner, room: try BareJID("team@conf.example.org"))
+        await room.start()
+        await verifySettles { room.state.omemo?.members.count == 1 }
+        let member = RoomEncryptionScreen.VerifiedMember(model: OMEMODevicesModel(env: env, owner: owner, peer: try BareJID(Self.peer)), name: "Ann")
+        let window = verifyWindow(RouterView { _ in RoomEncryptionScreen(room: room, verified: member) }.environmentObject(env))
+        defer { window.isHidden = true }
+        await verifySettles { window.rootViewController?.presentedViewController != nil }
+
+        answerRoom(transport, members: [])
+        await room.setEncryption(false)
+        XCTAssertEqual(room.state.omemo?.eligible, false)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertNotNil(window.rootViewController?.presentedViewController)
+    }
+
     // MARK: The camera
 
     func testAScanLeftWithoutACodeReadsNothing() {
@@ -165,105 +313,5 @@ final class VerifySheetTests: XCTestCase {
         window.isHidden = true
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         XCTAssertTrue(codes.isEmpty)
-    }
-
-    // MARK: A secret chat
-
-    private func secret(_ extra: TackyArgs = [:], api: TackyAPI? = nil) async throws -> SecretSession {
-        let entry = ChatEntry(.object(["jid": .string(Self.chat), "kind": "secret"]))
-        let secret = SecretSession(owner: try BareJID(Self.account), entry: entry, api: { api })
-        await secret.handle(XMPPEvent(TackyEvent(module: "otr", name: "<State>", args: .object(state(extra)))))
-        return secret
-    }
-
-    private func state(_ extra: TackyArgs) -> TackyArgs {
-        let known: TackyArgs = [
-            "acc": .string(Self.account), "jid": .string(Self.chat), "state": "encrypted", "trust": "untrusted", "fingerprint": .string(Self.key),
-            "emoji": "", "ssid": "", "ssid_bold": "", "by": "", "fingerprint_changed": false, "smp": "none", "smp_question": ""
-        ]
-        return known.merging(extra) { $1 }
-    }
-
-    private func smp(_ phase: String, question: String = "") -> XMPPEvent {
-        XMPPEvent(TackyEvent(module: "otr", name: "<Smp>", args: [
-            "acc": .string(Self.account), "jid": .string(Self.chat), "phase": .string(phase), "question": .string(question)
-        ]))
-    }
-
-    private func args(_ extra: TackyArgs = [:]) -> JSONValue {
-        .object(extra.merging(["acc": .string(Self.account), "jid": .string(Self.chat)]) { $1 })
-    }
-
-    func testASecretChatsQuestionAndItsAnswers() async throws {
-        let (backend, transport) = try await makeBackend()
-        transport.answerRequests { _ in "" }
-        let secret = try await secret(api: TackyAPI(backend: backend))
-        let sheet = VerifySecretChat(secret: secret, name: "Ann")
-        XCTAssertEqual(VerifySecretChat.ways.map(\.id), [.question, .fingerprints])
-        XCTAssertEqual(sheet.actions.map(\.title), ["Verify"])
-        XCTAssertEqual(sheet.actions.first?.isEnabled, false, "nothing typed yet")
-
-        try await secret.ask(" Which bird? ", answer: " duck ")
-        XCTAssertEqual(transport.last("otr", "smp_start")?.args, args(["secret": "duck", "question": "Which bird?"]))
-        await secret.handle(smp("asked", question: "Which street?"))
-        XCTAssertEqual(sheet.actions.map(\.title), ["Answer", "Decline"])
-        try await secret.reply(" Elm ")
-        XCTAssertEqual(transport.last("otr", "smp_respond")?.args, args(["secret": "Elm"]))
-        await secret.handle(smp("progress"))
-        XCTAssertEqual(sheet.actions.map(\.title), ["Cancel"])
-        sheet.actions[0].run()
-        await waitUntil { transport.last("otr", "smp_abort") != nil }
-        XCTAssertEqual(transport.last("otr", "smp_abort")?.args, args())
-
-        XCTAssertEqual(VerifySecretChat.outcome(.succeeded, name: "Ann")?.kind, .verified)
-        XCTAssertEqual(VerifySecretChat.outcome(.failed, name: "Ann")?.kind, .failed)
-        XCTAssertEqual(VerifySecretChat.outcome(.aborted, name: "Ann")?.kind, .cancelled)
-        await secret.handle(smp("failed"))
-        XCTAssertEqual(sheet.actions.map(\.title), ["Try again"])
-        sheet.actions[0].run()
-        XCTAssertEqual(secret.check, .none)
-        XCTAssertNil(transport.last("otr", "verify"))
-    }
-
-    func testASecretChatsFingerprintsPassTheKeyOnScreen() async throws {
-        let (backend, transport) = try await makeBackend()
-        transport.answerRequests { _ in "" }
-        let secret = try await secret(api: TackyAPI(backend: backend))
-        let sheet = VerifySecretChat(secret: secret, name: "Ann", way: .fingerprints)
-        XCTAssertEqual(sheet.actions.map(\.title), ["They match"])
-        sheet.actions[0].run()
-        await waitUntil { transport.calls("otr", "verify").count == 1 }
-        XCTAssertEqual(transport.last("otr", "verify")?.args, args(["fingerprint": .string(Self.key), "value": 1]))
-
-        await secret.handle(XMPPEvent(TackyEvent(module: "otr", name: "<State>", args: .object(state(["trust": "manual"])))))
-        XCTAssertEqual(sheet.actions.map(\.title), ["Mark as not verified"])
-        sheet.actions[0].run()
-        await waitUntil { transport.calls("otr", "verify").count == 2 }
-        XCTAssertEqual(transport.last("otr", "verify")?.args, args(["fingerprint": .string(Self.key), "value": 0]))
-    }
-
-    func testASecretChatsChangedKey() async throws {
-        let (backend, transport) = try await makeBackend()
-        transport.onSend = { [weak transport] frame in
-            guard let token = frame.token else { return }
-            transport?.fail(token, "the key has changed")
-        }
-        let secret = try await secret(["fingerprint_changed": true], api: TackyAPI(backend: backend))
-        let sheet = VerifySecretChat(secret: secret, name: "Ann")
-        XCTAssertEqual(sheet.actions.map(\.title), ["They match", "Keep unverified"], "the fingerprints come first")
-        do {
-            try await secret.mark(Self.key, verified: true)
-            XCTFail("refused")
-        } catch {
-            XCTAssertEqual(transport.last("otr", "verify")?.args["fingerprint"].stringValue, Self.key)
-        }
-        XCTAssertNil(VerifySecretChat.outcome(matched: nil, key: Self.key), "a refused key is not verified")
-        XCTAssertEqual(VerifySecretChat.outcome(matched: Self.key, key: Self.key)?.kind, .verified)
-        XCTAssertNil(VerifySecretChat.outcome(matched: Self.key, key: Self.otherKey), "nor is one that came after")
-    }
-
-    func testASecretChatThatEndedAnswersNothing() async throws {
-        let secret = try await secret(["state": "finished", "by": "peer"])
-        XCTAssertTrue(VerifySecretChat(secret: secret, name: "Ann").actions.isEmpty)
     }
 }

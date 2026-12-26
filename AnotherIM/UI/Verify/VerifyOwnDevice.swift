@@ -12,8 +12,7 @@ struct VerifyOwnDevice: View {
     /// the session the sheet opened with; the model's moves on under the same device
     let opened: OwnVerifySession
     @State private var picked: Way = .emoji
-    @State private var busy = false
-    @State private var error: String?
+    @StateObject private var work: VerifyWork
     @State private var pasted = ""
     @State private var scans = false
 
@@ -22,10 +21,11 @@ struct VerifyOwnDevice: View {
     private var ways: [VerifyWay<Way>] { Self.ways(session) }
     private var way: Way { ways.contains { $0.id == picked } ? picked : .fingerprint }
 
-    init(verify: OwnVerify, opened: OwnVerifySession, way: Way = .emoji) {
+    init(verify: OwnVerify, opened: OwnVerifySession, way: Way = .emoji, work: @autoclosure @escaping () -> VerifyWork = VerifyWork()) {
         self.verify = verify
         self.opened = opened
         _picked = State(initialValue: way)
+        _work = StateObject(wrappedValue: work())
     }
 
     var body: some View {
@@ -35,8 +35,8 @@ struct VerifyOwnDevice: View {
                 ways: ways,
                 way: Binding(get: { way }, set: { picked = $0 }),
                 outcome: Self.outcome(session),
-                error: error,
-                isWorking: busy,
+                error: work.error,
+                isWorking: work.isBusy,
                 isCompared: way != .code,
                 actions: actions,
                 closeTitle: shown.isRunning ? String(localized: .globalCancel) : String(localized: "OwnVerify.close", defaultValue: "Close"),
@@ -57,7 +57,7 @@ struct VerifyOwnDevice: View {
         }
         .interactiveDismissDisabled()
         .onChange(of: session.sid) { _, _ in
-            error = nil
+            work.error = nil
             picked = .emoji
         }
     }
@@ -101,13 +101,13 @@ struct VerifyOwnDevice: View {
     }
 
     @ViewBuilder private var codeSection: some View {
-        if !session.uri.isEmpty {
+        if let image = VerifyCodeImage.image(session.uri) {
             KitSection(note: String(localized: "OwnVerify.code.note", defaultValue: "Scan this code on the other device")) {
-                VerifyCodeImage(uri: session.uri, label: String(localized: "OwnVerify.code.label", defaultValue: "This device’s code"))
+                VerifyCodeImage(image: image, label: String(localized: "OwnVerify.code.label", defaultValue: "This device’s code"))
             }
         }
         KitSection {
-            VerifyPasteRow(text: $pasted, isWorking: busy) { scan(pasted) }
+            VerifyPasteRow(text: $pasted, isWorking: work.isBusy) { scan(pasted) }
         }
     }
 
@@ -164,7 +164,7 @@ struct VerifyOwnDevice: View {
         }
     }
 
-    private func scan(_ code: String) {
+    func scan(_ code: String) {
         let uri = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !uri.isEmpty else { return }
         run(error: Self.scanError) {
@@ -173,17 +173,8 @@ struct VerifyOwnDevice: View {
         }
     }
 
-    private func run(error words: @escaping (any Error) -> String = { XMPPError.from($0).message }, _ work: @escaping @MainActor () async throws -> Void) {
-        busy = true
-        error = nil
-        Task {
-            defer { busy = false }
-            do {
-                try await work()
-            } catch {
-                self.error = words(error)
-            }
-        }
+    private func run(error words: @escaping (any Error) -> String = { XMPPError.from($0).message }, _ act: @escaping @MainActor () async throws -> Void) {
+        work.run(error: words, act)
     }
 
     private func close() {

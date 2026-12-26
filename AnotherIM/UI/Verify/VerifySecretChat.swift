@@ -15,21 +15,30 @@ struct VerifySecretChat: View {
     @State private var question = ""
     @State private var answer = ""
     @State private var ownKey: String
-    /// the key they said matches; another one coming after it is not verified
-    @State private var matched: String?
-    @State private var busy = false
-    @State private var error: String?
+    @StateObject private var work: VerifyWork
 
-    init(secret: SecretSession, name: String, way: Way? = nil, ownKey: String = "", matched: String? = nil) {
+    init(
+        secret: SecretSession,
+        name: String,
+        way: Way? = nil,
+        ownKey: String = "",
+        answer: String = "",
+        work: @autoclosure @escaping () -> VerifyWork = VerifyWork()
+    ) {
         self.secret = secret
         self.name = name
         _way = State(initialValue: way ?? (secret.phase == .keyChanged ? .fingerprints : .question))
         _ownKey = State(initialValue: ownKey)
-        _matched = State(initialValue: matched)
+        _answer = State(initialValue: answer)
+        _work = StateObject(wrappedValue: work())
     }
 
     private var isEncrypted: Bool { secret.phase == .keyChanged || secret.takesWords }
     private var isUnverified: Bool { secret.state.trust == .untrusted || secret.phase == .keyChanged }
+    /// the key nothing is sent to until the person has seen it
+    private var heldKey: String? { secret.phase == .keyChanged ? secret.state.fingerprint : nil }
+    /// a success counts only while libtacky trusts the key
+    private var check: SecretSession.Check { secret.check == .succeeded && isUnverified ? .none : secret.check }
     private var isAsked: Bool {
         if case .asked = secret.check { return true }
         return false
@@ -42,8 +51,9 @@ struct VerifySecretChat: View {
                 ways: isEncrypted ? Self.ways : [],
                 way: $way,
                 outcome: outcome,
-                error: error,
-                isWorking: busy,
+                keepsWays: true,
+                error: work.error,
+                isWorking: work.isBusy,
                 isCompared: isEncrypted && way == .fingerprints,
                 actions: actions,
                 onClose: { dismiss() },
@@ -51,17 +61,16 @@ struct VerifySecretChat: View {
             )
         }
         .onChange(of: isAsked) { _, asked in
-            guard asked else { return }
-            way = .question
-            matched = nil
+            if asked { way = .question }
+        }
+        .onChange(of: heldKey) { _, key in
+            if key != nil { way = .fingerprints }
         }
         .onChange(of: secret.check) { _, _ in answer = "" }
         .task {
             ownKey = await (try? env.api().otrOwnFingerprint(secret.owner.rawValue)) ?? ownKey
         }
-        .onDisappear {
-            if [.succeeded, .failed, .aborted].contains(secret.check) { secret.closeCheck() }
-        }
+        .onDisappear { secret.closeCheck() }
     }
 
     static var ways: [VerifyWay<Way>] {
@@ -82,11 +91,10 @@ struct VerifySecretChat: View {
         }
     }
 
-    private var outcome: VerifyOutcome? {
+    var outcome: VerifyOutcome? {
         guard isEncrypted else { return nil }
-        return way == .question
-            ? Self.outcome(secret.check, name: name)
-            : Self.outcome(matched: matched, key: secret.state.fingerprint)
+        if way == .question { return Self.outcome(check, name: name) }
+        return secret.isMatched && !isUnverified ? VerifyOutcome(kind: .verified, title: OMEMOTrustLevel.verified.title) : nil
     }
 
     static func outcome(_ check: SecretSession.Check, name: String) -> VerifyOutcome? {
@@ -105,15 +113,10 @@ struct VerifySecretChat: View {
         }
     }
 
-    static func outcome(matched: String?, key: String) -> VerifyOutcome? {
-        guard let matched, matched == key else { return nil }
-        return VerifyOutcome(kind: .verified, title: OMEMOTrustLevel.verified.title)
-    }
-
     // MARK: The question
 
     @ViewBuilder private var questionWay: some View {
-        switch secret.check {
+        switch check {
         case .asked(let question): asked(question)
 
         case .running:
@@ -198,7 +201,7 @@ struct VerifySecretChat: View {
 
     private var questionActions: [VerifyAction] {
         let isTyped = !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        switch secret.check {
+        switch check {
         case .none:
             return [VerifyAction(title: String(localized: "SecretChat.verify.ask", defaultValue: "Verify"), isEnabled: isTyped) {
                 run { try await secret.ask(question, answer: answer) }
@@ -214,7 +217,7 @@ struct VerifySecretChat: View {
             return [VerifyAction(title: String(localized: .globalCancel), kind: .destructive) { run { try await secret.abortCheck() } }]
 
         case .succeeded:
-            return []
+            return [unmark(secret.state.fingerprint)]
 
         case .failed, .aborted:
             return [VerifyAction(title: SecretWords.tryAgain) { secret.closeCheck() }]
@@ -223,18 +226,17 @@ struct VerifySecretChat: View {
 
     private var fingerprintActions: [VerifyAction] {
         let key = secret.state.fingerprint
-        guard !key.isEmpty, outcome == nil else { return [] }
-        guard isUnverified else {
-            return [VerifyAction(title: String(localized: "SecretChat.verify.unmark", defaultValue: "Mark as not verified"), kind: .destructive) { unverify(key) }]
-        }
+        guard !key.isEmpty else { return [] }
+        guard isUnverified else { return [unmark(key)] }
         let match = VerifyAction(title: String(localized: "OwnVerify.match", defaultValue: "They match")) {
-            run {
-                try await secret.mark(key, verified: true)
-                matched = key
-            }
+            run { try await secret.mark(key, verified: true) }
         }
         guard secret.phase == .keyChanged else { return [match] }
         return [match, VerifyAction(title: String(localized: "SecretChat.verify.keep", defaultValue: "Keep unverified"), kind: .secondary) { unverify(key) }]
+    }
+
+    private func unmark(_ key: String) -> VerifyAction {
+        VerifyAction(title: String(localized: "SecretChat.verify.unmark", defaultValue: "Mark as not verified"), kind: .destructive) { unverify(key) }
     }
 
     private func unverify(_ key: String) {
@@ -244,17 +246,7 @@ struct VerifySecretChat: View {
         }
     }
 
-    private func run(_ work: @escaping @MainActor () async throws -> Void) {
-        guard !busy else { return }
-        busy = true
-        error = nil
-        Task {
-            defer { busy = false }
-            do {
-                try await work()
-            } catch {
-                self.error = SecretWords.error(error)
-            }
-        }
+    private func run(_ act: @escaping @MainActor () async throws -> Void) {
+        work.run(error: SecretWords.error, act)
     }
 }

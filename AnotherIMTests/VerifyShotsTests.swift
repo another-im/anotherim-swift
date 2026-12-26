@@ -63,35 +63,39 @@ final class VerifyShotsTests: XCTestCase {
         let model = OMEMODevicesModel(env: env, owner: try BareJID(account), peer: try BareJID("marie@example.org"))
         await model.refresh()
         for (name, result) in [("code", nil), ("done", OMEMOCodeResult.verified(1)), ("failed", .noMatch), ("key-changed", .keyChanged)] {
-            try shoot("contact-\(name)", VerifyContact(model: model, name: "Marie Kask", result: result).environmentObject(env))
+            try shoot("contact-\(name)", VerifyContact(model: model, name: "Marie Kask", reader: VerifyCodeReader(model: model, result: result)).environmentObject(env))
         }
     }
 
     func testASecretChat() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let print = String(key.prefix(40))
-        func sheet(_ extra: TackyArgs = [:], smp: String? = nil, way: VerifySecretChat.Way? = nil, matched: String? = nil) async throws -> some View {
+        func sheet(_ extra: TackyArgs = [:], smp: String? = nil, way: VerifySecretChat.Way? = nil, matched: Bool = false) async throws -> some View {
             let chat = "marie@example.org/phone"
             let known: TackyArgs = [
                 "acc": .string(account), "jid": .string(chat), "state": "encrypted", "trust": "untrusted", "fingerprint": .string(print),
                 "emoji": "", "ssid": "", "ssid_bold": "", "by": "", "fingerprint_changed": false, "smp": "none", "smp_question": ""
             ]
-            let secret = SecretSession(owner: try BareJID(account), entry: ChatEntry(.object(["jid": .string(chat), "kind": "secret"])), api: { nil })
+            let (backend, transport) = try await makeBackend()
+            transport.answerRequests { _ in "" }
+            let api = TackyAPI(backend: backend)
+            let secret = SecretSession(owner: try BareJID(account), entry: ChatEntry(.object(["jid": .string(chat), "kind": "secret"])), api: { api })
             await secret.handle(XMPPEvent(TackyEvent(module: "otr", name: "<State>", args: .object(known.merging(extra) { $1 }))))
             if let smp {
                 await secret.handle(XMPPEvent(TackyEvent(module: "otr", name: "<Smp>", args: [
                     "acc": .string(account), "jid": .string(chat), "phase": .string(smp), "question": "Where did we meet?"
                 ])))
             }
-            return VerifySecretChat(secret: secret, name: "Marie Kask", way: way, ownKey: String(ownKey.prefix(40)), matched: matched).environmentObject(env)
+            if matched { try await secret.mark(print, verified: true) }
+            return VerifySecretChat(secret: secret, name: "Marie Kask", way: way, ownKey: String(ownKey.prefix(40))).environmentObject(env)
         }
         try await shoot("secret-question", sheet())
         try await shoot("secret-asked", sheet(smp: "asked"))
         try await shoot("secret-running", sheet(smp: "progress"))
-        try await shoot("secret-done", sheet(smp: "succeeded"))
+        try await shoot("secret-done", sheet(["trust": "smp"], smp: "succeeded"))
         try await shoot("secret-failed", sheet(smp: "failed"))
         try await shoot("secret-fingerprints", sheet(way: .fingerprints))
-        try await shoot("secret-fingerprints-done", sheet(way: .fingerprints, matched: print))
+        try await shoot("secret-fingerprints-done", sheet(["trust": "manual"], way: .fingerprints, matched: true))
         try await shoot("secret-key-changed", sheet(["fingerprint_changed": true]))
     }
 

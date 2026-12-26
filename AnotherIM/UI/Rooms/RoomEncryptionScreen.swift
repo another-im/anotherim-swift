@@ -16,6 +16,20 @@ struct RoomEncryptionScreen: View {
     @State private var order: [String] = []
     /// every member's keys heard while the window is open, not only while their card is on screen
     @State private var listened: [String: OMEMODevicesModel] = [:]
+    /// here, not in the member's section: that goes when they leave
+    @State private var verified: VerifiedMember?
+
+    struct VerifiedMember: Identifiable {
+        let model: OMEMODevicesModel
+        let name: String
+
+        var id: String { model.peer.rawValue }
+    }
+
+    init(room: RoomViewModel, verified: VerifiedMember? = nil) {
+        self.room = room
+        _verified = State(initialValue: verified)
+    }
 
     var body: some View {
         KitForm {
@@ -27,6 +41,7 @@ struct RoomEncryptionScreen: View {
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .kitPageChrome(String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: room.title)
+        .sharedSheet(item: $verified) { VerifySheet(subject: .contact($0.model, name: $0.name)) }
         .task {
             listen(to: order)
             await room.start()
@@ -118,6 +133,7 @@ struct RoomEncryptionScreen: View {
                     owner: room.owner,
                     member: member,
                     name: room.displayName(ofJID: member.jid),
+                    onVerify: { verified = VerifiedMember(model: $0, name: room.displayName(ofJID: member.jid)) },
                     onError: { router.showStatusToast(.warning(title: $0)) }
                 )
             }
@@ -174,9 +190,9 @@ struct RoomEncryptionScreen: View {
 /// attention, then their own keys, through the member's shared model.
 private struct RoomMemberKeysSection: View {
     @StateObject private var model: OMEMODevicesModel
-    @State private var verifies = false
     let member: TackyTypes.OmemoMemberKeys
     let name: String
+    let onVerify: (OMEMODevicesModel) -> Void
     let onError: (String) -> Void
 
     init(
@@ -184,12 +200,14 @@ private struct RoomMemberKeysSection: View {
         owner: BareJID,
         member: TackyTypes.OmemoMemberKeys,
         name: String,
+        onVerify: @escaping (OMEMODevicesModel) -> Void,
         onError: @escaping (String) -> Void
     ) {
         let peer = (try? BareJID(member.jid)) ?? owner
         _model = StateObject(wrappedValue: OMEMODevicesModel.shared(env: env, owner: owner, peer: peer))
         self.member = member
         self.name = name
+        self.onVerify = onVerify
         self.onError = onError
     }
 
@@ -213,10 +231,7 @@ private struct RoomMemberKeysSection: View {
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 KitBarButton(systemImage: "qrcode.viewfinder", label: String(localized: "Omemo.keys.verifyQR", defaultValue: "Verify keys with a QR code")) {
-                    verifies = true
-                }
-                .sharedSheet(isPresented: $verifies) {
-                    VerifySheet(subject: .contact(model, name: name))
+                    onVerify(model)
                 }
             }
         }

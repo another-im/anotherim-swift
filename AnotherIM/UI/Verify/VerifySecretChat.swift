@@ -70,7 +70,6 @@ struct VerifySecretChat: View {
         .task {
             ownKey = await (try? env.api().otrOwnFingerprint(secret.owner.rawValue)) ?? ownKey
         }
-        .onDisappear { secret.closeCheck() }
     }
 
     static var ways: [VerifyWay<Way>] {

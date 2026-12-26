@@ -4,7 +4,7 @@ import SwiftUI
 /// secret chat
 enum VerifySubject {
     case ownDevice(OwnVerify, opened: OwnVerifySession)
-    case contact(OMEMODevicesModel, name: String)
+    case contact(VerifyCodeReader, name: String)
     case secretChat(SecretSession, name: String)
 }
 
@@ -16,7 +16,7 @@ struct VerifySheet: View {
     var body: some View {
         switch subject {
         case let .ownDevice(verify, opened): VerifyOwnDevice(verify: verify, opened: opened)
-        case let .contact(model, name): VerifyContact(model: model, name: name)
+        case let .contact(reader, name): VerifyContact(reader: reader, name: name)
         case let .secretChat(secret, name): VerifySecretChat(secret: secret, name: name)
         }
     }

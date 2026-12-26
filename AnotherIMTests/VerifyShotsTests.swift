@@ -63,7 +63,7 @@ final class VerifyShotsTests: XCTestCase {
         let model = OMEMODevicesModel(env: env, owner: try BareJID(account), peer: try BareJID("marie@example.org"))
         await model.refresh()
         for (name, result) in [("code", nil), ("done", OMEMOCodeResult.verified(1)), ("failed", .noMatch), ("key-changed", .keyChanged)] {
-            try shoot("contact-\(name)", VerifyContact(model: model, name: "Marie Kask", reader: VerifyCodeReader(model: model, result: result)).environmentObject(env))
+            try shoot("contact-\(name)", VerifyContact(reader: VerifyCodeReader(model: model, result: result), name: "Marie Kask").environmentObject(env))
         }
     }
 

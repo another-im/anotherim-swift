@@ -237,12 +237,12 @@ struct ChatScreen: View {
                 isInputFocused = false
             }
         }
-        .sharedSheet(isPresented: $showsSecretVerify) {
+        .sharedSheet(isPresented: $showsSecretVerify, onDismiss: { viewModel.secret?.closeCheck() }, content: {
             if let secret = viewModel.secret {
                 VerifySheet(subject: .secretChat(secret, name: viewModel.title))
                     .environmentObject(env)
             }
-        }
+        })
         .sharedSheet(item: $historyMessage) { message in
             MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
                 .presentationDetents([.medium, .large])

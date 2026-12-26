@@ -84,7 +84,7 @@ struct OMEMOKeysScreen: View {
     @StateObject private var model: OMEMODevicesModel
     @StateObject private var own: OMEMODevicesModel
     @State private var name: String
-    @State private var verifies = false
+    @State private var verified: VerifyCodeReader?
     private let env: AppEnvironment
 
     init(env: AppEnvironment, owner: BareJID, peer: BareJID) {
@@ -113,9 +113,7 @@ struct OMEMOKeysScreen: View {
             model.detach()
             own.detach()
         }
-        .sharedSheet(isPresented: $verifies) {
-            VerifySheet(subject: .contact(model, name: name))
-        }
+        .sharedSheet(item: $verified) { VerifySheet(subject: .contact($0, name: name)) }
         .alert(
             String(localized: .globalError),
             isPresented: Binding(
@@ -183,7 +181,7 @@ struct OMEMOKeysScreen: View {
             HStack {
                 Text(String(localized: "Omemo.keys.theirs", defaultValue: "\(name)'s keys"))
                 Spacer()
-                Button { verifies = true } label: {
+                Button { verified = VerifyCodeReader(model: model) } label: {
                     Image(systemName: "qrcode.viewfinder")
                         .font(SharedStyle.Fonts.glyph)
                 }

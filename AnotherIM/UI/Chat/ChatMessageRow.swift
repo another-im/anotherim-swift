@@ -50,7 +50,7 @@ struct ChatMessageRow: View {
     var canModerate = false
     /// `message delete`: off this device, offered beside a retraction
     var canDeleteForMe = false
-    /// the full reactions' clock and skin tone, for the menu's "+"; a menu without them remembers nothing
+    /// the full reactions' clock and skin tone, for the menu's triangle; a menu without them remembers nothing
     var emoji: EmojiPreferences?
     /// a reactor's name for the reactions' hover and menu (ChatViewModel.reactorName)
     var reactorName: (String) -> String = { $0 }

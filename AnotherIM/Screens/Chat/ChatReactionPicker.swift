@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Any emoji as a reaction (XEP-0444), opened by the "+" of the message menu's quick six in the menu itself, the
+/// Any emoji as a reaction (XEP-0444), opened by the triangle of the message menu's quick six in the menu itself, the
 /// actions making way, as Telegram's reactions expand (ReactionContextNode): a search over the emoji's CLDR names
 /// and keywords (anotherim-js views/emoji-picker.ts), the skin tone, remembered (`EmojiPreferences`), a strip of the
 /// parts, the clock first (the ones picked here last), then Unicode's groups, and under it every part in one grid of
@@ -22,7 +22,7 @@ struct ChatReactionPicker: View {
     @State private var position = ScrollPosition(idType: String.self)
     @State private var focusRequests = 0
 
-    /// a column under each of the quick line's places, the "+" too
+    /// a column under each of the quick line's places, the triangle too
     static let columns = ChatReactionCatalog.quick.count + 1
 
     var body: some View {

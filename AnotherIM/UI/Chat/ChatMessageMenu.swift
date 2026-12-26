@@ -194,8 +194,8 @@ extension ChatMessageRow {
 
 // MARK: - Custom lines
 
-/// The menu's first line: the quick reactions, ours marked, and "+", which opens every emoji under them in the menu
-/// itself, the actions making way (`ChatReactionPicker`), and gives the actions back; a pick closes the menu.
+/// The menu's first line: the quick reactions, ours marked, and a triangle down, which opens every emoji under them in
+/// the menu itself, the actions making way (`ChatReactionPicker`), and turned up gives them back; a pick closes the menu.
 struct ChatMenuReactions: View {
     let mine: Set<String>
     let preferences: EmojiPreferences
@@ -243,8 +243,9 @@ struct ChatMenuReactions: View {
             Button {
                 expand()
             } label: {
-                Image(systemName: expand.isExpanded ? "chevron.up" : "plus")
-                    .font(SharedStyle.Fonts.body.weight(.semibold))
+                Image(systemName: expand.isExpanded ? "arrowtriangle.up.circle.fill" : "arrowtriangle.down.circle.fill")
+                    .symbolRenderingMode(.hierarchical)
+                    .font(SharedStyle.Fonts.title2)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
                     .contentShape(Rectangle())

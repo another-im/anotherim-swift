@@ -1940,6 +1940,17 @@
         }
       }
     },
+    "Chat.voice.handsFree" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Hands-free"
+          }
+        }
+      }
+    },
     "Chat.voice.holdHint" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

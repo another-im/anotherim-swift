@@ -167,7 +167,7 @@ enum RoomPresentation {
 
     static func encryptionIndicator(_ status: TackyTypes.OmemoRoomStatus?) -> EncryptionIndicator {
         guard let status else { return .checking }
-        if status.reasons.contains("unknown") { return .checking }
+        if status.isPending { return .checking }
         guard status.eligible else { return .unavailable(reasons: status.reasons) }
         guard status.enabled else { return .disabledByUser }
         return .encrypted(partial: status.memberList != "complete" && !status.memberList.isEmpty)

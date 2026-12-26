@@ -103,6 +103,11 @@ final class ContactInfoTests: XCTestCase {
         off.reason = "peer_unsupported"
         XCTAssertEqual(OMEMOChatWords.title(off), "Not encrypted")
         XCTAssertEqual(OMEMOChatWords.reason(off, name: "Lena"), "Not encrypted: Lena doesn’t support OMEMO")
+        var pending = on
+        pending.peerSupports = "unknown"
+        pending.reason = "mode_pending"
+        XCTAssertEqual(OMEMOChatWords.title(pending), "Checking encryption…")
+        XCTAssertEqual(OMEMOChatWords.reason(pending, name: "Lena"), "")
     }
 
     func testAScannedCodeVerifiesTheMatchingKeysOnly() {

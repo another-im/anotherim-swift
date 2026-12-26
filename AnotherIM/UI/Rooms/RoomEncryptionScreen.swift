@@ -54,9 +54,13 @@ struct RoomEncryptionScreen: View {
 
     private var statusSection: some View {
         Section {
+            let isPending = status?.isPending == true
             let isOn = status?.enabled ?? true
             KitRow(title: Self.title(status), subtitle: RoomPresentation.encryptionSummary(status)) {
-                KitIconTile(systemImage: isOn ? "lock" : "lock.open", tint: isOn ? Color(.systemGreen) : Color(.systemOrange))
+                KitIconTile(
+                    systemImage: isPending ? "clock" : isOn ? "lock" : "lock.open",
+                    tint: isPending ? Color(.systemGray) : isOn ? Color(.systemGreen) : Color(.systemOrange)
+                )
             } trailing: {
                 EmptyView()
             }
@@ -161,7 +165,7 @@ struct RoomEncryptionScreen: View {
 
     /// the state's heading (web's `roomEncryptionTitle`)
     static func title(_ status: TackyTypes.OmemoRoomStatus?) -> String {
-        guard let status else {
+        guard let status, !status.isPending else {
             return String(localized: "Omemo.state.checking", defaultValue: "Checking encryption…")
         }
         return status.enabled

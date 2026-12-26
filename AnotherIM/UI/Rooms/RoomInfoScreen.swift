@@ -315,11 +315,12 @@ private extension RoomInfoScreen {
     var encryptionSection: some View {
         Section {
             let line = RoomPeople.encryptionLine(room.state.omemo)
+            let isPending = room.state.omemo?.isPending == true
             KitNavigationRow(action: showEncryption) {
                 KitRow(
                     String(localized: "Rooms.people.encryption", defaultValue: "Encryption information"),
-                    systemImage: line.isOff ? "lock.open" : "lock",
-                    tint: line.isOff ? Color(.systemOrange) : Color(.systemGreen),
+                    systemImage: isPending ? "clock" : line.isOff ? "lock.open" : "lock",
+                    tint: isPending ? Color(.systemGray) : line.isOff ? Color(.systemOrange) : Color(.systemGreen),
                     subtitle: line.text,
                     showsChevron: true
                 )

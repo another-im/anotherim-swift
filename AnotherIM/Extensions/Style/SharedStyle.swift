@@ -327,7 +327,6 @@ extension SharedStyle {
     }
 
     enum SearchBar {
-        static let height: CGFloat = isMac ? 46 : 60
         static let fieldHeight: CGFloat = isMac ? 30 : 44
         /// Above and below the field.
         static let verticalPadding: CGFloat = isMac ? 8 : 12

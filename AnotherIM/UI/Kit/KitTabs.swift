@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Sections as capsules in a row that scrolls sideways: the chat list's folders, a card's Media / Files /
-/// Links, later a workspace's All / Unread / Groups. The open one is filled with the accent; tapped again it
-/// asks its list to go to the top (style guide 4в2). Swiping the pages under them is the screen's.
+/// The chat list's folders in a row that scrolls sideways: capsules, the open one filled with the accent, or, on the
+/// phone (`isUnderlined`), words, the open one underlined. Tapped again the open one asks its list to go to the top
+/// (style guide 4в2). Swiping the pages under them is the screen's.
 struct KitTabs<ID: Hashable>: View {
     struct Tab: Identifiable {
         let id: ID
@@ -12,19 +12,23 @@ struct KitTabs<ID: Hashable>: View {
 
     let tabs: [Tab]
     @Binding var selection: ID
+    var isUnderlined = false
     var onReselect: (ID) -> Void = { _ in }
+
+    @Namespace private var underline
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: SharedStyle.Space.x8) {
+                HStack(spacing: isUnderlined ? SharedStyle.Space.x24 : SharedStyle.Space.x8) {
                     ForEach(tabs) { tab in
-                        capsule(tab)
+                        button(tab)
                             .id(tab.id)
                     }
                 }
                 .padding(.horizontal, SharedStyle.Space.x16)
-                .padding(.vertical, SharedStyle.Space.x6)
+                .padding(.vertical, isUnderlined ? 0 : SharedStyle.Space.x6)
+                .animation(isUnderlined ? SharedStyle.Motion.bar : nil, value: selection)
             }
             .wheelScrollsSideways()
             .onChange(of: selection) { _, id in
@@ -34,7 +38,7 @@ struct KitTabs<ID: Hashable>: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func capsule(_ tab: Tab) -> some View {
+    private func button(_ tab: Tab) -> some View {
         let isSelected = tab.id == selection
         return Button {
             if isSelected {
@@ -43,28 +47,65 @@ struct KitTabs<ID: Hashable>: View {
                 selection = tab.id
             }
         } label: {
-            HStack(spacing: SharedStyle.Space.x6) {
-                Text(tab.title)
-                    .font(SharedStyle.Fonts.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                if tab.unread > 0 {
-                    Text(tab.unread > 999 ? "999+" : String(tab.unread))
-                        .font(SharedStyle.Fonts.badge)
-                        .monospacedDigit()
-                        .padding(SharedStyle.Label.badge)
-                        .background(isSelected ? Color.white.opacity(0.25) : SharedStyle.Colors.Elements.activeFill, in: Capsule())
-                        .foregroundStyle(.white)
-                }
+            if isUnderlined {
+                word(tab, isSelected: isSelected)
+            } else {
+                capsule(tab, isSelected: isSelected)
             }
-            .foregroundStyle(isSelected ? .white : SharedStyle.Colors.Text.main)
-            .padding(SharedStyle.Label.chip)
-            .background(isSelected ? AnyShapeStyle(SharedStyle.Colors.Elements.activeFill) : AnyShapeStyle(.fill.tertiary), in: Capsule())
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title)
         .accessibilityValue(tab.unread > 0 ? String(tab.unread) : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func word(_ tab: Tab, isSelected: Bool) -> some View {
+        HStack(spacing: SharedStyle.Space.x6) {
+            Text(tab.title)
+                .font(SharedStyle.Fonts.subheadline.weight(.semibold))
+                .foregroundStyle(isSelected ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
+                .lineLimit(1)
+            if tab.unread > 0 {
+                KitCountBadge(count: tab.unread)
+            }
+        }
+        .frame(minHeight: SharedStyle.Size.hitTarget)
+        .overlay(alignment: .bottom) {
+            if isSelected {
+                KitUnderline()
+                    .matchedGeometryEffect(id: "underline", in: underline)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func capsule(_ tab: Tab, isSelected: Bool) -> some View {
+        HStack(spacing: SharedStyle.Space.x6) {
+            Text(tab.title)
+                .font(SharedStyle.Fonts.subheadline.weight(.semibold))
+                .lineLimit(1)
+            if tab.unread > 0 {
+                Text(tab.unread > 999 ? "999+" : String(tab.unread))
+                    .font(SharedStyle.Fonts.badge)
+                    .monospacedDigit()
+                    .padding(SharedStyle.Label.badge)
+                    .background(isSelected ? Color.white.opacity(0.25) : SharedStyle.Colors.Elements.activeFill, in: Capsule())
+                    .foregroundStyle(.white)
+            }
+        }
+        .foregroundStyle(isSelected ? .white : SharedStyle.Colors.Text.main)
+        .padding(SharedStyle.Label.chip)
+        .background(isSelected ? AnyShapeStyle(SharedStyle.Colors.Elements.activeFill) : AnyShapeStyle(.fill.tertiary), in: Capsule())
+        .contentShape(Capsule())
+    }
+}
+
+/// The line under the open one of underlined sections.
+private struct KitUnderline: View {
+    var body: some View {
+        Capsule()
+            .fill(SharedStyle.Colors.Elements.active)
+            .frame(height: 3)
     }
 }
 
@@ -90,9 +131,7 @@ struct KitSegments<ID: Hashable>: View {
                         .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
                         .overlay(alignment: .bottom) {
                             if isSelected {
-                                Capsule()
-                                    .fill(SharedStyle.Colors.Elements.active)
-                                    .frame(height: 3)
+                                KitUnderline()
                                     .matchedGeometryEffect(id: "underline", in: underline)
                             }
                         }

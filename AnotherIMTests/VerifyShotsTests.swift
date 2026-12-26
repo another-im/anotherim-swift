@@ -99,6 +99,12 @@ final class VerifyShotsTests: XCTestCase {
         try await shoot("secret-key-changed", sheet(["fingerprint_changed": true]))
     }
 
+    func testTheCamera() throws {
+        try shoot("scan", NavigationStack(path: .constant([1])) {
+            Color.clear.navigationDestination(for: Int.self) { _ in VerifyScanPage { _ in } }
+        })
+    }
+
     private func shoot(_ name: String, _ view: some View) throws {
         try draw("\(name)-light", view, style: .light)
         try draw("\(name)-dark", view.environment(\.appAccent, .pink), style: .dark)

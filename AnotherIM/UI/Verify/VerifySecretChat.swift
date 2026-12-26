@@ -130,12 +130,13 @@ struct VerifySecretChat: View {
         KitSection(note: String(
             localized: "SecretChat.verify.note", defaultValue: "Ask what only \(name) can answer, or agree on a secret elsewhere. Neither sees the other’s answer"
         )) {
-            field(String(localized: "SecretChat.verify.question.field", defaultValue: "Question (optional)"), $question)
+            field(String(localized: "SecretChat.verify.question.field", defaultValue: "Question (optional)"), $question, id: "question")
             field(
                 question.isEmpty
                     ? String(localized: "SecretChat.verify.secret.field", defaultValue: "Shared secret")
                     : String(localized: "SecretChat.verify.answer.field", defaultValue: "Answer"),
-                $answer
+                $answer,
+                id: "answer"
             )
         }
     }
@@ -152,16 +153,18 @@ struct VerifySecretChat: View {
                     .font(SharedStyle.Fonts.body)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
             }
-            field(String(localized: "SecretChat.verify.yourAnswer", defaultValue: "Your answer"), $answer)
+            field(String(localized: "SecretChat.verify.yourAnswer", defaultValue: "Your answer"), $answer, id: "answer")
         }
     }
 
     /// both sides must type the same: nothing is corrected or capitalised
-    private func field(_ title: String, _ text: Binding<String>) -> some View {
+    private func field(_ title: String, _ text: Binding<String>, id: String) -> some View {
         TextField(title, text: text)
             .font(SharedStyle.Fonts.body)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .verifyField(id)
+            .id(id)
     }
 
     // MARK: The fingerprints

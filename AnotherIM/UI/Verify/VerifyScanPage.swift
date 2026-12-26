@@ -43,6 +43,8 @@ struct VerifyScanPage: View {
         }
         .navigationTitle(String(localized: "OwnVerify.scan.title", defaultValue: "Scan the code"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.black, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .task {
             if access == .notDetermined {
                 access = await AVCaptureDevice.requestAccess(for: .video) ? .authorized : .denied

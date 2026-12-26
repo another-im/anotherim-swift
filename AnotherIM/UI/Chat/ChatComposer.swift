@@ -159,7 +159,7 @@ private extension ChatComposer {
     var inputRow: some View {
         HStack(alignment: .bottom, spacing: SharedStyle.Space.x6) {
             if recorder.isLocked {
-                glyphButton("trash", tint: SharedStyle.Colors.Status.red, action: recorder.cancel)
+                glyphButton("trash", tint: SharedStyle.Colors.Text.sub, action: recorder.cancel)
                     .accessibilityLabel(String(localized: "Chat.voice.cancel", defaultValue: "Delete the voice message"))
             } else if !recorder.isRecording, !isTextOnly {
                 ChatAttachMenu(

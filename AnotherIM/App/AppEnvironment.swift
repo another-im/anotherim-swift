@@ -2033,9 +2033,9 @@ extension AppEnvironment {
     /// PushKit token can only be delivered through a `voip` module, and
     /// mod_apush sends it calls only (`apushCalls: only`).
     ///
-    /// An account whose server does not have push.another.im as its own takes
-    /// the public path (`PublicPush`), once its services are known: until
-    /// then what was declared before stands.
+    /// An account whose server does not have push.another.im as its own, or
+    /// runs no mod_apush, takes the public path (`PublicPush`), once that is
+    /// known: until then what was declared before stands.
     private func syncPushRegistration(for account: BareJID) async {
         guard let runtime else { return }
         switch await pushWay(of: account, runtime: runtime) {
@@ -2098,6 +2098,7 @@ extension AppEnvironment {
             // a sweep that ended before we listened; an empty list may be one that has not
             publicPush.note(services: known.map(\.jid), account: account.rawValue)
         }
+        await publicPush.askServer(account.rawValue, api: runtime.api)
         return publicPush.way(of: account.rawValue)
     }
 

@@ -21,7 +21,8 @@ struct AppPushTags: Codable, Equatable, Sendable {
     var accounts: [String: Entry] = [:]
     /// Accounts on another domain whose server was seen to list
     /// push.another.im as its own: one sweep that misses it does not move
-    /// them to the public path, which has no calls and no names.
+    /// them to the public path, which has no calls. A server that says it runs
+    /// no mod_apush does (`PublicPush.way`); older builds did not ask.
     var own: [String] = []
 
     func account(tag: String) -> String? {

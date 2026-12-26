@@ -16,10 +16,10 @@ import Foundation
 @MainActor
 final class PublicPush {
     enum Way: Equatable {
-        /// push.another.im is the account's server's own: names, counts, calls
+        /// push.another.im is the account's server's own, and that server runs a mod_apush: names, counts, calls
         case own
         case `public`
-        /// the server's services are not known yet
+        /// the server's services, or whether it runs a mod_apush, are not known yet
         case undecided
     }
 
@@ -33,6 +33,8 @@ final class PublicPush {
     private let save: (AppPushTags) -> Void
     /// the services of each account's server, as this session's sweep found them
     private var swept: [String: [String]] = [:]
+    /// whether each account's server runs a mod_apush, as it said since that sweep
+    private var runsApush: [String: Bool] = [:]
     /// after a failure: when the next try may go, and the delay it waited
     private var backoff: [String: (until: Date, delay: TimeInterval)] = [:]
     private var inFlight: Set<String> = []
@@ -62,22 +64,49 @@ final class PublicPush {
 
     /// `search <Services>`: the sweep of the account's server is over.
     func note(services: [String], account: String) {
-        swept[account.lowercased()] = services.map { $0.lowercased() }
+        let key = account.lowercased()
+        swept[key] = services.map { $0.lowercased() }
+        runsApush[key] = nil
     }
 
     func isSwept(_ account: String) -> Bool {
         swept[account.lowercased()] != nil
     }
 
+    /// A server elsewhere that has push.another.im as its own is asked whether
+    /// it runs a mod_apush: `push set_target` sends the envelope key and the
+    /// mute lists unasked, and only a mod_apush keeps them from the App Server.
+    /// The question is the app's: `push support` answers false both for a no
+    /// and for no answer yet.
+    func askServer(_ account: String, api: TackyAPI, now: Date = Date()) async {
+        let key = account.lowercased()
+        guard hasOwnService(key), runsApush[key] == nil, inFlight.insert(key).inserted else { return }
+        defer { inFlight.remove(key) }
+        do {
+            runsApush[key] = try await api.discoInfo(account, jid: account).features.contains(AppPushConfiguration.apushFeature)
+        } catch {
+            // before the sweep there may be no session: the sweep asks again
+            guard swept[key] != nil, hasOwnService(key) else { return }
+            backOff(key, now: now)
+        }
+    }
+
+    private func hasOwnService(_ key: String) -> Bool {
+        !Self.isHome(key) && (tags.own.contains(key) || swept[key]?.contains(AppPushConfiguration.serviceJID) == true)
+    }
+
     func way(of account: String) -> Way {
         if Self.isHome(account) { return .own }
         let key = account.lowercased()
-        if tags.own.contains(key) { return .own }
-        guard let services = swept[key] else { return .undecided }
-        guard services.contains(AppPushConfiguration.serviceJID) else { return .public }
-        change {
-            $0.forget(account: key)
-            $0.own.append(key)
+        guard hasOwnService(key) else { return swept[key] == nil ? .undecided : .public }
+        guard let runsApush = runsApush[key] else { return .undecided }
+        // `register` withdraws the target an older build declared the own way
+        guard runsApush else { return .public }
+        if !tags.own.contains(key) {
+            change {
+                $0.forget(account: key)
+                $0.own.append(key)
+            }
         }
         return .own
     }
@@ -111,6 +140,11 @@ final class PublicPush {
         guard inFlight.insert(flight).inserted else { return false }
         defer { inFlight.remove(flight) }
         newest[key] = node
+        if tags.own.contains(key) {
+            // first, not replaced by the answer: a refused command would leave the key and the mute lists going out
+            await api.pushRemoveTarget(account, serviceJID: AppPushConfiguration.serviceJID, node: node)
+            change { $0.own.removeAll { $0 == key } }
+        }
         do {
             try await api.pushSetPublicTarget(
                 account,
@@ -124,9 +158,7 @@ final class PublicPush {
             // turned off or removed meanwhile, which libtacky answers as an error, or a token replaced since: no
             // refusal of what stands now
             guard tags.accounts[key]?.tag == tag, newest[key] == node else { return false }
-            let delay = min((backoff[key]?.delay ?? Self.firstDelay / 2) * 2, Self.longestDelay)
-            backoff[key] = (now.addingTimeInterval(delay), delay)
-            retryLater(key, after: delay)
+            backOff(key, now: now)
             throw error
         }
         guard tags.accounts[key]?.tag == tag else {
@@ -153,6 +185,12 @@ final class PublicPush {
         return true
     }
 
+    private func backOff(_ key: String, now: Date) {
+        let delay = min((backoff[key]?.delay ?? Self.firstDelay / 2) * 2, Self.longestDelay)
+        backoff[key] = (now.addingTimeInterval(delay), delay)
+        retryLater(key, after: delay)
+    }
+
     /// Nothing else asks again within a session: libtacky leaves a refused
     /// register command to its host, and the server's services are told once.
     private func retryLater(_ key: String, after delay: TimeInterval) {
@@ -170,6 +208,7 @@ final class PublicPush {
     func forget(account: String) {
         let key = account.lowercased()
         swept[key] = nil
+        runsApush[key] = nil
         backoff[key] = nil
         newest[key] = nil
         retries.removeValue(forKey: key)?.cancel()
@@ -179,6 +218,7 @@ final class PublicPush {
     /// The store the targets were in is gone.
     func forgetAll() {
         swept = [:]
+        runsApush = [:]
         backoff = [:]
         newest = [:]
         retries.values.forEach { $0.cancel() }

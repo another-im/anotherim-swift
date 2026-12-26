@@ -225,13 +225,18 @@ under the chat's thread identifier (`AppPushThread`, `<account>|<chat>`)
 and the app withdraws a chat's notices by that thread.
 
 An account on a server that does not have `push.another.im` as its own App
-Server is registered at its public path (apushd PROTOCOL-register-0.md,
-`PublicPush`), as in anotherim-js: libtacky's `push set_public_target` gets a
-secret for the APNs token and enables it at the account's server
-(XEP-0357), which any server with ejabberd's `mod_push` or Prosody's
-`mod_cloud_notify` can push through. Which way an account goes is decided
-when libtacky has walked its server's services (`search <Services>`);
-accounts on another.im never take the public one. A command apushd refuses
+Server, or has it but does not name `https://ns.another.im/push/apush/0` in
+the account's disco#info (no `mod_apush` there to keep the envelope key and
+the mute lists from the App Server; anotherim-js does not look at this), is
+registered at its public path (apushd PROTOCOL-register-0.md, `PublicPush`),
+as in anotherim-js: libtacky's `push set_public_target` gets a secret for
+the APNs token and enables it at the account's server (XEP-0357), which any
+server with ejabberd's `mod_push` or Prosody's `mod_cloud_notify` can push
+through. Which way an account goes is decided when libtacky has walked its
+server's services (`search <Services>`) and a server that lists
+`push.another.im` has answered that; an account an older build registered
+the first way is withdrawn and registered again once. Accounts on another.im
+never take the public one. A command apushd refuses
 (it takes ten an hour) is asked again after one minute, two, four, at most
 hourly. That server gets the token, the secret and a random tag, never the
 PushKit token, so while the app is not running **a call rings only if iOS

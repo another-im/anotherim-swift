@@ -56,6 +56,9 @@ enum AppPushConfiguration {
         return (entitlements?["aps-environment"] ?? entitlements?["com.apple.developer.aps-environment"]) as? String
     }
 
+    /// A server names it in the account's disco#info when it runs a mod_apush.
+    static let apushFeature = "https://ns.another.im/push/apush/0"
+
     /// The module of one token.
     static func module(voIP: Bool) -> String {
         voIP ? voipPushModule : pushModule

@@ -84,7 +84,7 @@ struct ChatFoldersList: View {
     private var form: some View {
         let folders = viewModel.ownFolders
         return KitForm {
-            KitSection(note: String(localized: "Folder.list.note", defaultValue: "Folders are the same on all your devices, their order is this device’s own")) {
+            KitSection(note: note) {
                 ForEach(folders) { folder in
                     KitNavigationRow {
                         editor = .editor(folder)
@@ -104,6 +104,13 @@ struct ChatFoldersList: View {
             }
         }
         .environment(\.editMode, $editMode)
+    }
+
+    private var note: String {
+        guard viewModel.folderAccounts.count > 1 else {
+            return String(localized: "Folder.list.note", defaultValue: "Folders are the same on all your devices, their order is this device’s own")
+        }
+        return String(localized: "Folder.list.note.accounts", defaultValue: "A folder of one account is on that account’s devices, a folder of several on this device only. The order is this device’s own")
     }
 
     private func move(_ from: IndexSet, _ to: Int) {

@@ -39,7 +39,9 @@ extension TackyAPI {
     func accountList(enabledOnly: Bool = false) async throws -> [String] {
         // `enabled` must be the integer 1, not JSON true: the filter is
         // `WHERE enabled=$v` on an INTEGER column.
-        try await backend.request(TackyWire.Account.list(enabled: enabledOnly ? 1 : nil)).stringArray
+        let accounts = try await backend.request(TackyWire.Account.list(enabled: enabledOnly ? 1 : nil)).stringArray
+        if !enabledOnly { sync.takeAccounts(accounts) }
+        return accounts
     }
 
     func accountGet(_ acc: String) async throws -> AccountInfo {

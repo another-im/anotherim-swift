@@ -41,8 +41,16 @@ extension XMPPRuntime {
         case .connectionState(.ready):
             if !api.sync.isLoaded(acc) { loadSync(account) }
 
+        case .accountAdded:
+            api.sync.noteAccount(acc)
+            return api.sync.hasReadFolders ? [foldersEvent(event.raw)] : []
+
         case .accountRemoved:
-            api.sync.forget(acc)
+            if let kept = api.sync.forget(acc) {
+                let api = api
+                Task { await api.settingSet(TackyAPI.foldersSetting, value: kept) }
+            }
+            return api.sync.hasReadFolders ? [foldersEvent(event.raw)] : []
 
         default:
             break
@@ -85,11 +93,15 @@ extension XMPPRuntime {
                 let api = api
                 Task { await api.settleFolders() }
             }
-            let active = api.sync.activeFolder ?? "all"
-            let tags = TackyAPI.builtinTags + TackyAPI.workspaceTags(api.sync.folders)
-            out.append(XMPPEvent(account: nil, kind: .tagsChanged(TackyTypes.TagsChangedEvent(active: active, tags: tags)), raw: raw))
+            out.append(foldersEvent(raw))
         }
         return out
+    }
+
+    private func foldersEvent(_ raw: TackyEvent) -> XMPPEvent {
+        let active = api.sync.activeFolder ?? "all"
+        let tags = TackyAPI.builtinTags + TackyAPI.workspaceTags(api.sync.folders, on: api.sync.accounts)
+        return XMPPEvent(account: nil, kind: .tagsChanged(TackyTypes.TagsChangedEvent(active: active, tags: tags)), raw: raw)
     }
 
     /// Read the account's store whole, off this actor; what changed is told.

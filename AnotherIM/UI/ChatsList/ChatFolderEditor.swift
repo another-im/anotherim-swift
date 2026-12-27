@@ -72,7 +72,7 @@ struct ChatFolderEditor: View {
         }
         KitSection(
             title: String(localized: "Folder.shown", defaultValue: "Shown"),
-            note: rules.isEmpty ? String(localized: "Folder.noRule", defaultValue: "No rule: every chat of every account") : nil
+            note: note
         ) {
             rows(.shown)
             KitActionRow(title: String(localized: "Folder.add", defaultValue: "Add chats…")) { picking = .shown }
@@ -99,9 +99,26 @@ struct ChatFolderEditor: View {
         }
     }
 
+    /// no rule, or where the folder is kept when that is not every account's devices
+    private var note: String? {
+        guard !rules.isEmpty else { return String(localized: "Folder.noRule", defaultValue: "No rule: every chat of every account") }
+        return switch TackyWorkspaces.home(of: rules.filter) {
+        case .everywhere: nil
+        case .account(let name): viewModel.folderAccounts.count > 1 ? String(localized: "Folder.home.account", defaultValue: "Synced to \(name) only") : nil
+        case .device: String(localized: "Folder.home.device", defaultValue: "On this device only: a folder of more than one account is not synced")
+        }
+    }
+
+    /// the only account there is goes without saying
+    private func items(_ side: ChatFolderRules.Side) -> [ChatFolderRules.Item] {
+        let items = rules.items(side)
+        guard items.count > 1, let account = viewModel.folderAccounts.first, viewModel.folderAccounts.count == 1 else { return items }
+        return items.filter { $0 != .account(account) }
+    }
+
     private func rows(_ side: ChatFolderRules.Side) -> some View {
         let networks = networks
-        return ForEach(rules.items(side), id: \.self) { item in
+        return ForEach(items(side), id: \.self) { item in
             removable(title(item, networks), subtitle: subtitle(item, networks)) { rules.set(item, on: side, to: false) } leading: {
                 ChatFolderItemPicture(item: item, chat: chat(item), network: item.domain.flatMap(networks.network))
             }
@@ -164,7 +181,7 @@ struct ChatFolderPicker: View {
     @FocusState private var isDomainFocused: Bool
     @State private var known: ChatFolderNetworks
     private let accounts: [String]
-    private let groups: [String]
+    private let groups: [String: Set<String>]
     private let chats: [ChatListItem]
 
     private static let domainField = "domainField"
@@ -175,7 +192,7 @@ struct ChatFolderPicker: View {
         _rules = State(initialValue: rules)
         _known = State(initialValue: viewModel.folderNetworks)
         accounts = viewModel.folderAccounts
-        groups = side == .shown ? viewModel.folderGroups : []
+        groups = side == .shown ? viewModel.folderGroups : [:]
         chats = viewModel.folderChats
     }
 
@@ -209,7 +226,7 @@ struct ChatFolderPicker: View {
         if accounts.count > 1 {
             section(String(localized: "Folder.accounts", defaultValue: "Accounts"), accounts.map(ChatFolderRules.Item.account))
         }
-        section(String(localized: "Folder.groups", defaultValue: "Contact groups"), groups.map(ChatFolderRules.Item.group))
+        section(String(localized: "Folder.groups", defaultValue: "Contact groups"), groups.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(ChatFolderRules.Item.group))
         domains(besides: listed, networks)
         chatRows
     }
@@ -287,7 +304,7 @@ struct ChatFolderPicker: View {
             title: chat?.displayName ?? title ?? item.title,
             isPicked: isPicked,
             onTap: {
-                rules.set(item, on: side, account: account, to: !isPicked)
+                rules.set(item, on: side, account: account, owners: owners(item), to: !isPicked)
                 onTap()
             },
             picture: { ChatFolderItemPicture(item: item, chat: chat, network: network) },
@@ -299,8 +316,18 @@ struct ChatFolderPicker: View {
 
     private func addDomain() {
         guard let named = ChatFolderRules.domain(domain) else { return }
-        rules.set(.domain(named), on: side, to: true)
+        rules.set(.domain(named), on: side, owners: owners(.domain(named)), to: true)
         domain = ""
+    }
+
+    /// the accounts a network, a domain or a group is met on; one met on every account is nobody's in particular
+    private func owners(_ item: ChatFolderRules.Item) -> [String] {
+        let found: Set<String> = switch item {
+        case .group(let name): groups[name] ?? []
+        case .domain(let name): known.adding(gateways.byAccount.values.flatMap { $0 }).accounts(on: name)
+        case .kind, .account, .chat: []
+        }
+        return accounts.count > 1 && found.isSuperset(of: accounts) ? [] : found.sorted()
     }
 
     /// a domain typed and not added yet counts too

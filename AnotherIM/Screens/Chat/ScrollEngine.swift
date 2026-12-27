@@ -360,7 +360,7 @@ private extension ScrollEngineCoordinator {
     }
 
     /// The bar or the composer is another height: the reader keeps their
-    /// place under the one and over the other.
+    /// place under the one and over the other. An empty list too: UIKit's own slide kept it busy, and no rows came in.
     func applyInsetsIfNeeded(to controller: ScrollEngineController) {
         let collectionView = controller.collectionView
         let newInsets = parent.contentInsets
@@ -373,8 +373,8 @@ private extension ScrollEngineCoordinator {
         collectionView.scrollIndicatorInsets = newInsets
         // a short chat hangs from the composer: its rows move with the gap over them
         if layout.rows.topGap(in: layout.viewport) != gap { layout.invalidateLayout() }
-        guard !scrolling, !rendered.isEmpty, let wanted = layout.rows.offset(restoring: anchor, in: layout.viewport) else { return }
-        collectionView.contentOffset.y = wanted
+        let wanted = rendered.isEmpty ? -collectionView.adjustedContentInset.top : layout.rows.offset(restoring: anchor, in: layout.viewport)
+        if !scrolling, let wanted { collectionView.contentOffset.y = wanted }
     }
 
     func applyItemsIfNeeded(to controller: ScrollEngineController) {

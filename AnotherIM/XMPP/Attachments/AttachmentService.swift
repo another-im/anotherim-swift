@@ -491,7 +491,8 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     /// whose retry sends it on its own (the first of them with the caption
     /// when nothing went). Throws the first failure after sending the rest.
     /// As spoilers the files go one by one, the caption with the last: an album is hidden by nothing
-    /// (`send_album` takes no spoiler), a file's message with its caption is.
+    /// (`send_album` takes no spoiler), a file's message with its caption is. With an app among them too: it needs a
+    /// thread of its own.
     func sendAlbum(
         _ picked: [PickedAttachment], caption: String?, replyTo: String? = nil, options: ChatSendOptions = ChatSendOptions(), account: BareJID,
         chat: String
@@ -519,7 +520,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
                 uploads[first]?.caption = caption
                 uploads[first]?.replyTo = replyTo
             }
-        } else if sent.count == 1 || options.spoiler != nil {
+        } else if sent.count == 1 || options.spoiler != nil || sent.contains(where: \.picked.isWebxdc) {
             for (index, file) in sent.enumerated() {
                 await sendFile(
                     file, caption: index == sent.count - 1 ? caption : nil, replyTo: index == 0 ? replyTo : nil, options: options,
@@ -736,6 +737,8 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             hash: file.hash,
             caption: caption ?? "",
             replyToID: replyTo,
+            // an app's instance is the thread its file starts, as libtacky's own `send_app` does
+            thread: picked.isWebxdc ? UUID().uuidString.lowercased() : nil,
             options: options
         )
         logger.log("[attachment]", .debug, "sent", ["account": account.rawValue, "bytes": String(picked.size), "hashed": file.hash == nil ? "0" : "1"])

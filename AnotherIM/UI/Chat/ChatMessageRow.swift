@@ -395,7 +395,9 @@ private extension ChatMessageRow {
                         ChatMediaGroup(attachments: media, message: message, owner: owner, chat: chat)
                     }
                     ForEach(Array(message.attachments.enumerated()), id: \.offset) { _, attachment in
-                        if !ChatMediaGroup.takes(attachment) {
+                        if WebxdcRules.isApp(attachment, in: message) {
+                            ChatWebxdcCardView(attachment: attachment, message: message, owner: owner, chat: chat)
+                        } else if !ChatMediaGroup.takes(attachment) {
                             AttachmentBubbleView(attachment: attachment, message: message, owner: owner, chat: chat)
                         }
                     }

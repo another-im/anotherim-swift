@@ -502,9 +502,9 @@ Settings → Security says so, and says when the key is a software one.
   code (CoreImage); the welcome screen's *Link this device* scans one
   (`AVCaptureMetadataOutput`) or pastes it and signs in with
   `account add_from_uri` + `enable`.
-- **WebXDC** is not on this branch: it left with the other
-  experimental modules (the superproject's docs/STABILIZE.md) and lives on
-  the branch `experimental`.
+- **WebXDC** (`AnotherIM/Features/Webxdc/`): an app runs sealed in a web
+  view of its own, its files read out of the archive in memory
+  (`webxdc file`), its storage apart for each account, chat and app.
 - **Stickers**: there is no sticker picker in any client of the tree (the
   `stickers` module gates nothing, ROBOTS.md §10.115); what exists is the
   attachment `kind == "sticker"` a Telegram chat delivers, drawn as a

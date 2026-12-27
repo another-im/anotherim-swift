@@ -2362,6 +2362,27 @@ final class ChatViewModel: ObservableObject {
             : String(localized: "Chat.drop.unreadable", defaultValue: "Could not read \(names.joined(separator: ", "))")
     }
 
+    /// why no app may run here, as it sends by itself; nil where it may
+    var appRefusal: String? {
+        guard canSend else { return isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed) }
+        guard room?.canSend ?? true else {
+            return String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
+        }
+        return nil
+    }
+
+    /// what an app puts into the message box: after the words there, never over them
+    func takeFromApp(_ text: String, _ file: PickedAttachment?, allowsFiles: Bool, limit: Int) -> Bool {
+        if let file {
+            guard canAttach, !tray.add([file], allowsFiles: allowsFiles, limit: limit).isEmpty else { return false }
+        }
+        guard !text.isEmpty else { return true }
+        var draft = draftText
+        while draft.last?.isWhitespace == true { draft.removeLast() }
+        setDraftText(draft.isEmpty ? text : draft + "\n" + text)
+        return true
+    }
+
     func reportAttachmentPickerError(_ error: any Error) {
         let cocoaError = error as? CocoaError
         guard cocoaError?.code != .userCancelled else { return }

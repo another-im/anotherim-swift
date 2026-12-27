@@ -56,6 +56,11 @@ final class AppEnvironment: ObservableObject {
     @Published var folderSyncQuestion: BareJID?
     /// Encrypted history between the account's devices: the switch and the line (HistorySync.swift).
     private(set) lazy var historySync = HistorySync(api: { [weak self] in try? self?.api() })
+    /// the apps in chats (Features/Webxdc)
+    private(set) lazy var webxdc = WebxdcHost(api: { [weak self] in
+        guard let self else { throw XMPPError.notRunning }
+        return try api()
+    }, logger: logger)
     /// The account's own devices verified by comparing: the session on screen, the reminder (OwnVerify.swift).
     private(set) lazy var ownVerify = OwnVerify(api: { [weak self] in try? self?.api() })
     var omemoPromptQueue: [OMEMOPrompt] = []
@@ -2292,7 +2297,7 @@ extension AppEnvironment {
             return true
 
         default:
-            return false
+            return WebxdcHost.wants(event)
         }
     }
 
@@ -2310,6 +2315,7 @@ extension AppEnvironment {
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
         if HistorySync.wants(event) { historySync.handle(event) }
         if OwnVerify.wants(event) { ownVerify.handle(event) }
+        if WebxdcHost.wants(event) { webxdc.handle(event, staysOpen: closedWhileAway) }
         switch event.kind {
         case .room(let roomEvent):
             if let account = event.account { destroyedRooms.apply(roomEvent, account: account.rawValue) }
@@ -2354,6 +2360,7 @@ extension AppEnvironment {
             // destroy from elsewhere).
             pinGatePassed = false
             forgetMirrors()
+            webxdc.forgetAll()
             await refreshAppState()
 
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:

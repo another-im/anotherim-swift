@@ -17,6 +17,8 @@ struct ChatCardActions {
     var copy: @MainActor (String) -> Void = { text in
         UIPasteboard.general.string = text
     }
+    /// Open: the app in the chat over the whole screen, from its file.
+    var openApp: @MainActor (_ card: WebxdcCard, _ message: TackyMessage, _ path: String) -> Void = { _, _, _ in }
 
     /// The chat screen's: a chat pushed over it (or put in the wide
     /// window's pane), Add contact as the Contacts tab presents it, a toast

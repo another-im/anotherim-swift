@@ -75,7 +75,7 @@ struct ChatsListScreen: View {
             titleLeads: true,
             title: {
                 if isWideWindow {
-                    KitBarTitle(title: String(localized: .chatsListTitle), subtitle: subtitle)
+                    KitBarTitle(title: String(localized: .chatsListTitle))
                 } else {
                     searchField
                 }
@@ -116,7 +116,7 @@ struct ChatsListScreen: View {
 
     // MARK: - Bar
 
-    private var subtitle: String? {
+    private var status: String? {
         if viewModel.loadError != nil {
             return String(localized: .chatsListErrorRefreshFailed)
         }
@@ -142,7 +142,15 @@ struct ChatsListScreen: View {
     }
 
     private var searchField: some View {
-        KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString, focusRequests: searchRequests, isActive: $viewModel.isSearchOpen)
+        // the status stands in the prompt's place: a line of its own would move the list
+        KitSearchField(
+            prompt: (viewModel.isSearchOpen ? nil : status) ?? String(localized: .globalSearch),
+            text: $viewModel.searchString,
+            focusRequests: searchRequests,
+            isActive: $viewModel.isSearchOpen
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: .globalSearch))
     }
 
     /// the folders under the bar are swiped through on the list (style guide 4в0), while there is a list to sort
@@ -321,21 +329,9 @@ extension ChatsListScreen {
                 folders
             } else {
                 folders
-                if let subtitle {
-                    Text(subtitle)
-                        .font(SharedStyle.Fonts.caption)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, SharedStyle.Space.x4)
-                        .padding(.horizontal, SharedStyle.Space.x16)
-                        .transition(.opacity)
-                        .accessibilityIdentifier("chats.status")
-                }
                 notices
             }
         }
-        .animation(SharedStyle.Motion.bar, value: isWideWindow ? nil : subtitle)
     }
 
     @ViewBuilder private var notices: some View {

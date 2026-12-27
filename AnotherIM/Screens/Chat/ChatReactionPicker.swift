@@ -158,10 +158,11 @@ private extension ChatReactionPicker {
                 }
             }
             ForEach(emoji.count ..< Self.columns, id: \.self) { _ in
-                Color.clear.frame(maxWidth: .infinity)
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
             }
         }
-        .frame(height: SharedStyle.Size.reactionCell)
+        // as the quick line's
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     var toneMenu: some View {
@@ -228,12 +229,13 @@ private struct ChatReactionCell: View {
     let action: () -> Void
 
     @State private var isHovered = false
+    @ScaledMetric(relativeTo: .title2) private var height = SharedStyle.Size.reactionCell
 
     var body: some View {
         Button(action: action) {
             Text(emoji)
                 .font(SharedStyle.Fonts.title2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: max(height, SharedStyle.Size.reactionCell))
                 .background {
                     if isMine {
                         Circle().fill(SharedStyle.Colors.Elements.active.opacity(0.18))

@@ -496,6 +496,39 @@
         }
       }
     },
+    "Folder.sync.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is sent or read"
+          }
+        }
+      }
+    },
+    "Folder.sync.on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One list with this account"
+          }
+        }
+      }
+    },
+    "Folder.sync.switch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync folders"
+          }
+        }
+      }
+    },
     "SecretChat.accept" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

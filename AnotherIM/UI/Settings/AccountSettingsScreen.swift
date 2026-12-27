@@ -255,6 +255,17 @@ private extension AccountSettingsScreen {
                 }
             }
             HistorySyncRow(sync: env.historySync, account: account.bareJID)
+            if let isOn = viewModel.syncsFolders {
+                SettingsToggleRow(
+                    icon: .folders,
+                    title: String(localized: "Folder.sync.switch", defaultValue: "Sync folders"),
+                    subtitle: isOn
+                        ? String(localized: "Folder.sync.on", defaultValue: "One list with this account")
+                        : String(localized: "Folder.sync.off", defaultValue: "Nothing is sent or read"),
+                    isOn: Binding(get: { isOn }, set: { value in Task { await viewModel.setSyncsFolders(value) } })
+                )
+                .disabled(viewModel.isWorking)
+            }
         }
     }
 

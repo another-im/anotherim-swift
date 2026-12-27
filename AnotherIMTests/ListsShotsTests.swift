@@ -234,7 +234,7 @@ final class ListsShotsTests: XCTestCase {
     }
 
     /// light, dark, and light at the largest text
-    private func shoot(_ name: String, env: AppEnvironment, width: CGFloat = 402, prepare: (UIWindow) -> Void = { _ in }, @ViewBuilder _ screen: @escaping () -> some View) throws {
+    private func shoot(_ name: String, env: AppEnvironment, width: CGFloat = 402, height: CGFloat = 874, prepare: (UIWindow) -> Void = { _ in }, @ViewBuilder _ screen: @escaping () -> some View) throws {
         for (suffix, style, size) in [
             ("light", UIUserInterfaceStyle.light, DynamicTypeSize.large),
             ("dark", .dark, .large),
@@ -246,7 +246,7 @@ final class ListsShotsTests: XCTestCase {
                 .environment(\.dynamicTypeSize, size)
             let host = UIHostingController(rootView: root)
             host.overrideUserInterfaceStyle = style
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 874))
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
             window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
             window.rootViewController = host
             window.makeKeyAndVisible()
@@ -305,6 +305,21 @@ extension ListsShotsTests {
                 KitMenuPanel(entries: screen.folderMenu("all")) {}
             }
             .padding(40)
+        }
+    }
+
+    /// the account page's switch, on and off
+    func testTheFoldersAccounts() async throws {
+        let env = try await environment { frame in
+            "\(frame.module) \(frame.method)" == "setting get" ? "" : nil
+        }
+        let records = try await env.reloadAccounts()
+        let record = try XCTUnwrap(records.first)
+        let page = AccountSettingsViewModel(appEnv: env, account: record)
+        await page.activate()
+        for isOn in [true, false] {
+            await page.setSyncsFolders(isOn)
+            try shoot("folder-sync-\(isOn ? "on" : "off")", env: env, height: 1500) { AccountSettingsScreen(viewModel: page) }
         }
     }
 

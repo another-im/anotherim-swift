@@ -170,6 +170,12 @@ struct TackyWorkspaces: Equatable, Sendable {
 
 // MARK: - This device's copy and the accounts' ones
 
+/// why an account's folders and this device's are not one list
+enum FoldersApart: String {
+    /// the user's choice
+    case off
+}
+
 /// why a folder was not saved
 enum TackyWorkspacesError: LocalizedError {
     case tooLong
@@ -188,14 +194,33 @@ extension TackyAPI {
     /// copy lost to another device's write.
     static let foldersSetting = "anotherim_folders"
 
-    /// Read this device's copy, once.
+    /// The accounts kept apart, an installation setting: read with the folders.
+    static let foldersApartSetting = "anotherim_folders_apart"
+
+    /// Read this device's copy and the accounts kept apart from it, once.
     func readFolders() async throws {
         guard !sync.hasReadFolders else { return }
         let text = try await settingGet(Self.foldersSetting)
-        sync.takeReadFolders(TackyWorkspaces(text))
+        let apart = try? JSONValue.parse(try await settingGet(Self.foldersApartSetting))
+        sync.takeReadFolders(TackyWorkspaces(text), apart: (apart?.objectValue ?? [:]).compactMapValues { FoldersApart(rawValue: $0.stringValue) })
     }
 
-    /// Change the folders: kept here at once, then sent to every account in step; the others get them once they are.
+    func setFoldersApart(_ acc: String, _ apart: FoldersApart?) async {
+        if sync.setFoldersApart(acc, apart) { await keepFoldersApart() }
+    }
+
+    func keepFoldersApart() async {
+        await settingSet(Self.foldersApartSetting, value: JSONValue.object(sync.allFoldersApart.mapValues { .string($0.rawValue) }).serialized())
+    }
+
+    /// The user's choice for an account; on, the two lists are one from here on, on a device that only read them too.
+    func setFoldersSync(_ acc: String, on isOn: Bool) async throws {
+        try await readFolders()
+        await setFoldersApart(acc, isOn ? nil : .off)
+        if isOn { try await changeFolders { _ in } }
+    }
+
+    /// Change the folders: kept here at once, then sent to every account in step that syncs them; the others get them once they are.
     func changeFolders<Answer: Sendable>(_ change: @Sendable (inout TackyWorkspaces) throws -> Answer) async throws -> Answer {
         try await readFolders()
         let (answer, kept) = try sync.changeFolders { list in
@@ -221,7 +246,7 @@ extension TackyAPI {
 
     private func shareFolders() async {
         let list = sync.folders
-        for acc in sync.inStep {
+        for acc in sync.inStep where sync.foldersApart(acc) == nil {
             let copy = sync.value(acc, Self.workspacesKey).flatMap { TackyWorkspaces($0.value) } ?? TackyWorkspaces()
             guard list.isAhead(of: copy) else { continue }
             try? await syncSet(acc, key: Self.workspacesKey, value: list.published)

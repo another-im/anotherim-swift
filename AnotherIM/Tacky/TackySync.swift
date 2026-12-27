@@ -45,6 +45,8 @@ final class TackySyncCache: Sendable {
         /// This device's copy of the folders; `nil` until it made or changed one.
         var folders: TackyWorkspaces?
         var hasReadFolders = false
+        /// The accounts whose folders and this device's stay apart, by lowercased address; one not named here syncs them.
+        var foldersApart: [String: FoldersApart] = [:]
         /// Accounts read again after a `sync <Synced>`: before it a value written whole may undo another device's.
         var inStep: Set<String> = []
     }
@@ -161,13 +163,14 @@ final class TackySyncCache: Sendable {
 
     // MARK: The folders
 
-    /// This device's copy with every account's merged in.
+    /// This device's copy with that of every account that syncs them merged in.
     var folders: TackyWorkspaces {
         state.withLock { Self.folders($0) }
     }
 
     private static func folders(_ state: State) -> TackyWorkspaces {
         state.data.keys.sorted()
+            .filter { state.foldersApart[$0.lowercased()] == nil }
             .compactMap { state.data[$0]?[TackyAPI.workspacesKey].flatMap { TackyWorkspaces($0.value) } }
             .reduce(state.folders ?? TackyWorkspaces()) { $0.merged(with: $1) }
     }
@@ -180,11 +183,12 @@ final class TackySyncCache: Sendable {
         state.withLock { $0.folders != nil }
     }
 
-    func takeReadFolders(_ kept: TackyWorkspaces?) {
+    func takeReadFolders(_ kept: TackyWorkspaces?, apart: [String: FoldersApart]) {
         state.withLock { state in
             guard !state.hasReadFolders else { return }
             state.hasReadFolders = true
             state.folders = kept
+            state.foldersApart = apart
         }
     }
 
@@ -205,6 +209,22 @@ final class TackySyncCache: Sendable {
             guard list != state.folders else { return nil }
             state.folders = list
             return list.kept
+        }
+    }
+
+    func foldersApart(_ acc: String) -> FoldersApart? {
+        state.withLock { $0.foldersApart[acc.lowercased()] }
+    }
+
+    var allFoldersApart: [String: FoldersApart] {
+        state.withLock { $0.foldersApart }
+    }
+
+    /// Answers whether that changed it.
+    func setFoldersApart(_ acc: String, _ apart: FoldersApart?) -> Bool {
+        state.withLock { state in
+            defer { state.foldersApart[acc.lowercased()] = apart }
+            return state.foldersApart[acc.lowercased()] != apart
         }
     }
 
@@ -490,7 +510,7 @@ extension TackyAPI {
         TackyTypes.Tag(builtin: true, filter: TackyTypes.TagFilter(fromWire: .object(["kind": .string("muc")])), id: "groupchats", name: "Groups")
     ]
 
-    /// The built-in three, then the user's own (`workspaces`, the same value in every account's store) in this
+    /// The built-in three, then the user's own (`workspaces`, the same value in every account's store that syncs them) in this
     /// device's order.
     func tagsList() async throws -> [TackyTypes.Tag] {
         try? await readFolders()

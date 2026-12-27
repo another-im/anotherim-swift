@@ -43,6 +43,11 @@ extension XMPPRuntime {
 
         case .accountRemoved:
             api.sync.forget(acc)
+            if api.sync.setFoldersApart(acc, nil) {
+                let api = api
+                Task { await api.keepFoldersApart() }
+            }
+            return api.sync.hasReadFolders ? [foldersEvent(event.raw)] : []
 
         default:
             break
@@ -85,11 +90,28 @@ extension XMPPRuntime {
                 let api = api
                 Task { await api.settleFolders() }
             }
-            let active = api.sync.activeFolder ?? "all"
-            let tags = TackyAPI.builtinTags + TackyAPI.workspaceTags(api.sync.folders)
-            out.append(XMPPEvent(account: nil, kind: .tagsChanged(TackyTypes.TagsChangedEvent(active: active, tags: tags)), raw: raw))
+            if api.sync.hasReadFolders {
+                out.append(foldersEvent(raw))
+            } else {
+                // which accounts are kept apart is not known yet
+                Task {
+                    try? await api.readFolders()
+                    publish(foldersEvent(raw))
+                }
+            }
         }
         return out
+    }
+
+    private func foldersEvent(_ raw: TackyEvent) -> XMPPEvent {
+        let active = api.sync.activeFolder ?? "all"
+        let tags = TackyAPI.builtinTags + TackyAPI.workspaceTags(api.sync.folders)
+        return XMPPEvent(account: nil, kind: .tagsChanged(TackyTypes.TagsChangedEvent(active: active, tags: tags)), raw: raw)
+    }
+
+    func setFoldersSync(_ account: BareJID, on isOn: Bool) async throws {
+        defer { publish(foldersEvent(TackyEvent(module: "sync", name: "Folders", args: .object(["acc": .string(account.rawValue)])))) }
+        try await api.setFoldersSync(account.rawValue, on: isOn)
     }
 
     /// Read the account's store whole, off this actor; what changed is told.

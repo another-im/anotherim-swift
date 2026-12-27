@@ -60,6 +60,18 @@ final class KitMenuPlacementTests: XCTestCase {
         XCTAssertEqual(high.barOrigin, CGPoint(x: 12, y: 60))
     }
 
+    /// who saw a message, shorter or taller than the menu it opened from: by the message, over it or under it
+    func testALineOpenedOverTheRowStandsOnItStill() {
+        func grown(_ y: CGFloat, _ height: CGFloat) -> CGFloat {
+            KitMenuPlacement.grown(from: CGPoint(x: 12, y: y), panel: CGSize(width: 250, height: height), in: bounds, foot: 692).y
+        }
+        XCTAssertEqual(grown(332, 100), 592)
+        XCTAssertEqual(grown(332, 400), 292)
+        XCTAssertEqual(grown(332, 700), 60, "no higher than the room")
+        XCTAssertEqual(grown(708, 60), 708, "under the row it keeps its corner")
+        XCTAssertEqual(grown(708, 200), 600)
+    }
+
     /// at the pointer the reactions head the panel, one block kept in the window
     func testAtThePointerTheBarHeadsThePanel() {
         let place = KitMenuPlacement.place(pointer: CGPoint(x: 390, y: 700), panel: panel, bar: bar, in: bounds)

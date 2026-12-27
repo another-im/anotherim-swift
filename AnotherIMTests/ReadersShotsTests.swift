@@ -46,6 +46,7 @@ final class ReadersShotsTests: XCTestCase {
         try await shoot("\(platform)-menu-light", env: env, room: room, seen: seen, style: .light, opened: false)
         try await shoot("\(platform)-room-light", env: env, room: room, seen: seen, style: .light, opened: true)
         try await shoot("\(platform)-room-dark", env: env, room: room, seen: seen, style: .dark, opened: true)
+        try await shoot("\(platform)-foot-light", env: env, room: room, seen: seen, style: .light, opened: false, atFoot: true)
     }
 
     func testAListLongEnoughForTabs() async throws {
@@ -133,7 +134,7 @@ final class ReadersShotsTests: XCTestCase {
     }
 
     private func shoot(
-        _ name: String, env: AppEnvironment, room: RoomViewModel?, seen: ChatSeenBy, style: UIUserInterfaceStyle, opened: Bool
+        _ name: String, env: AppEnvironment, room: RoomViewModel?, seen: ChatSeenBy, style: UIUserInterfaceStyle, opened: Bool, atFoot: Bool = false
     ) async throws {
         let message = TackyMessage(.object([
             "timestamp": 1_000_000, "is_outgoing": true, "jid": .string(room == nil ? "owl@another.im" : roomJID),
@@ -151,11 +152,11 @@ final class ReadersShotsTests: XCTestCase {
             seenBy: { seen }, onOpenReader: room == nil ? nil : { _ in }
         )
         let size = SharedStyle.isMac ? CGSize(width: 1000, height: 700) : CGSize(width: 393, height: 852)
-        let source = SharedStyle.isMac ? CGRect(x: 560, y: 120, width: 360, height: 44) : CGRect(x: 60, y: 200, width: 320, height: 64)
+        let source = SharedStyle.isMac ? CGRect(x: 560, y: atFoot ? 640 : 120, width: 360, height: 44) : CGRect(x: 60, y: atFoot ? 700 : 200, width: 320, height: 64)
         let overlay = KitLiftOverlay(
             source: source,
             trailing: true,
-            pointer: SharedStyle.isMac ? CGPoint(x: 600, y: 150) : nil,
+            pointer: SharedStyle.isMac ? CGPoint(x: 600, y: source.midY) : nil,
             opened: opened ? KitMenuEntry.custom("views", AnyView(EmptyView())).id : nil,
             entries: row.menuEntries,
             onDismiss: {},
@@ -182,6 +183,12 @@ final class ReadersShotsTests: XCTestCase {
         window.makeKeyAndVisible()
         try await Task.sleep(for: .seconds(2))
         defer { window.isHidden = true }
+        if atFoot {
+            // opened by its line, from where the menu stood
+            try verifySpeaks()
+            XCTAssertTrue(try XCTUnwrap(host.view.spoken(seen.title)).accessibilityActivate())
+            try await Task.sleep(for: .seconds(1))
+        }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }

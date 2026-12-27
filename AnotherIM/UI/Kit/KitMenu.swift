@@ -67,6 +67,7 @@ struct KitMenuPanel: View {
 
     var body: some View {
         let shown = expanded.map { id in entries.filter { $0.id == id } } ?? path.last?.children ?? entries
+        let hasTick = shown.contains { if case .item(let item) = $0 { item.isChecked } else { false } }
         ScrollView {
             VStack(spacing: 0) {
                 if let parent = path.last, expanded == nil {
@@ -75,7 +76,7 @@ struct KitMenuPanel: View {
                 }
                 ForEach(shown) { entry in
                     switch entry {
-                    case .item(let item): row(item)
+                    case .item(let item): row(item, hasTick: hasTick)
                     case .separator: separator
                     case .note(_, let text): KitMenuNote(text: text)
                     case .custom(_, let view): view.environment(\.kitMenuExpand, expander(entry.id))
@@ -177,14 +178,16 @@ struct KitMenuPanel: View {
         KitMenuSeparator()
     }
 
-    private func row(_ item: KitMenuItem) -> some View {
+    /// a tick on one line makes room for it on all
+    private func row(_ item: KitMenuItem, hasTick: Bool) -> some View {
         Button {
             act(item)
         } label: {
             HStack(spacing: SharedStyle.Space.x12) {
-                if item.isChecked {
+                if hasTick {
                     Image(systemName: "checkmark")
                         .font(SharedStyle.Fonts.body.weight(.semibold))
+                        .opacity(item.isChecked ? 1 : 0)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.title)
@@ -461,10 +464,11 @@ enum KitMenuPlacement {
         return Result(sourceShift: 0, panelOrigin: CGPoint(x: corner.x, y: corner.y + head), barOrigin: head > 0 ? corner : .zero)
     }
 
-    /// a panel grown where it stood, its line expanded: it keeps its corner and grows down, going up only as far as
-    /// the room under it lacks, so the lines it kept do not jump and the row by it does not move
-    static func grown(from origin: CGPoint, panel: CGSize, in bounds: CGRect) -> CGPoint {
-        CGPoint(x: origin.x, y: max(bounds.minY, min(origin.y, bounds.maxY - panel.height)))
+    /// a panel sized anew where it stood, its line expanded: it keeps its corner and grows down, going up only as far
+    /// as the room under it lacks, and the row by it does not move; one that stood over `foot`, the row's head or the
+    /// pointer, stands on it still
+    static func grown(from origin: CGPoint, panel: CGSize, in bounds: CGRect, foot: CGFloat = -.infinity) -> CGPoint {
+        CGPoint(x: origin.x, y: max(bounds.minY, min(origin.y < foot ? foot - panel.height : origin.y, bounds.maxY - panel.height)))
     }
 }
 
@@ -600,7 +604,8 @@ struct KitLiftOverlay<Lifted: View>: View {
             )
         }
         var place = locked
-        place.panelOrigin = KitMenuPlacement.grown(from: locked.panelOrigin, panel: panelSize, in: bounds)
+        let foot = pointer?.y ?? source.minY + locked.sourceShift - SharedStyle.Space.x8
+        place.panelOrigin = KitMenuPlacement.grown(from: locked.panelOrigin, panel: panelSize, in: bounds, foot: foot)
         return place
     }
 

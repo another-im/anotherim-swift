@@ -55,5 +55,11 @@ final class KitHoldAnchorTests: XCTestCase {
         XCTAssertTrue(hold.gestureRecognizer(hold, shouldBeRequiredToFailBy: added(UILongPressGestureRecognizer(), to: text)), "the text's selection")
         XCTAssertFalse(hold.gestureRecognizer(hold, shouldBeRequiredToFailBy: added(UIPanGestureRecognizer(), to: text)), "the swipe to reply")
         XCTAssertFalse(hold.gestureRecognizer(hold, shouldBeRequiredToFailBy: added(UITapGestureRecognizer(), to: other)), "another row")
+        let screen = UIView(frame: window.bounds)
+        window.addSubview(screen)
+        screen.addSubview(cell)
+        XCTAssertTrue(hold.gestureRecognizer(hold, shouldBeRequiredToFailBy: added(UITapGestureRecognizer(), to: screen)), "the screen's tap, which puts the keyboard away")
+        XCTAssertFalse(hold.gestureRecognizer(hold, shouldBeRequiredToFailBy: added(UILongPressGestureRecognizer(), to: screen)), "the screen's other gestures")
+        XCTAssertFalse(hold.gestureRecognizer(hold, shouldBeRequiredToFailBy: added(UITapGestureRecognizer(), to: window)), "the window's")
     }
 }

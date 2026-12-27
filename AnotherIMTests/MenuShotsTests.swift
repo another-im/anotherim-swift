@@ -88,6 +88,17 @@ final class MenuShotsTests: XCTestCase {
         }
     }
 
+    /// a submenu with a tick: its lines stand one under another
+    func testTheTicks() async throws {
+        guard case .item(let notify) = try XCTUnwrap(ChatNotifyMenu.entries(level: .mentions, isRoom: true, end: nil) { _ in }.first) else { return XCTFail("no submenu") }
+        for (name, style, size) in [("light", UIUserInterfaceStyle.light, DynamicTypeSize.large), ("dark", .dark, .large), ("largest", .light, .accessibility5)] {
+            let window = try show(AnyView(KitMenuPanel(entries: notify.children, maxWidth: 380) {}.environment(\.dynamicTypeSize, size)), style: style)
+            try await Task.sleep(for: .seconds(1))
+            try draw("ticks-\(name)", window: window)
+            window.isHidden = true
+        }
+    }
+
     // MARK: - Drawing
 
     private func message(

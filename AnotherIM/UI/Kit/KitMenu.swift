@@ -461,10 +461,11 @@ enum KitMenuPlacement {
         return Result(sourceShift: 0, panelOrigin: CGPoint(x: corner.x, y: corner.y + head), barOrigin: head > 0 ? corner : .zero)
     }
 
-    /// a panel grown where it stood, its line expanded: it keeps its corner and grows down, going up only as far as
-    /// the room under it lacks, so the lines it kept do not jump and the row by it does not move
-    static func grown(from origin: CGPoint, panel: CGSize, in bounds: CGRect) -> CGPoint {
-        CGPoint(x: origin.x, y: max(bounds.minY, min(origin.y, bounds.maxY - panel.height)))
+    /// a panel sized anew where it stood, its line expanded: it keeps its corner and grows down, going up only as far
+    /// as the room under it lacks, and the row by it does not move; one that stood over `foot`, the row's head or the
+    /// pointer, stands on it still
+    static func grown(from origin: CGPoint, panel: CGSize, in bounds: CGRect, foot: CGFloat = -.infinity) -> CGPoint {
+        CGPoint(x: origin.x, y: max(bounds.minY, min(origin.y < foot ? foot - panel.height : origin.y, bounds.maxY - panel.height)))
     }
 }
 
@@ -600,7 +601,8 @@ struct KitLiftOverlay<Lifted: View>: View {
             )
         }
         var place = locked
-        place.panelOrigin = KitMenuPlacement.grown(from: locked.panelOrigin, panel: panelSize, in: bounds)
+        let foot = pointer?.y ?? source.minY + locked.sourceShift - SharedStyle.Space.x8
+        place.panelOrigin = KitMenuPlacement.grown(from: locked.panelOrigin, panel: panelSize, in: bounds, foot: foot)
         return place
     }
 

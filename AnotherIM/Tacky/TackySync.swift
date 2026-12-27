@@ -42,6 +42,11 @@ final class TackySyncCache: Sendable {
         var secret: [String: Set<String>] = [:]
         /// This device's active folder, once read or chosen (`nil`: not read yet).
         var activeFolder: String?
+        /// This device's copy of the folders; `nil` until it made or changed one.
+        var folders: TackyWorkspaces?
+        var hasReadFolders = false
+        /// Accounts read again after a `sync <Synced>`: before it a value written whole may undo another device's.
+        var inStep: Set<String> = []
     }
 
     private let state = Mutex(State())
@@ -61,13 +66,6 @@ final class TackySyncCache: Sendable {
 
     func isLoaded(_ acc: String) -> Bool {
         state.withLock { $0.loaded.contains(acc) }
-    }
-
-    /// One key's value in every account that holds it, by account.
-    func values(of key: String) -> [Value] {
-        state.withLock { state in
-            state.data.keys.sorted().compactMap { state.data[$0]?[key] }
-        }
     }
 
     /// A change told by `sync <Changed>` or written here: `nil` deletes.
@@ -146,6 +144,7 @@ final class TackySyncCache: Sendable {
             state.changedAt[acc] = nil
             state.reads[acc] = nil
             state.secret[acc] = nil
+            state.inStep.remove(acc)
         }
     }
 
@@ -158,6 +157,65 @@ final class TackySyncCache: Sendable {
     var activeFolder: String? {
         get { state.withLock { $0.activeFolder } }
         set { state.withLock { $0.activeFolder = newValue } }
+    }
+
+    // MARK: The folders
+
+    /// This device's copy with every account's merged in.
+    var folders: TackyWorkspaces {
+        state.withLock { Self.folders($0) }
+    }
+
+    private static func folders(_ state: State) -> TackyWorkspaces {
+        state.data.keys.sorted()
+            .compactMap { state.data[$0]?[TackyAPI.workspacesKey].flatMap { TackyWorkspaces($0.value) } }
+            .reduce(state.folders ?? TackyWorkspaces()) { $0.merged(with: $1) }
+    }
+
+    var hasReadFolders: Bool {
+        state.withLock { $0.hasReadFolders }
+    }
+
+    var hasOwnFolders: Bool {
+        state.withLock { $0.folders != nil }
+    }
+
+    func takeReadFolders(_ kept: TackyWorkspaces?) {
+        state.withLock { state in
+            guard !state.hasReadFolders else { return }
+            state.hasReadFolders = true
+            state.folders = kept
+        }
+    }
+
+    /// A change of the folders, kept as this device's copy; one that throws changes nothing. Answers the copy's text.
+    func changeFolders<Answer: Sendable>(_ change: @Sendable (inout TackyWorkspaces) throws -> Answer) throws -> (answer: Answer, kept: String) {
+        try state.withLock { state in
+            var list = Self.folders(state)
+            let answer = try change(&list)
+            state.folders = list
+            return (answer, list.kept)
+        }
+    }
+
+    /// The accounts' copies taken into this device's; its text when that changed it.
+    func settleFolders() -> String? {
+        state.withLock { state in
+            let list = Self.folders(state)
+            guard list != state.folders else { return nil }
+            state.folders = list
+            return list.kept
+        }
+    }
+
+    var inStep: [String] {
+        state.withLock { $0.inStep.sorted() }
+    }
+
+    func noteInStep(_ acc: String) {
+        state.withLock { state in
+            if state.loaded.contains(acc) { state.inStep.insert(acc) }
+        }
     }
 
     /// A secret chat (OTR, MTProto) seen in the chat list.
@@ -432,38 +490,17 @@ extension TackyAPI {
         TackyTypes.Tag(builtin: true, filter: TackyTypes.TagFilter(fromWire: .object(["kind": .string("muc")])), id: "groupchats", name: "Groups")
     ]
 
-    /// The built-in three, then the workspaces the account's devices keep
-    /// (`workspaces`, the same value in every account's store; the newest
-    /// record of each id wins across the accounts read).
+    /// The built-in three, then the user's own (`workspaces`, the same value in every account's store) in this
+    /// device's order.
     func tagsList() async throws -> [TackyTypes.Tag] {
-        Self.builtinTags + Self.workspaceTags(sync.values(of: Self.workspacesKey))
+        try? await readFolders()
+        return Self.builtinTags + Self.workspaceTags(sync.folders)
     }
 
-    static func workspaceTags(_ values: [TackySyncCache.Value]) -> [TackyTypes.Tag] {
-        var order: [String] = []
-        var newest: [String: (ts: Double, tag: TackyTypes.Tag)] = [:]
-        var removed: [String: Double] = [:]
-        for value in values {
-            guard let parsed = try? JSONValue.parse(value.value) else { continue }
-            for gone in parsed["removed"].arrayValue {
-                let id = gone["id"].stringValue
-                removed[id] = max(removed[id] ?? 0, gone["ts"].double ?? 0)
-            }
-            for record in parsed["workspaces"].arrayValue {
-                let id = record["id"].stringValue
-                guard !id.isEmpty, !builtinTags.contains(where: { $0.id == id }) else { continue }
-                let ts = record["ts"].double ?? 0
-                if newest[id] == nil { order.append(id) }
-                if ts >= newest[id]?.ts ?? -1 {
-                    let tag = TackyTypes.Tag(builtin: false, filter: TackyTypes.TagFilter(fromWire: record["filter"]), id: id, name: record["name"].stringValue)
-                    newest[id] = (ts, tag)
-                }
-            }
-        }
-        return order.compactMap { id in
-            guard let kept = newest[id], kept.ts > removed[id] ?? -1 else { return nil }
-            return kept.tag
-        }
+    static func workspaceTags(_ list: TackyWorkspaces) -> [TackyTypes.Tag] {
+        list.records
+            .filter { record in !record.isPlainDefault && !builtinTags.contains { $0.id == record.id } }
+            .map { TackyTypes.Tag(builtin: false, filter: TackyTypes.TagFilter(fromWire: $0.filter), id: $0.id, name: $0.name) }
     }
 
     /// This device's active folder (`all` until one is chosen).

@@ -14,6 +14,8 @@ struct KitTabs<ID: Hashable>: View {
     @Binding var selection: ID
     var isUnderlined = false
     var onReselect: (ID) -> Void = { _ in }
+    /// a tab's own menu on a hold, the Mac's right click
+    var menu: ((ID) -> [KitMenuEntry])?
 
     @Namespace private var underline
 
@@ -38,7 +40,15 @@ struct KitTabs<ID: Hashable>: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func button(_ tab: Tab) -> some View {
+    @ViewBuilder private func button(_ tab: Tab) -> some View {
+        if let menu {
+            face(tab).kitHoldMenu { menu(tab.id) }
+        } else {
+            face(tab)
+        }
+    }
+
+    private func face(_ tab: Tab) -> some View {
         let isSelected = tab.id == selection
         return Button {
             if isSelected {

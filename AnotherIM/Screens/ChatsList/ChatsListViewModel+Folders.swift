@@ -1,0 +1,68 @@
+import Foundation
+
+/// The user's own folders made, changed, put in order and deleted; the built-in three are nobody's to change.
+extension ChatsListViewModel {
+    var ownFolders: [ChatListFolder] {
+        folders.filter { !$0.builtin }
+    }
+
+    /// a folder picked from outside the list: an open search, which looks past the folders, gives way to it
+    func openFolder(_ id: String) {
+        searchString = ""
+        isSearchOpen = false
+        selectFolder(id)
+    }
+
+    func rules(ofFolder id: String) -> ChatFolderRules {
+        let record = (try? appEnv.api())?.sync.folders.records.first { $0.id == id }
+        return record.map { ChatFolderRules($0.filter) } ?? ChatFolderRules()
+    }
+
+    /// Make a folder, in front once made, or change the one `id` names.
+    func saveFolder(id: String?, name: String, rules: ChatFolderRules) async throws {
+        let filter = rules.filter
+        let saved = try await appEnv.api().changeFolders { list in
+            guard let saved = list.save(id: id, name: name, filter: filter) else { throw TackyWorkspacesError.gone }
+            return saved
+        }
+        await loadFolders()
+        if id == nil { selectFolder(saved) }
+    }
+
+    func deleteFolder(_ id: String) async throws {
+        try await appEnv.api().changeFolders { $0.remove(id) }
+        if activeFolderID == id { selectFolder(ChatListFolder.allID) }
+        await loadFolders()
+    }
+
+    /// The own folders in this order, drawn at once; the order is this device's alone, as in anotherim-js.
+    func orderFolders(_ ids: [String]) async throws {
+        let own = ownFolders
+        folders = folders.filter(\.builtin) + ids.compactMap { id in own.first { $0.id == id } }
+        defer { Task { await loadFolders() } }
+        try await appEnv.api().changeFolders { $0.order(ids) }
+    }
+
+    // MARK: - What a folder can name
+
+    var folderAccounts: [String] {
+        allChats.keys.map { $0.rawValue.lowercased() }.sorted()
+    }
+
+    /// the contact groups of every account's chats and contacts
+    var folderGroups: [String] {
+        Set(allChats.values.flatMap { $0.values.flatMap { $0.entry.raw["groups"].stringArray } })
+            .filter { !$0.isEmpty }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// every account's chats, by name (anotherim-js's candidates: listed, no private chats of a room)
+    var folderChats: [ChatListItem] {
+        allChats.values
+            .flatMap { $0.values.filter { ChatsListViewModel.isListed($0.entry) && !$0.entry.isPrivateInRoom } }
+            .sorted { one, two in
+                let order = one.displayName.localizedStandardCompare(two.displayName)
+                return order == .orderedSame ? one.id < two.id : order == .orderedAscending
+            }
+    }
+}

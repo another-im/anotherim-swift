@@ -1,0 +1,151 @@
+import SwiftUI
+
+/// The folders' sheets over the chat list: every folder, or one made or changed.
+enum ChatFolderSheet: Identifiable {
+    case list
+    case editor(ChatListFolder?)
+
+    var id: String {
+        switch self {
+        case .list: "list"
+        case .editor(let folder): "editor." + (folder?.id ?? "")
+        }
+    }
+
+    @MainActor @ViewBuilder
+    func screen(_ viewModel: ChatsListViewModel) -> some View {
+        switch self {
+        case .list: ChatFoldersList(viewModel: viewModel)
+        case .editor(let folder): ChatFolderEditor(viewModel: viewModel, folder: folder)
+        }
+    }
+}
+
+/// The menu of the Chats tab held in the tab bar or the rail: the strip's folders, the open one ticked, then the way
+/// to their list.
+enum ChatFolderMenu {
+    static func entries(_ folders: [ChatListFolder], active: String, onSelect: @escaping (String) -> Void, onEdit: @escaping () -> Void) -> [KitMenuEntry] {
+        folders.map { folder in
+            .item(KitMenuItem(id: "folder." + folder.id, title: folder.title, isChecked: folder.id == active) { onSelect(folder.id) })
+        } + [.separator("folders"), editItem(onEdit)]
+    }
+
+    static func editItem(_ action: @escaping () -> Void) -> KitMenuEntry {
+        .item(KitMenuItem(id: "folders.edit", title: String(localized: "Folder.menu.list", defaultValue: "Edit folders…"), systemImage: "folder", action: action))
+    }
+}
+
+/// The user's folders in the strip's order: a row opens one, New folder… makes one; Edit puts them in order and
+/// deletes.
+struct ChatFoldersList: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var viewModel: ChatsListViewModel
+    @State private var editMode: EditMode
+    @State private var editor: ChatFolderSheet?
+    @State private var deletedFolder: ChatListFolder?
+    @State private var errorMessage: String?
+
+    init(viewModel: ChatsListViewModel, isEditing: Bool = false) {
+        self.viewModel = viewModel
+        _editMode = State(initialValue: isEditing ? .active : .inactive)
+    }
+
+    var body: some View {
+        let folders = viewModel.ownFolders
+        KitForm {
+            KitSection(note: String(localized: "Folder.list.note", defaultValue: "Folders are the same on all your devices, their order is this device’s own")) {
+                ForEach(folders) { folder in
+                    KitNavigationRow {
+                        editor = .editor(folder)
+                    } label: {
+                        KitRow(folder.name, showsChevron: !editMode.isEditing)
+                    }
+                    .disabled(editMode.isEditing)
+                }
+                .onMove(perform: move)
+                .onDelete { offsets in deletedFolder = offsets.first.map { folders[$0] } }
+                KitActionRow(title: String(localized: "Folder.menu.new", defaultValue: "New folder…")) {
+                    editor = .editor(nil)
+                }
+            }
+            if let errorMessage {
+                Section { KitFormError(text: errorMessage) }
+            }
+        }
+        .environment(\.editMode, $editMode)
+        .scrollContentBackground(.hidden)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .kitSheetBar(String(localized: "Folder.list.title", defaultValue: "Folders"), close: { dismiss() }, trailing: {
+            if !folders.isEmpty {
+                KitBarTextButton(
+                    title: editMode.isEditing ? String(localized: "Folder.done", defaultValue: "Done") : String(localized: "Folder.list.edit", defaultValue: "Edit"),
+                    isProminent: editMode.isEditing
+                ) {
+                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                }
+            }
+        })
+        .sharedSheet(item: $editor) { $0.screen(viewModel) }
+        .folderDeletion($deletedFolder, viewModel: viewModel)
+    }
+
+    private func move(_ from: IndexSet, _ to: Int) {
+        var ids = viewModel.ownFolders.map(\.id)
+        ids.move(fromOffsets: from, toOffset: to)
+        Task {
+            do {
+                try await viewModel.orderFolders(ids)
+                errorMessage = nil
+            } catch {
+                errorMessage = XMPPError.from(error).message
+            }
+        }
+    }
+}
+
+extension View {
+    /// Delete asked first, then done; what went wrong said after.
+    func folderDeletion(_ folder: Binding<ChatListFolder?>, viewModel: ChatsListViewModel, onDeleted: @escaping () -> Void = {}) -> some View {
+        modifier(ChatFolderDeletion(folder: folder, viewModel: viewModel, onDeleted: onDeleted))
+    }
+}
+
+private struct ChatFolderDeletion: ViewModifier {
+    @Binding var folder: ChatListFolder?
+    let viewModel: ChatsListViewModel
+    let onDeleted: () -> Void
+    @State private var errorMessage: String?
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                folder.map { String(localized: "Folder.delete.title", defaultValue: "Delete \($0.name)?") } ?? "",
+                isPresented: Binding(get: { folder != nil }, set: { if !$0 { folder = nil } }),
+                presenting: folder
+            ) { folder in
+                Button(String(localized: .globalCancel), role: .cancel) {}
+                Button(String(localized: "Folder.delete.confirm", defaultValue: "Delete"), role: .destructive) { delete(folder) }
+            } message: { _ in
+                Text(String(localized: "Folder.delete.message", defaultValue: "Its chats stay where they are"))
+            }
+            .alert(
+                String(localized: .globalError),
+                isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
+            ) {
+                Button(.globalOk, role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+    }
+
+    private func delete(_ folder: ChatListFolder) {
+        Task {
+            do {
+                try await viewModel.deleteFolder(folder.id)
+                onDeleted()
+            } catch {
+                errorMessage = XMPPError.from(error).message
+            }
+        }
+    }
+}

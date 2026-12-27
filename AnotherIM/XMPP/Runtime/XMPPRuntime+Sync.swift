@@ -36,7 +36,7 @@ extension XMPPRuntime {
             moveHiddenNick(acc, from: from, to: to)
 
         case .syncSynced:
-            loadSync(account)
+            loadSync(account, inStep: true)
 
         case .connectionState(.ready):
             if !api.sync.isLoaded(acc) { loadSync(account) }
@@ -81,19 +81,26 @@ extension XMPPRuntime {
             }
         }
         if folders {
+            if remote {
+                let api = api
+                Task { await api.settleFolders() }
+            }
             let active = api.sync.activeFolder ?? "all"
-            let tags = TackyAPI.builtinTags + TackyAPI.workspaceTags(api.sync.values(of: TackyAPI.workspacesKey))
+            let tags = TackyAPI.builtinTags + TackyAPI.workspaceTags(api.sync.folders)
             out.append(XMPPEvent(account: nil, kind: .tagsChanged(TackyTypes.TagsChangedEvent(active: active, tags: tags)), raw: raw))
         }
         return out
     }
 
     /// Read the account's store whole, off this actor; what changed is told.
-    private func loadSync(_ account: BareJID) {
+    private func loadSync(_ account: BareJID, inStep: Bool = false) {
         let api = api
         Task { [weak self] in
-            guard let keys = await api.syncLoad(account.rawValue), !keys.isEmpty else { return }
-            await self?.tellLoaded(account, keys: keys)
+            try? await api.readFolders()
+            guard let keys = await api.syncLoad(account.rawValue) else { return }
+            if inStep { api.sync.noteInStep(account.rawValue) }
+            if !keys.isEmpty { await self?.tellLoaded(account, keys: keys) }
+            if inStep { await api.settleFolders() }
         }
     }
 

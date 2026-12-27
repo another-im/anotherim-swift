@@ -36,7 +36,7 @@ struct VerifyOwnDevice: View {
                 outcome: Self.outcome(session),
                 error: work.error,
                 isWorking: work.isBusy,
-                isCompared: way != .code,
+                isWhole: way != .code || !draft.paste.isOpen,
                 actions: actions,
                 closeTitle: shown.isRunning ? String(localized: .globalCancel) : String(localized: "OwnVerify.close", defaultValue: "Close"),
                 onClose: close
@@ -89,6 +89,9 @@ struct VerifyOwnDevice: View {
 
     // MARK: The ways
 
+    /// what a verified device gets, whichever way it is compared
+    private static var consequence: String { String(localized: "OwnVerify.consequence", defaultValue: "Verified devices share history and settings") }
+
     /// who started waits for the other device to be opened; the one that answers only waits for the keys to cross
     static func waitingTitle(role: String) -> String {
         role == "responder"
@@ -98,7 +101,7 @@ struct VerifyOwnDevice: View {
 
     @ViewBuilder private var emojiSection: some View {
         if session.state != "waiting" {
-            KitSection {
+            KitSection(note: Self.consequence) {
                 VerifyEmojiGrid(emoji: session.emoji, names: session.names)
             }
         }
@@ -107,7 +110,7 @@ struct VerifyOwnDevice: View {
 
     @ViewBuilder private var codeSection: some View {
         if let image = VerifyCodeImage.image(session.uri) {
-            KitSection { VerifyCodeImage(image: image) }
+            KitSection(note: Self.consequence) { VerifyCodeImage(image: image) }
         }
         if draft.paste.isOpen {
             KitSection {
@@ -121,7 +124,7 @@ struct VerifyOwnDevice: View {
             OMEMOFingerprintView(fingerprint: OMEMOFingerprint.normalized(session.ownFingerprint))
                 .accessibilityValue(OMEMOFingerprint.spaced(session.ownFingerprint))
         }
-        KitSection(title: shown.deviceName) {
+        KitSection(title: shown.deviceName, note: Self.consequence) {
             OMEMOFingerprintView(fingerprint: OMEMOFingerprint.normalized(session.fingerprint))
                 .accessibilityValue(OMEMOFingerprint.spaced(session.fingerprint))
         }

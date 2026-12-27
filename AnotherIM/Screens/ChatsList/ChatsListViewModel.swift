@@ -76,7 +76,7 @@ final class ChatsListViewModel: ObservableObject {
     @Published var isSearchOpen = false
     /// The folders over the list (`tags list`, Telegram's folders): the
     /// three built-in ones, then the user's own, synced across devices.
-    @Published private(set) var folders: [ChatListFolder] = ChatListFolder.builtIn
+    @Published var folders: [ChatListFolder] = ChatListFolder.builtIn
     /// The folder drawn, this device's (`tags active`); a search ignores it.
     @Published private(set) var activeFolderID = ChatListFolder.allID
     /// Per folder, how many of its chats have something unread that alerts.
@@ -111,10 +111,10 @@ final class ChatsListViewModel: ObservableObject {
         case cleared(jid: String)
     }
 
-    private let appEnv: AppEnvironment
+    let appEnv: AppEnvironment
     /// Every row the backend gave, per account, unsorted and unfiltered:
     /// a row the list does not draw (`isListed`) is kept all the same.
-    private var allChats: [BareJID: [String: ChatListItem]] = [:]
+    private(set) var allChats: [BareJID: [String: ChatListItem]] = [:]
     /// published: a contact's row stays when blocked, only its mark changes
     @Published private var blockedJIDs: [BareJID: Set<String>] = [:]
     private var enabledOwners: Set<BareJID> = []
@@ -1035,6 +1035,14 @@ extension ChatsListViewModel {
         Task { try? await api.tagsSelect(id) }
     }
 
+    /// The folders as the backend keeps them; a backend that answers none
+    /// (no tags module) leaves the built-in three.
+    func loadFolders() async {
+        guard let api = try? appEnv.api(), let tags = try? await api.tagsList(), !tags.isEmpty else { return }
+        let active = (try? await api.tagsActive()) ?? activeFolderID
+        takeFolders(tags, active: active)
+    }
+
     /// The name and address of the chat a found message sits in, as its row would draw them.
     func chat(of hit: ChatListMessageHit) -> (entry: ChatEntry?, name: String) {
         let rows = allChats[hit.owner] ?? [:]
@@ -1047,14 +1055,6 @@ extension ChatsListViewModel {
 }
 
 private extension ChatsListViewModel {
-    /// The folders as the backend keeps them; a backend that answers none
-    /// (no tags module) leaves the built-in three.
-    func loadFolders() async {
-        guard let api = try? appEnv.api(), let tags = try? await api.tagsList(), !tags.isEmpty else { return }
-        let active = (try? await api.tagsActive()) ?? activeFolderID
-        takeFolders(tags, active: active)
-    }
-
     /// The folders and the active one, from `tags list` or `tags Changed`,
     /// each with its filter; a folder gone (removed on another device) falls back to All.
     func takeFolders(_ tags: [TackyTypes.Tag], active: String) {

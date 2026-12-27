@@ -22,6 +22,15 @@ final class KitMenuPlacementTests: XCTestCase {
         )
     }
 
+    /// a bar's tab, its foot under the room's: the room taken with the tab leaves it still, the menu right over it
+    func testATabOfABarDoesNotMove() {
+        let tab = CGRect(x: 48, y: 760, width: 76, height: 56)
+        XCTAssertEqual(
+            KitMenuPlacement.place(source: tab, panel: panel, in: bounds.union(tab), trailing: false),
+            .init(sourceShift: 0, panelOrigin: CGPoint(x: 48, y: 452))
+        )
+    }
+
     /// a message past the room's foot goes up until the menu fits under it
     func testAMessagePastTheFootRisesForTheMenuUnderIt() {
         let past = CGRect(x: 100, y: 740, width: 280, height: 76)

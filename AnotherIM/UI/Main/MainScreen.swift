@@ -48,6 +48,7 @@ struct MainScreen: View {
     @State private var searchRequests = 0
     /// The rail's or the tab bar's selected item clicked again so far, per tab, for its list (`listTopRequests`).
     @State private var listTopRequests: [MainTab: Int] = [:]
+    @State private var showsFolders = false
     @Environment(\.callBarShown) private var callBarShown
 
     init(appEnv: AppEnvironment) {
@@ -77,7 +78,8 @@ struct MainScreen: View {
                         chats: models.chats,
                         calls: models.calls,
                         topRoom: titlebarRoom,
-                        onReselect: reselect
+                        onReselect: reselect,
+                        chatsMenu: chatsMenu
                     )
                     .frame(width: Self.railWidth)
                     PaneSeparator()
@@ -90,7 +92,8 @@ struct MainScreen: View {
                         calls: models.calls,
                         settings: models.settings,
                         listTopRequests: listTopRequests,
-                        onReselect: reselect
+                        onReselect: reselect,
+                        chatsMenu: chatsMenu
                     )
                     .xmppLinks(.main)
                     .noticeTaps()
@@ -166,6 +169,9 @@ struct MainScreen: View {
                 stepChat: isWide ? stepChat : nil
             ))
         }
+        .sharedSheet(isPresented: $showsFolders) {
+            ChatFoldersList(viewModel: models.chats)
+        }
         // The list and the calls follow their events from the first draw
         // on: both badges count while another tab is up.
         .task {
@@ -235,6 +241,14 @@ struct MainScreen: View {
 extension MainScreen {
     private func reselect(_ tab: MainTab) {
         listTopRequests[tab, default: 0] &+= 1
+    }
+
+    /// the Chats tab held: a folder picked brings the chats up with it
+    private func chatsMenu(_ folders: [ChatListFolder], active: String) -> [KitMenuEntry] {
+        ChatFolderMenu.entries(folders, active: active, onSelect: { id in
+            selectedTab = .chats
+            models.chats.openFolder(id)
+        }, onEdit: { showsFolders = true })
     }
 
     /// The chat `delta` rows from the one in the pane opened there, as a

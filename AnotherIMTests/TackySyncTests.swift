@@ -55,15 +55,15 @@ final class TackySyncTests: XCTestCase {
         XCTAssertTrue(cache.isSecret(acc, chat: "x@y"))
     }
 
-    func testWorkspacesMergePerWorkspaceAcrossTheAccounts() {
+    func testWorkspacesMergePerWorkspaceAcrossTheAccounts() throws {
         let older = #"{"workspaces":[{"id":"w1","name":"Old","ts":1,"filter":{}},{"id":"w2","name":"Two","ts":1,"filter":{"kind":"muc"}}],"removed":[]}"#
         let newer = #"{"workspaces":[{"id":"w1","name":"New","ts":5,"filter":{}}],"removed":[{"id":"w2","ts":3}]}"#
-        let tags = TackyAPI.workspaceTags([.init(value: older, ts: 1), .init(value: newer, ts: 2)])
+        let tags = TackyAPI.workspaceTags(try XCTUnwrap(TackyWorkspaces(older)).merged(with: XCTUnwrap(TackyWorkspaces(newer)), now: Date(timeIntervalSince1970: 0)))
         XCTAssertEqual(tags.map(\.id), ["w1"], "w2 removed after its last change")
         XCTAssertEqual(tags.first?.name, "New")
         XCTAssertFalse(tags.first?.builtin ?? true)
         // A built-in id is never taken from the store.
-        let shadow = TackyAPI.workspaceTags([.init(value: #"{"workspaces":[{"id":"all","name":"Mine","ts":1}]}"#, ts: 1)])
+        let shadow = TackyAPI.workspaceTags(try XCTUnwrap(TackyWorkspaces(#"{"workspaces":[{"id":"all","name":"Mine","ts":1}]}"#)))
         XCTAssertTrue(shadow.isEmpty)
     }
 

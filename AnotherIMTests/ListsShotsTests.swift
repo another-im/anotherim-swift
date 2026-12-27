@@ -262,6 +262,91 @@ final class ListsShotsTests: XCTestCase {
 }
 
 extension ListsShotsTests {
+    /// the folders' list, resting and in Edit, a folder's form, new and full, its picker, and a tab's menu
+    func testTheFolders() async throws {
+        let store = FakeSyncStore([TackyAPI.workspacesKey: #"""
+        {"workspaces":[{"id":"a","name":"Family","ts":1,"filter":{"groups":["Family"]}},{"id":"b","name":"Work","ts":1,"filter":{\#
+        "types":["people","groups"],"accounts":["me@example.org"],"domains":["*.work.example"],"chats":["ann@example.org","gone@example.org"],\#
+        "skip_types":["bots"],"exclude":["team@conference.example.org"],"muted":false,"kind":"muc"}},{"id":"c","name":"Telegram","ts":1,"filter":{"domains":["telegram.example.org"]}}]}
+        """#])
+        let ann: JSONValue = ["jid": "ann@example.org", "name": "Ann", "last_activity": 9, "groups": ["Family", "Friends"]]
+        let team: JSONValue = ["jid": "team@conference.example.org?join", "name": "Team", "last_activity": 8, "groupchat": true, "kind": "muc"]
+        let rows = JSONValue.array(UIShotsTests.chatRows().map(\.raw) + [ann, team])
+        let env = try await environment { frame in
+            store.reply(frame) ?? ("\(frame.module) \(frame.method)" == "chatlist get" ? rows : nil)
+        }
+        let model = ChatsListViewModel(appEnv: env)
+        await model.activate()
+        transport.emit("sync", "Synced", ["acc": .string(account)])
+        await waitUntil { await MainActor.run { model.hasAnyChats && model.ownFolders.count == 3 } }
+        let work = try XCTUnwrap(model.ownFolders.first { $0.id == "b" })
+        try shoot("folders-list", env: env) { ChatFoldersList(viewModel: model, isEditing: false) }
+        try shoot("folders-edit", env: env) { ChatFoldersList(viewModel: model, isEditing: true) }
+        try shoot("folder-new", env: env) { ChatFolderEditor(viewModel: model, folder: nil) }
+        try shoot("folder-full", env: env) { ChatFolderEditor(viewModel: model, folder: work) }
+        try shoot("folder-full-end", env: env, prepare: Self.scrollToEnd) { ChatFolderEditor(viewModel: model, folder: work) }
+        try shoot("folder-full-narrow", env: env, width: 320) { ChatFolderEditor(viewModel: model, folder: work) }
+        for (name, side) in [("add", ChatFolderRules.Side.shown), ("leave-out", .leftOut)] {
+            try shoot("folder-\(name)", env: env) { ChatFolderPicker(viewModel: model, side: side, rules: model.rules(ofFolder: "b")) { _ in } }
+        }
+        try shoot("folder-add-end", env: env, prepare: Self.scrollToEnd) {
+            ChatFolderPicker(viewModel: model, side: .shown, rules: model.rules(ofFolder: "b")) { _ in }
+        }
+        try shoot("folder-strip", env: env) { ChatsListScreen(viewModel: model, onNewChat: {}) }
+        for wide in [false, true] {
+            for (suffix, style, size) in [("light", UIUserInterfaceStyle.light, DynamicTypeSize.large), ("dark", .dark, .large), ("largest", .light, .accessibility5)] {
+                try await shootTheChatsTabHeld("chats-tab-held\(wide ? "-wide" : "")-\(suffix)", env: env, wide: wide, style: style, size: size)
+            }
+        }
+        let screen = ChatsListScreen(viewModel: model, onNewChat: {})
+        try shoot("folder-menu", env: env) {
+            VStack(spacing: 40) {
+                KitMenuPanel(entries: screen.folderMenu("b")) {}
+                KitMenuPanel(entries: screen.folderMenu("all")) {}
+            }
+            .padding(40)
+        }
+    }
+
+    /// the Chats tab of the bar, or of the wide window's rail, held by its own recognizer: the window and the menu's over it
+    private func shootTheChatsTabHeld(_ name: String, env: AppEnvironment, wide: Bool, style: UIUserInterfaceStyle, size: DynamicTypeSize) async throws {
+        let shell = Shell(env: env)
+        await shell.activate()
+        let rail = MainRail(selectedTab: .constant(.chats), chats: shell.chats, calls: shell.calls, chatsMenu: {
+            ChatFolderMenu.entries($0, active: $1, onSelect: { _ in }, onEdit: {})
+        })
+        let host = UIHostingController(rootView: RouterView { _ in
+            if wide { HStack(spacing: 0) { rail.frame(width: MainScreen.railWidth); Spacer() } } else { shell.screen(.chats) }
+        }
+        .environmentObject(env)
+        .environmentObject(env.avatars)
+        .environment(\.dynamicTypeSize, size))
+        host.overrideUserInterfaceStyle = style
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = style
+        window.backgroundColor = .systemBackground
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: .seconds(1.5))
+        let before = Set(scene.windows.map(ObjectIdentifier.init))
+        let holds = (window.gestureRecognizers ?? []).compactMap { $0 as? KitHoldRecognizer }
+        let place = { (hold: KitHoldRecognizer) in hold.anchor.map { $0.convert($0.bounds, to: nil) } ?? .zero }
+        let tabs = holds.filter { place($0).width < SharedStyle.Rail.width * 1.5 && place($0).width > 0 }
+        let hold = try XCTUnwrap(tabs.max { place($0).minY < place($1).minY }, "no hold on the tab")
+        hold.onHold()
+        try await Task.sleep(for: .seconds(1.5))
+        let covers = scene.windows.filter { !before.contains(ObjectIdentifier($0)) }
+        XCTAssertFalse(covers.isEmpty, "no menu")
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            for shown in [window] + covers { shown.drawHierarchy(in: shown.bounds, afterScreenUpdates: true) }
+        }
+        (covers + [window]).forEach { $0.isHidden = true }
+        try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name).png"))
+    }
+}
+
+extension ListsShotsTests {
     /// the phone's shell: the floating bar over each tab, scrolled to its last row; the line and the strips under the
     /// folders; the empty states; a chat pushed over the bar
     func testTheShell() async throws {
@@ -406,7 +491,8 @@ private struct ShellScreen: View {
             chats: shell.chats,
             calls: shell.calls,
             settings: shell.settings,
-            onReselect: onReselect
+            onReselect: onReselect,
+            chatsMenu: { ChatFolderMenu.entries($0, active: $1, onSelect: { _ in }, onEdit: {}) }
         )
         .environment(\.horizontalSizeClass, .compact)
     }

@@ -19,6 +19,8 @@ struct ChatsListScreen: View {
     @State var showsMuc2Join = false
     @State var showsInvite = false
     @State var blockQuestion: BlockQuestion?
+    @State var folderSheet: ChatFolderSheet?
+    @State var deletedFolder: ChatListFolder?
     /// the row whose swipe is open on its buttons, and on which side: one at a time
     @State var swipedRow: KitSwipe.Open?
     /// the open folder tapped again so far
@@ -106,6 +108,11 @@ struct ChatsListScreen: View {
             InviteContactSheet(env: env)
         }
         .blockQuestion($blockQuestion)
+        .sharedSheet(item: $folderSheet) { sheet in
+            sheet.screen(viewModel)
+                .environmentObject(env.avatars)
+        }
+        .folderDeletion($deletedFolder, viewModel: viewModel)
         .onAppear(perform: handRowsToMuc2)
         .onChange(of: viewModel.chats) { _, _ in handRowsToMuc2() }
         .onReceive(Self.dayChanges) { _ in
@@ -355,7 +362,8 @@ extension ChatsListScreen {
                     set: { id in selectSwipedTab(id) }
                 ),
                 isUnderlined: !isWideWindow,
-                onReselect: { _ in folderTopRequests += 1 }
+                onReselect: { _ in folderTopRequests += 1 },
+                menu: folderMenu
             )
         }
     }

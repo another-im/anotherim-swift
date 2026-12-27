@@ -15,11 +15,15 @@ struct MainTabScreen: View {
     /// the badges alone are watched here: each list redraws itself
     @State private var unread = 0
     @State private var missed = 0
+    /// the strip's folders and the open one, for the Chats tab's menu
+    @State private var folders: [ChatListFolder] = []
+    @State private var activeFolder = ChatListFolder.allID
     /// how much of the narrow window's foot the floating bar takes
     @State private var barRoom: CGFloat = 0
     /// the selected tab tapped again so far, per tab: each list hears its own alone
     var listTopRequests: [MainTab: Int] = [:]
     var onReselect: (MainTab) -> Void = { _ in }
+    var chatsMenu: ([ChatListFolder], String) -> [KitMenuEntry] = { _, _ in [] }
 
     /// the wide window's tabs shown so far, kept after
     @State private var shown: Set<MainTab> = []
@@ -30,6 +34,8 @@ struct MainTabScreen: View {
         } else {
             tabBar
                 .onReceive(chats.$totalUnreadCount) { unread = Int(clamping: $0) }
+                .onReceive(chats.$folders.removeDuplicates()) { folders = $0 }
+                .onReceive(chats.$activeFolderID.removeDuplicates()) { activeFolder = $0 }
                 .onReceive(calls.$totalUnseenMissedCount) { missed = Int(clamping: $0) }
         }
     }
@@ -59,10 +65,15 @@ struct MainTabScreen: View {
                 }
             }
         }
-        .mainTabBar(MainTabBar(selectedTab: selectedTab, badges: [.chats: unread, .calls: missed]) { tab in
-            if tab == selectedTab { onReselect(tab) }
-            selectedTab = tab
-        }, room: $barRoom)
+        .mainTabBar(MainTabBar(
+            selectedTab: selectedTab,
+            badges: [.chats: unread, .calls: missed],
+            chatsMenu: { chatsMenu(folders, activeFolder) },
+            onSelect: { tab in
+                if tab == selectedTab { onReselect(tab) }
+                selectedTab = tab
+            }
+        ), room: $barRoom)
     }
 
     private func screen(for tab: MainTab) -> some View {
@@ -98,10 +109,12 @@ struct MainRail: View {
     /// left free at the top for the Mac's traffic lights
     var topRoom: CGFloat = 0
     var onReselect: (MainTab) -> Void = { _ in }
+    var chatsMenu: ([ChatListFolder], String) -> [KitMenuEntry] = { _, _ in [] }
 
     var body: some View {
         VStack(spacing: SharedStyle.Space.x4) {
             item(tab: .chats, badge: Int(clamping: chats.totalUnreadCount))
+                .kitHoldMenu(staysPut: true) { chatsMenu(chats.folders, chats.activeFolderID) }
             Divider()
                 .padding(.horizontal, SharedStyle.Space.x8)
                 .padding(.vertical, SharedStyle.Space.x4)

@@ -501,6 +501,8 @@ struct KitLiftOverlay<Lifted: View>: View {
     var trailing = false
     /// a list's row at the screen's foot stays there (`KitMenuPlacement`)
     var keepsLowSource = false
+    /// a tab of a bar at the screen's foot does not move: the menu stands over it
+    var staysPut = false
     /// the right click's place in the window
     var pointer: CGPoint?
     /// a custom line, or the bar, open from the start, for pictures of it
@@ -534,12 +536,13 @@ struct KitLiftOverlay<Lifted: View>: View {
                 let insets = safe.safeAreaInsets
                 let space = geometry.frame(in: .global)
                 let source = source.offsetBy(dx: -space.minX, dy: -space.minY)
-                let bounds = CGRect(
+                let room = CGRect(
                     x: insets.leading,
                     y: insets.top + SharedStyle.Space.x8,
                     width: max(0, geometry.size.width - insets.leading - insets.trailing),
                     height: max(0, geometry.size.height - insets.top - insets.bottom - SharedStyle.Space.x16)
                 )
+                let bounds = staysPut ? room.union(source) : room
                 let place = placed(source, pointer.map { CGPoint(x: $0.x - space.minX, y: $0.y - space.minY) }, in: bounds)
                 // the lowest piece's foot and the room under it, which is more than the screen once they do not fit
                 let foot = isBarOpen

@@ -94,7 +94,7 @@ struct MainTabScreen: View {
             ChatsListScreen(viewModel: chats, onNewChat: { selectedTab = .contacts })
 
         case .settings:
-            SettingsScreen(viewModel: settings, presentation: .tab)
+            SettingsScreen(viewModel: settings, presentation: .tab, chats: chats)
         }
     }
 }

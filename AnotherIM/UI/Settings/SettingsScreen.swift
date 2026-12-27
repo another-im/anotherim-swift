@@ -9,7 +9,7 @@ enum SettingsPresentation: Equatable {
 
 /// Settings' main page (settings categories note, 2026-12-02): the accounts, each its picture with the presence
 /// mark, the name before @ and "@domain" under it, and its switch; one block of anotherim-js's categories, Privacy,
-/// Security, Notifications, Appearance, Data and storage; About, its version under it copied by a tap; the Debug
+/// Security, Notifications, Appearance, Folders, Data and storage; About, its version under it copied by a tap; the Debug
 /// switch and page. In the wide window a row opens its page in the pane and is marked while it is open.
 struct SettingsScreen: View {
     @Environment(\.router) private var router
@@ -19,6 +19,8 @@ struct SettingsScreen: View {
     @StateObject private var viewModel: SettingsViewModel
 
     let presentation: SettingsPresentation
+    /// the chat list, whose folders the Folders page changes; none before the first sign-in
+    let chats: ChatsListViewModel?
     /// the Debug section's switch: off, nothing of the debugging tools shows
     @AppStorage("settings.debugTools") private var showsDebugTools = false
 
@@ -26,9 +28,10 @@ struct SettingsScreen: View {
 
     private static let topID = "settings.top"
 
-    init(viewModel: SettingsViewModel, presentation: SettingsPresentation) {
+    init(viewModel: SettingsViewModel, presentation: SettingsPresentation, chats: ChatsListViewModel? = nil) {
         _viewModel = StateObject(wrappedValue: viewModel)
         self.presentation = presentation
+        self.chats = chats
     }
 
     var body: some View {
@@ -102,6 +105,9 @@ private extension SettingsScreen {
             category(.security, icon: .security) { SecuritySettingsScreen() }
             category(.notifications, icon: .notifications) { NotificationsSettingsScreen() }
             category(.appearance, icon: .appearance) { InterfaceSettingsScreen() }
+            if let chats {
+                category(.folders, icon: .folders) { ChatFoldersList(viewModel: chats, isPage: true) }
+            }
             category(.storage, icon: .storage) { AttachmentsSettingsScreen() }
         }
     }

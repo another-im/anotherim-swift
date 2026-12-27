@@ -39,23 +39,51 @@ enum ChatFolderMenu {
 }
 
 /// The user's folders in the strip's order: a row opens one, New folder… makes one; Edit puts them in order and
-/// deletes.
+/// deletes. A sheet over the chat list, or the settings' page.
 struct ChatFoldersList: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: ChatsListViewModel
+    private let isPage: Bool
     @State private var editMode: EditMode
     @State private var editor: ChatFolderSheet?
     @State private var deletedFolder: ChatListFolder?
     @State private var errorMessage: String?
 
-    init(viewModel: ChatsListViewModel, isEditing: Bool = false) {
+    init(viewModel: ChatsListViewModel, isPage: Bool = false, isEditing: Bool = false) {
         self.viewModel = viewModel
+        self.isPage = isPage
         _editMode = State(initialValue: isEditing ? .active : .inactive)
     }
 
     var body: some View {
+        Group {
+            if isPage {
+                form.settingsPage(SettingsPage.folders.title) { editButton }
+            } else {
+                form
+                    .scrollContentBackground(.hidden)
+                    .background(Color(.systemGroupedBackground).ignoresSafeArea())
+                    .kitSheetBar(SettingsPage.folders.title, close: { dismiss() }, trailing: { editButton })
+            }
+        }
+        .sharedSheet(item: $editor) { $0.screen(viewModel) }
+        .folderDeletion($deletedFolder, viewModel: viewModel)
+    }
+
+    @ViewBuilder private var editButton: some View {
+        if !viewModel.ownFolders.isEmpty {
+            KitBarTextButton(
+                title: editMode.isEditing ? String(localized: "Folder.done", defaultValue: "Done") : String(localized: "Folder.list.edit", defaultValue: "Edit"),
+                isProminent: editMode.isEditing
+            ) {
+                withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+            }
+        }
+    }
+
+    private var form: some View {
         let folders = viewModel.ownFolders
-        KitForm {
+        return KitForm {
             KitSection(note: String(localized: "Folder.list.note", defaultValue: "Folders are the same on all your devices, their order is this device’s own")) {
                 ForEach(folders) { folder in
                     KitNavigationRow {
@@ -76,20 +104,6 @@ struct ChatFoldersList: View {
             }
         }
         .environment(\.editMode, $editMode)
-        .scrollContentBackground(.hidden)
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .kitSheetBar(String(localized: "Folder.list.title", defaultValue: "Folders"), close: { dismiss() }, trailing: {
-            if !folders.isEmpty {
-                KitBarTextButton(
-                    title: editMode.isEditing ? String(localized: "Folder.done", defaultValue: "Done") : String(localized: "Folder.list.edit", defaultValue: "Edit"),
-                    isProminent: editMode.isEditing
-                ) {
-                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
-                }
-            }
-        })
-        .sharedSheet(item: $editor) { $0.screen(viewModel) }
-        .folderDeletion($deletedFolder, viewModel: viewModel)
     }
 
     private func move(_ from: IndexSet, _ to: Int) {

@@ -23,7 +23,10 @@ final class VerifyKeyboardTests: XCTestCase {
         transport.answerRequests { _ in session }
         let verify = OwnVerify(api: { TackyAPI(backend: backend) })
         try await verify.start(try BareJID(account), device: 7)
-        try await checkFields(1, VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: VerifyOwnDraft(way: .code)), opening: "Paste the code")
+        let draft = VerifyOwnDraft(way: .code)
+        try await checkFields(1, VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: draft), opening: "Paste the code", last: "Scan the code") {
+            draft.work.run(error: { _ in "Couldn’t read that code. Use the one on your other device" }, { throw CancellationError() })
+        }
     }
 
     func testAContactsCode() async throws {
@@ -42,7 +45,7 @@ final class VerifyKeyboardTests: XCTestCase {
         try await env.xmppRuntime().start()
         let model = OMEMODevicesModel(env: env, owner: try BareJID(account), peer: try BareJID("ann@example.org"))
         await model.refresh()
-        try await checkFields(1, VerifyContact(reader: VerifyCodeReader(model: model), name: "Ann"), opening: "Paste the code")
+        try await checkFields(1, VerifyContact(reader: VerifyCodeReader(model: model), name: "Ann"), opening: "Paste the code", last: "Scan theirs")
     }
 
     func testASecretChatsQuestionAndAnswer() async throws {
@@ -57,7 +60,7 @@ final class VerifyKeyboardTests: XCTestCase {
         }
     }
 
-    private func checkFields(_ count: Int, _ sheet: some View, opening button: String? = nil) async throws {
+    private func checkFields(_ count: Int, _ sheet: some View, opening button: String? = nil, last: String? = nil, refusing: (() -> Void)? = nil) async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let heard = NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] note in
             self?.keyboardTop = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? .infinity
@@ -82,6 +85,10 @@ final class VerifyKeyboardTests: XCTestCase {
         for index in 0 ..< count {
             if button == nil { page.fields[index].becomeFirstResponder() }
             try await Task.sleep(for: .seconds(1.5))
+            if let refusing {
+                refusing()
+                try await Task.sleep(for: .seconds(1.5))
+            }
             let row = try XCTUnwrap(page.fields.first(where: \.isFirstResponder)?.above(UICollectionViewCell.self))
             let frame = row.convert(row.bounds, to: window)
             XCTAssertLessThanOrEqual(frame.maxY, keyboardTop, "above the keyboard")
@@ -89,6 +96,10 @@ final class VerifyKeyboardTests: XCTestCase {
             let list = try XCTUnwrap(row.above(UICollectionView.self))
             let seen = list.convert(list.bounds.inset(by: list.adjustedContentInset), to: window)
             XCTAssertTrue(seen.contains(frame), "\(frame) is not all in \(seen)")
+            if let last {
+                let button = try XCTUnwrap(page.spoken(last))
+                XCTAssertLessThanOrEqual(button.accessibilityFrame.maxY, keyboardTop - SharedStyle.Space.x12 + 1, "off the keyboard")
+            }
         }
         window.endEditing(true)
     }

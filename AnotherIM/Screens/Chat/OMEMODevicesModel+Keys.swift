@@ -61,13 +61,22 @@ extension OMEMODevicesModel {
 
     /// The keys a scanned or pasted code names set Verified on their devices (verify-keys.ts `verifyScanned`).
     func verify(code: String) async -> OMEMOCodeResult {
+        guard OMEMOKeyCode.parse(code) != nil else { return .unreadable }
         guard let matched = OMEMOKeyCode.matches(code, contact: peer.rawValue, devices: devices) else { return .someoneElse }
         guard !matched.isEmpty else { return .noMatch }
-        var taken = true
+        guard let api = api() else { return .failed }
+        var refusals: [any Error] = []
         for device in matched where device.level != .verified {
-            if await !setLevel(device, .verified) { taken = false }
+            do {
+                try await api.omemoVerify(owner.rawValue, jid: peer.rawValue, device: device.id, fingerprint: device.fingerprint)
+            } catch {
+                refusals.append(error)
+            }
         }
-        return taken ? .verified(matched.count) : .keyChanged
+        guard !refusals.isEmpty else { return .verified(matched.count) }
+        await refresh()
+        if refusals.contains(where: TackyAPI.isAnotherKey) { return .keyChanged }
+        return refusals.count < matched.count ? .partly : .failed
     }
 
     /// The keys "Set all keys to …?" asks about, taken once as the question shows (the owner, 2026-12-11): the
@@ -126,6 +135,8 @@ struct OMEMOSetAllPlan: Equatable {
 
 /// What a code of the contact's keys did.
 enum OMEMOCodeResult: Equatable {
-    case someoneElse, noMatch, keyChanged
+    case unreadable, someoneElse, noMatch, keyChanged
+    /// refused for a reason the person can do nothing about: some of the keys, or all
+    case partly, failed
     case verified(Int)
 }

@@ -24,7 +24,7 @@ final class VerifyShotsTests: XCTestCase {
 
     func testAnOwnDevice() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        func sheet(_ state: String, _ way: VerifyOwnDevice.Way = .emoji, _ extra: TackyArgs = [:], pastes: Bool = false) async throws -> some View {
+        func sheet(_ state: String, _ way: VerifyOwnDevice.Way = .emoji, _ extra: TackyArgs = [:], pastes: Bool = false, refused: String? = nil) async throws -> some View {
             let known: TackyArgs = [
                 "sid": "s1", "device": 31077, "role": "initiator", "state": .string(state), "reason": "", "label": "Laptop", "fingerprint": .string(key),
                 "own_fingerprint": .string(ownKey), "own_device": 1, "emoji": ["🐱", "🔑", "🌵", "🚲", "🎈", "🍋", "⚓️", "🌙"],
@@ -36,11 +36,14 @@ final class VerifyShotsTests: XCTestCase {
             transport.answerRequests { _ in session }
             let verify = OwnVerify(api: { TackyAPI(backend: backend) })
             try await verify.start(try BareJID(account), device: 31077)
-            return VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: VerifyOwnDraft(way: way, paste: pastes ? .opened() : VerifyPaste())).environmentObject(env)
+            let draft = VerifyOwnDraft(way: way, paste: pastes ? .opened() : VerifyPaste())
+            draft.work.error = refused.map { VerifyOwnDevice.scanError(TackyError.backend($0)) }
+            return VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: draft).environmentObject(env)
         }
         try await shoot("own-emoji", sheet("ready"))
         try await shoot("own-code", sheet("ready", .code))
         try await shoot("own-typed", sheet("ready", .code, pastes: true), typing: "xmpp:me@example.org?verify")
+        try await shoot("own-refused", sheet("ready", .code, pastes: true, refused: "BAD_URI: the code is another account's"))
         try await shoot("own-fingerprint", sheet("ready", .fingerprint))
         try await shoot("own-waiting", sheet("waiting"))
         try await shoot("own-confirmed", sheet("ready", .emoji, ["confirmed": true]))
@@ -71,7 +74,7 @@ final class VerifyShotsTests: XCTestCase {
         try await env.xmppRuntime().start()
         let model = OMEMODevicesModel(env: env, owner: try BareJID(account), peer: try BareJID("marie@example.org"))
         await model.refresh()
-        for (name, result) in [("code", nil), ("done", OMEMOCodeResult.verified(1)), ("failed", .noMatch), ("key-changed", .keyChanged)] {
+        for (name, result) in [("code", nil), ("done", OMEMOCodeResult.verified(1)), ("failed", .noMatch), ("key-changed", .keyChanged), ("unreadable", .unreadable), ("refused", .failed), ("partly", .partly)] {
             try shoot("contact-\(name)", VerifyContact(reader: VerifyCodeReader(model: model, result: result), name: "Marie Kask").environmentObject(env))
         }
         try shoot("contact-typed", VerifyContact(reader: VerifyCodeReader(model: model, paste: .opened()), name: "Marie Kask").environmentObject(env), typing: "xmpp:marie@example.org")

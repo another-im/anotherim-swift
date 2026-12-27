@@ -214,16 +214,25 @@ struct VerifyOwnDevice: View {
         }
     }
 
-    /// A refused code in the person's words: libtacky's message starts with its code.
+    /// A refused code in the person's words: libtacky's message starts with its code, and BAD_URI has several reasons.
     static func scanError(_ error: any Error) -> String {
         let message = XMPPError.from(error).message
         if message.hasPrefix("BAD_URI") {
-            return String(localized: "OwnVerify.scan.badCode", defaultValue: "This code is from another verification")
+            if message.contains("another verification") {
+                return String(localized: "OwnVerify.scan.badCode", defaultValue: "This code is from another verification. Use the one shown now")
+            }
+            if message.contains("another account") {
+                return String(localized: "OwnVerify.scan.otherAccount", defaultValue: "This code is from another account. Use the one on your other device")
+            }
+            return String(localized: "OwnVerify.scan.unreadable", defaultValue: "Couldn’t read that code. Use the one on your other device")
         }
         if message.hasPrefix("KEY_MISMATCH") {
-            return String(localized: "OwnVerify.scan.keyMismatch", defaultValue: "The code’s key is not this device’s")
+            return String(localized: "OwnVerify.scan.keyMismatch", defaultValue: "The code has another key. Check that it is the right device")
         }
-        return message
+        if message.hasPrefix("NO_SESSION") {
+            return String(localized: "OwnVerify.scan.ended", defaultValue: "This verification ended. Close it and start again")
+        }
+        return String(localized: "OwnVerify.scan.failed", defaultValue: "Couldn’t verify. Try again")
     }
 }
 

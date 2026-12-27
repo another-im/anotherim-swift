@@ -135,6 +135,7 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var heightClass
     @State private var typed: String?
+    @State private var shownError: String?
     /// the ways whose rows did not fit over the answers
     @State private var tall: Set<Way> = []
     let head: VerifyHead
@@ -165,6 +166,12 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
         ScrollViewReader { proxy in
             form
                 .onChange(of: typed) { _, typed in show(typed, proxy) }
+                // a refusal's row pushes the buttons down: back to the field once the row has its place
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                    guard shownError != error else { return }
+                    shownError = error
+                    show(typed, proxy)
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in show(typed, proxy) }
         }
         .environment(\.verifyTyped, $typed)
@@ -195,6 +202,7 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
             }
         }
         .listSectionSpacing(.compact)
+        .contentMargins(.bottom, typed == nil ? nil : SharedStyle.Space.x12, for: .scrollContent)
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom - geometry.contentSize.height
         } action: { _, room in

@@ -1296,9 +1296,7 @@ private extension ChatScreen {
     func openAltRoom(_ room: RoomViewModel) {
         Task {
             guard let alt = await room.joinAltRoom() else { return }
-            router.showScreen(.push) { _ in
-                ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: viewModel.owner, peer: alt, isRoom: true))
-            }
+            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: viewModel.owner, peer: alt, isRoom: true))
         }
     }
 
@@ -1599,8 +1597,11 @@ private extension ChatScreen {
                 env.links.receive(text: "xmpp://\(viewModel.owner.rawValue)/\(address)")
                 return
             }
-            router.showScreen(.push) { _ in
-                ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid))
+            let page = { ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid)) }
+            if chatPane == nil {
+                router.showModal(chat: viewModel) { page() }
+            } else {
+                router.showScreen(.push) { _ in page() }
             }
         }
     }

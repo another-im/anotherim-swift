@@ -214,7 +214,7 @@ final class ListsShotsTests: XCTestCase {
     // MARK: - Drawing
 
     /// an environment whose backend answers `answer`'s frames, the account's own first
-    private func environment(_ answer: @escaping @Sendable (FakeTransport.SentFrame) -> JSONValue?) async throws -> AppEnvironment {
+    private func environment(root: RootState = .loading, _ answer: @escaping @Sendable (FakeTransport.SentFrame) -> JSONValue?) async throws -> AppEnvironment {
         let account = account
         let transport = FakeTransport()
         self.transport = transport
@@ -228,7 +228,7 @@ final class ListsShotsTests: XCTestCase {
             default: return .null
             }
         }
-        let env = AppEnvironment.makeForTesting(transport: transport)
+        let env = AppEnvironment.makeForTesting(transport: transport, rootState: root)
         try await env.xmppRuntime().start()
         return env
     }
@@ -308,9 +308,10 @@ extension ListsShotsTests {
         }
     }
 
-    /// the account page's switch, on and off
+    /// the question on a new account, the account page's switch, on and off
     func testTheFoldersAccounts() async throws {
-        let env = try await environment { frame in
+        let account = account
+        let env = try await environment(root: .main) { frame in
             "\(frame.module) \(frame.method)" == "setting get" ? "" : nil
         }
         let records = try await env.reloadAccounts()
@@ -320,6 +321,22 @@ extension ListsShotsTests {
         for isOn in [true, false] {
             await page.setSyncsFolders(isOn)
             try shoot("folder-sync-\(isOn ? "on" : "off")", env: env, height: 1500) { AccountSettingsScreen(viewModel: page) }
+        }
+
+        try await env.api().setFoldersApart(account, .asked)
+        await env.askFolderSync()
+        XCTAssertEqual(env.folderSyncQuestion, record.bareJID)
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            window.overrideUserInterfaceStyle = style
+            window.rootViewController = UIHostingController(rootView: Color(.systemGroupedBackground).ignoresSafeArea().modifier(FolderSyncQuestion(env: env)))
+            window.makeKeyAndVisible()
+            try await Task.sleep(for: .seconds(1.5))
+            XCTAssertNotNil(window.rootViewController?.presentedViewController)
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+            try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("folder-question-\(suffix).png"))
+            window.isHidden = true
         }
     }
 

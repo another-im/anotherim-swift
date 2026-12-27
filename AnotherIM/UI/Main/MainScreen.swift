@@ -185,6 +185,9 @@ struct MainScreen: View {
         .task {
             await models.calls.activate()
         }
+        .task {
+            await appEnv.askFolderSync()
+        }
         .onReceive(models.chats.$unreadByThread.combineLatest(models.chats.$hasLoaded)) { byThread, hasLoaded in
             if hasLoaded {
                 appEnv.showUnread(byThread)

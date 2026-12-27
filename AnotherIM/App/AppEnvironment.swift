@@ -52,6 +52,8 @@ final class AppEnvironment: ObservableObject {
     /// The OMEMO key question the root screen asks now (a new device, a
     /// changed key: Features/OMEMOPrompts); the rest wait in `omemoPromptQueue`.
     @Published var pendingOMEMOPrompt: OMEMOPrompt?
+    /// The account just signed in whose folders are asked about now (Features/FolderSync).
+    @Published var folderSyncQuestion: BareJID?
     /// Encrypted history between the account's devices: the switch and the line (HistorySync.swift).
     private(set) lazy var historySync = HistorySync(api: { [weak self] in try? self?.api() })
     /// The account's own devices verified by comparing: the session on screen, the reminder (OwnVerify.swift).
@@ -367,10 +369,10 @@ final class AppEnvironment: ObservableObject {
 
     /// For XCTest: an environment over a `FakeTransport`, and K2 from
     /// `presence` (the simulator under XCTest cannot put up the sheet).
-    static func makeForTesting(transport: any TackyTransport, presence: PresenceKeys = .system) -> AppEnvironment {
+    static func makeForTesting(transport: any TackyTransport, presence: PresenceKeys = .system, rootState: RootState = .loading) -> AppEnvironment {
         let logger = AppEnvironment.makeLogger()
         let env = AppEnvironment(
-            rootState: .loading,
+            rootState: rootState,
             runtime: XMPPRuntime(logger: logger, transport: transport),
             runtimeCreationError: nil,
             logger: logger,

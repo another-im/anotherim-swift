@@ -6,10 +6,11 @@ struct OwnVerifySheetHost: ViewModifier {
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var verify: OwnVerify
     let isActive: Bool
+    var onDismiss: (() -> Void)?
     @State private var draft = VerifyOwnDraft()
 
     func body(content: Content) -> some View {
-        content.sharedSheet(item: Binding(get: { isActive ? verify.shown : nil }, set: { _ in })) { shown in
+        content.sharedSheet(item: Binding(get: { isActive ? verify.shown : nil }, set: { _ in }), onDismiss: onDismiss) { shown in
             VerifySheet(subject: .ownDevice(verify, opened: shown, draft: draft))
                 .environmentObject(env)
         }

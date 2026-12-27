@@ -496,6 +496,28 @@
         }
       }
     },
+    "Folder.sync.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your folders will be on every device of %@, and its folders here. You can change this in the account's settings"
+          }
+        }
+      }
+    },
+    "Folder.sync.no" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't sync"
+          }
+        }
+      }
+    },
     "Folder.sync.off" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -518,6 +540,17 @@
         }
       }
     },
+    "Folder.sync.question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync folders with this account?"
+          }
+        }
+      }
+    },
     "Folder.sync.switch" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -525,6 +558,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sync folders"
+          }
+        }
+      }
+    },
+    "Folder.sync.yes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync"
           }
         }
       }

@@ -174,6 +174,8 @@ struct TackyWorkspaces: Equatable, Sendable {
 enum FoldersApart: String {
     /// the user's choice
     case off
+    /// just signed in, and not answered yet
+    case asked
 }
 
 /// why a folder was not saved
@@ -194,7 +196,7 @@ extension TackyAPI {
     /// copy lost to another device's write.
     static let foldersSetting = "anotherim_folders"
 
-    /// The accounts kept apart, an installation setting: read with the folders.
+    /// The accounts kept apart, an installation setting: it is read with the folders and written before the account is there.
     static let foldersApartSetting = "anotherim_folders_apart"
 
     /// Read this device's copy and the accounts kept apart from it, once.
@@ -211,6 +213,14 @@ extension TackyAPI {
 
     func keepFoldersApart() async {
         await settingSet(Self.foldersApartSetting, value: JSONValue.object(sync.allFoldersApart.mapValues { .string($0.rawValue) }).serialized())
+    }
+
+    /// Before an account is added: with another one and a folder here its store is left alone until the user answered.
+    func holdFolders(_ acc: String) async throws {
+        try await readFolders()
+        let others = try await accountList().filter { $0.caseInsensitiveCompare(acc) != .orderedSame }
+        for other in others { await syncEnsureLoaded(other) }
+        await setFoldersApart(acc, others.isEmpty || Self.workspaceTags(sync.folders).isEmpty ? nil : .asked)
     }
 
     /// The user's choice for an account; on, the two lists are one from here on, on a device that only read them too.

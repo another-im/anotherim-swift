@@ -38,13 +38,13 @@ final class XMPPRuntimeTests: XCTestCase {
                 transport.emit("conn", "State", ["acc": .string(account.rawValue), "state": "connected"])
 
             default:
-                break
+                if let token = frame.token { transport.answer(token, .null) }
             }
         }
 
         try await runtime.login(jid, password: "secret", timeout: .seconds(5))
 
-        XCTAssertEqual(transport.sentMethods, ["account exists", "account add", "account enable"])
+        XCTAssertEqual(transport.sentMethods.filter { $0 != "sync list" }, ["account exists"] + readsOfFolders + ["account add", "account enable"])
         let exists = try XCTUnwrap(transport.last("account", "exists"))
         XCTAssertNotNil(exists.token)
         XCTAssertEqual(exists.args, accFrame())
@@ -76,7 +76,7 @@ final class XMPPRuntimeTests: XCTestCase {
                 transport.emit("conn", "State", ["acc": .string(account.rawValue), "state": "connected"])
 
             default:
-                break
+                if let token = frame.token { transport.answer(token, .null) }
             }
         }
         try await runtime.login(jid, password: "secret", websocketURL: "wss://example.org/ws", timeout: .seconds(5))
@@ -97,7 +97,7 @@ final class XMPPRuntimeTests: XCTestCase {
                 transport.emit("conn", "AuthError", ["acc": .string(account.rawValue), "message": "not-authorized"])
 
             default:
-                break
+                if let token = frame.token { transport.answer(token, .null) }
             }
         }
 
@@ -111,7 +111,7 @@ final class XMPPRuntimeTests: XCTestCase {
             XCTAssertEqual((error as? XMPPError)?.retryable, false)
         }
 
-        XCTAssertEqual(transport.sentMethods, ["account exists", "account add", "account enable", "account remove"])
+        XCTAssertEqual(transport.sentMethods, ["account exists"] + readsOfFolders + ["account add", "account enable", "account remove"])
         let remove = try XCTUnwrap(transport.last("account", "remove"))
         XCTAssertNil(remove.token)
         XCTAssertEqual(remove.args, accFrame())
@@ -136,7 +136,7 @@ final class XMPPRuntimeTests: XCTestCase {
                 transport.emit("conn", "AuthError", ["acc": .string(account.rawValue), "code": "DOWNGRADE_REFUSED", "message": "downgrade"])
 
             default:
-                break
+                if let token = frame.token { transport.answer(token, .null) }
             }
         }
         do {
@@ -174,7 +174,7 @@ final class XMPPRuntimeTests: XCTestCase {
                 transport.emit("conn", "AuthError", ["acc": .string(account.rawValue)])
 
             default:
-                break
+                if let token = frame.token { transport.answer(token, .null) }
             }
         }
         do {
@@ -199,7 +199,7 @@ final class XMPPRuntimeTests: XCTestCase {
                 transport.emit("conn", "ConnError", ["acc": .string(account.rawValue), "message": "connection refused"])
 
             default:
-                break
+                if let token = frame.token { transport.answer(token, .null) }
             }
         }
         do {
@@ -260,7 +260,7 @@ final class XMPPRuntimeTests: XCTestCase {
                 transport.emit("conn", "AuthError", ["acc": .string(account.rawValue), "message": "token expired"])
 
             default:
-                break
+                if let token = frame.token { transport.answer(token, .null) }
             }
         }
         do {
@@ -309,7 +309,7 @@ final class XMPPRuntimeTests: XCTestCase {
                 ])
 
             default:
-                break
+                if let token = frame.token { transport.answer(token, .null) }
             }
         }
         let clock = ContinuousClock()
@@ -358,7 +358,7 @@ final class XMPPRuntimeTests: XCTestCase {
     func testLoginTimesOutWhenTheSessionSaysNothing() async throws {
         let (runtime, transport) = try await makeRuntime()
         transport.answerRequests { frame in
-            frame.module == "account" && frame.method == "exists" ? 0 : nil
+            frame.module == "account" && frame.method == "exists" ? 0 : .null
         }
         do {
             try await runtime.login(jid, password: "secret", timeout: .milliseconds(20))
@@ -367,7 +367,7 @@ final class XMPPRuntimeTests: XCTestCase {
             XCTAssertEqual((error as? XMPPError)?.kind, .timeout)
             XCTAssertEqual((error as? XMPPError)?.message, "Connecting to example.org timed out.")
         }
-        XCTAssertEqual(transport.sentMethods, ["account exists", "account add", "account enable", "account remove"])
+        XCTAssertEqual(transport.sentMethods, ["account exists"] + readsOfFolders + ["account add", "account enable", "account remove"])
     }
 }
 
@@ -651,3 +651,6 @@ extension XMPPRuntimeTests {
         XCTAssertFalse(started)
     }
 }
+
+/// what an account added asks first: the folders here, and whether another account has them
+private let readsOfFolders = ["setting get", "setting get", "account list"]

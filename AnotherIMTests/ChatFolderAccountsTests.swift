@@ -14,6 +14,8 @@ class ChatFolderAccountsCase: XCTestCase {
         private var settings: [String: String]
         private var accounts: [String]
         private let stores: [String: FakeSyncStore]
+        /// what has to be in the settings before an account is in the list
+        private(set) var apartAtAdding: String?
 
         init(_ stores: [String: FakeSyncStore], accounts: [String], settings: [String: String]) {
             self.stores = stores
@@ -42,6 +44,16 @@ class ChatFolderAccountsCase: XCTestCase {
                 case "account exists": return .bool(accounts.contains(acc))
                 case "account get": return ["jid": .string(acc), "enabled": true]
 
+                case "account add", "account oauth_finish":
+                    let added = acc.isEmpty ? frame.args["jid"].stringValue : acc
+                    apartAtAdding = settings[TackyAPI.foldersApartSetting]
+                    accounts.append(added)
+                    return .string(added)
+
+                case "account remove":
+                    accounts.removeAll { $0 == acc }
+                    return .null
+
                 case "blocking list", "chatlist get": return []
                 case "nick get": return ""
                 case "setting get": return .string(settings[frame.args["key"].stringValue] ?? "")
@@ -66,11 +78,11 @@ class ChatFolderAccountsCase: XCTestCase {
         @MainActor var names: [String] { model.ownFolders.map(\.name) }
     }
 
-    func launch(_ stores: [String: FakeSyncStore], accounts: [String]? = nil, settings: [String: String] = [:]) async throws -> Launch {
+    func launch(_ stores: [String: FakeSyncStore], accounts: [String]? = nil, settings: [String: String] = [:], root: RootState = .loading) async throws -> Launch {
         let device = Device(stores, accounts: accounts ?? stores.keys.sorted(), settings: settings)
         let transport = FakeTransport()
         device.serve(transport)
-        let env = AppEnvironment.makeForTesting(transport: transport)
+        let env = AppEnvironment.makeForTesting(transport: transport, rootState: root)
         try await env.xmppRuntime().start()
         let model = ChatsListViewModel(appEnv: env)
         await model.activate()
@@ -207,13 +219,114 @@ final class ChatFolderAccountsTests: ChatFolderAccountsCase {
         XCTAssertFalse(next.device.setting(TackyAPI.foldersApartSetting).contains(bob))
     }
 
-    func testAnAccountThatWentIsNoLongerKeptApart() async throws {
+    // MARK: - An account added
+
+    private func add(_ launch: Launch, _ account: String) async throws {
+        try await launch.env.addAccount(BareJID(account), password: "x")
+    }
+
+    func testNothingIsWrittenToANewAccountBeforeTheAnswer() async throws {
+        let stores = [ann: store("Mine"), bob: store("Theirs")]
+        let here = try await launch(stores, accounts: [ann])
+        try await comeInStep(here, ann)
+        await waitUntil { await MainActor.run { here.names == ["Mine"] } }
+        try await add(here, bob)
+        XCTAssertEqual(here.device.apartAtAdding, #"{"bob@two.example":"asked"}"#, "kept before the account was there")
+        try await comeInStep(here, bob)
+        try await here.model.saveFolder(id: nil, name: "More", rules: bots)
+        try await settle()
+        XCTAssertEqual(writes(here, to: bob), 0)
+        XCTAssertEqual(here.names, ["Mine", "More"])
+
+        // the app quit before the answer: held still
+        let settings = [
+            TackyAPI.foldersSetting: here.device.setting(TackyAPI.foldersSetting), TackyAPI.foldersApartSetting: here.device.setting(TackyAPI.foldersApartSetting)
+        ]
+        let next = try await launch(stores, settings: settings)
+        try await comeInStep(next, ann, bob)
+        try await settle()
+        XCTAssertEqual(try next.api.sync.foldersApart(bob), .asked)
+        XCTAssertEqual(writes(next, to: bob), 0)
+
+        await next.env.answerFolderSync(try BareJID(bob), on: true)
+        await waitFor(stores[bob], ["Mine", "More", "Theirs"])
+        XCTAssertEqual(names(stores[ann]), ["Mine", "More", "Theirs"])
+    }
+
+    func testTheQuestionIsPutOnceTheTabsAreUpAndNotAgainOnceAnswered() async throws {
+        let settings = [TackyAPI.foldersApartSetting: #"{"bob@two.example":"asked"}"#]
+        let locked = try await launch([ann: store("Mine"), bob: FakeSyncStore()], settings: settings, root: .locked)
+        _ = try await locked.env.reloadAccounts()
+        await locked.env.askFolderSync()
+        XCTAssertNil(locked.env.folderSyncQuestion)
+        let here = try await launch([ann: store("Mine"), bob: FakeSyncStore()], settings: settings, root: .main)
+        _ = try await here.env.reloadAccounts()
+        await here.env.askFolderSync()
+        XCTAssertEqual(here.env.folderSyncQuestion?.rawValue, bob)
+        await here.env.answerFolderSync(try BareJID(bob), on: false)
+        await here.env.askFolderSync()
+        XCTAssertNil(here.env.folderSyncQuestion)
+    }
+
+    func testSyncAnsweredOnADeviceThatOnlyReadSendsItsFolders() async throws {
+        let stores = [ann: store("Mine"), bob: FakeSyncStore()]
+        let here = try await launch(stores, accounts: [ann])
+        try await comeInStep(here, ann)
+        try await add(here, bob)
+        try await comeInStep(here, bob)
+        XCTAssertFalse(try here.api.sync.hasOwnFolders)
+        await here.env.answerFolderSync(try BareJID(bob), on: true)
+        XCTAssertEqual(names(stores[bob]), ["Mine"])
+    }
+
+    func testDontSyncLeavesBothAsTheyAre() async throws {
+        let stores = [ann: store("Mine"), bob: store("Theirs")]
+        let here = try await launch(stores, accounts: [ann])
+        try await comeInStep(here, ann)
+        try await add(here, bob)
+        await here.env.answerFolderSync(try BareJID(bob), on: false)
+        try await comeInStep(here, bob)
+        try await here.model.saveFolder(id: nil, name: "More", rules: bots)
+        try await settle()
+        XCTAssertEqual(names(stores[bob]), ["Theirs"])
+        XCTAssertEqual(try here.api.sync.foldersApart(bob), .off)
+        XCTAssertEqual(here.names, ["Mine", "More"])
+    }
+
+    func testNobodyIsAskedForTheFirstAccountNorWithNoFolderOfTheirOwn() async throws {
+        let first = try await launch([ann: FakeSyncStore()], accounts: [], settings: [TackyAPI.foldersSetting: text("Kept")])
+        try await add(first, ann)
+        XCTAssertNil(try first.api.sync.foldersApart(ann))
+
+        // All is here already: anotherim-js's first window is no folder of the user's
+        let plain = FakeSyncStore([TackyAPI.workspacesKey: #"{"workspaces":[{"id":"t7505d64a","name":"Chats","ts":1,"filter":{"auto":"default"}}]}"#])
+        let second = try await launch([ann: plain, bob: FakeSyncStore()], accounts: [ann])
+        try await comeInStep(second, ann)
+        try await add(second, bob)
+        XCTAssertNil(try second.api.sync.foldersApart(bob))
+    }
+
+    func testAnAccountThatWentIsAskedAboutAgain() async throws {
         let stores = [ann: store("Mine"), bob: FakeSyncStore()]
         let here = try await launch(stores, settings: [TackyAPI.foldersApartSetting: #"{"bob@two.example":"off"}"#])
         try await comeInStep(here, ann, bob)
         here.transport.emit("account", "Removed", ["acc": .string(bob)])
         await waitUntil { here.device.setting(TackyAPI.foldersApartSetting) == "{}" }
         XCTAssertNil(try here.api.sync.foldersApart(bob))
+    }
+
+    func testTheProvidersPageHoldsTheFoldersToo() async throws {
+        let stores = [ann: store("Mine"), bob: FakeSyncStore()]
+        let here = try await launch(stores, accounts: [ann])
+        try await comeInStep(here, ann)
+        let runtime = try here.env.xmppRuntime()
+        let login = Task { try await runtime.loginWithOAuth(BareJID(self.bob), callback: XCTUnwrap(URL(string: "app:/done"))) }
+        await waitUntil { here.device.apartAtAdding != nil }
+        XCTAssertEqual(here.device.apartAtAdding, #"{"bob@two.example":"asked"}"#)
+        try await comeInStep(here, bob)
+        _ = try await login.value
+        try await settle()
+        XCTAssertEqual(writes(here, to: bob), 0)
     }
 }
 

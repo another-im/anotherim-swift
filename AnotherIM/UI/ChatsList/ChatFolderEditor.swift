@@ -161,10 +161,13 @@ struct ChatFolderPicker: View {
     @State private var rules: ChatFolderRules
     @State private var query = ""
     @State private var domain = ""
+    @FocusState private var isDomainFocused: Bool
     @State private var known: ChatFolderNetworks
     private let accounts: [String]
     private let groups: [String]
     private let chats: [ChatListItem]
+
+    private static let domainField = "domainField"
 
     init(viewModel: ChatsListViewModel, side: ChatFolderRules.Side, rules: ChatFolderRules, onDone: @escaping (ChatFolderRules) -> Void) {
         self.side = side
@@ -177,14 +180,21 @@ struct ChatFolderPicker: View {
     }
 
     var body: some View {
-        KitFormSheet(
-            title: side == .shown ? String(localized: "Folder.add.title", defaultValue: "Add chats") : String(localized: "Folder.leaveOut.title", defaultValue: "Leave out chats"),
-            confirmTitle: String(localized: "Folder.done", defaultValue: "Done"),
-            search: $query,
-            onCancel: { dismiss() },
-            onConfirm: done,
-            content: { sections }
-        )
+        ScrollViewReader { proxy in
+            KitFormSheet(
+                title: side == .shown ? String(localized: "Folder.add.title", defaultValue: "Add chats") : String(localized: "Folder.leaveOut.title", defaultValue: "Leave out chats"),
+                confirmTitle: String(localized: "Folder.done", defaultValue: "Done"),
+                search: $query,
+                onCancel: { dismiss() },
+                onConfirm: done,
+                content: { sections }
+            )
+            // the completions stand under the field, clear of the keyboard
+            .onChange(of: isDomainFocused) { _, isFocused in
+                guard isFocused else { return }
+                withAnimation(SharedStyle.Motion.bar) { proxy.scrollTo(Self.domainField, anchor: .top) }
+            }
+        }
     }
 
     private var needle: String {
@@ -219,29 +229,34 @@ struct ChatFolderPicker: View {
         let shown = listed.filter { needle.isEmpty || networks.title($0).lowercased().contains(needle) || $0.contains(needle) }
         if !shown.isEmpty {
             KitSection(title: String(localized: "Networks.title", defaultValue: "Networks")) {
-                ForEach(shown, id: \.self) { domainRow($0, networks) }
+                ForEach(shown, id: \.self) { domainRow($0, networks) {} }
             }
         }
     }
 
+    /// the domains named, the field and, while one is typed, the known ones it may be
     @ViewBuilder
     private func domains(besides listed: [String], _ networks: ChatFolderNetworks) -> some View {
         let named = rules.items(side).compactMap(\.domain).filter { !listed.contains($0) }
         if needle.isEmpty {
             KitSection(title: String(localized: "Folder.domains", defaultValue: "Domains")) {
-                ForEach(named, id: \.self) { domainRow($0, networks) }
+                ForEach(named, id: \.self) { domainRow($0, networks) {} }
                 HStack(spacing: SharedStyle.Space.x12) {
                     TextField("company.org, *.company.org", text: $domain)
                         .font(SharedStyle.Fonts.body)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+                        .focused($isDomainFocused)
                         .onSubmit(addDomain)
                         .accessibilityLabel(String(localized: "Folder.domain", defaultValue: "Domain"))
                     Button(String(localized: "Folder.domain.add", defaultValue: "Add"), action: addDomain)
                         .font(SharedStyle.Fonts.body)
                         .disabled(ChatFolderRules.domain(domain) == nil)
                 }
+                .id(Self.domainField)
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                ForEach(networks.completions(domain).filter { !named.contains($0) }, id: \.self) { domainRow($0, networks) { domain = "" } }
             }
         }
     }
@@ -258,19 +273,23 @@ struct ChatFolderPicker: View {
         }
     }
 
-    private func domainRow(_ domain: String, _ networks: ChatFolderNetworks) -> some View {
-        row(.domain(domain), title: networks.title(domain), line: networks.line(domain), network: networks.network(domain))
+    private func domainRow(_ domain: String, _ networks: ChatFolderNetworks, onTap: @escaping () -> Void) -> some View {
+        row(.domain(domain), title: networks.title(domain), line: networks.line(domain), network: networks.network(domain), onTap: onTap)
     }
 
     private func row(
-        _ item: ChatFolderRules.Item, chat: ChatListItem? = nil, title: String? = nil, line: String? = nil, network: ChatNetwork? = nil
+        _ item: ChatFolderRules.Item, chat: ChatListItem? = nil, title: String? = nil, line: String? = nil, network: ChatNetwork? = nil,
+        onTap: @escaping () -> Void = {}
     ) -> some View {
         let account = chat?.owner.rawValue.lowercased() ?? ""
         let isPicked = rules.holds(item, on: side, account: account)
         return KitPickRow(
             title: chat?.displayName ?? title ?? item.title,
             isPicked: isPicked,
-            onTap: { rules.set(item, on: side, account: account, to: !isPicked) },
+            onTap: {
+                rules.set(item, on: side, account: account, to: !isPicked)
+                onTap()
+            },
             picture: { ChatFolderItemPicture(item: item, chat: chat, network: network) },
             line: { if let line { Text(line) } }
         )

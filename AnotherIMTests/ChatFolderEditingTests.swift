@@ -340,4 +340,16 @@ final class ChatFolderNetworksTests: XCTestCase {
         XCTAssertEqual(known, .telegram)
         XCTAssertEqual(try networks(["7@met.folders.example?join"], gateways: []).listed(with: ChatFolderRules(), on: .shown), ["met.folders.example"])
     }
+
+    func testATypedDomainIsCompletedFromThoseThatExist() throws {
+        let networks = try networks(["ann@people.example", "bob@work.people.example", "room@conference.work.example?join"], gateways: [
+            gateway("tg.folders.example", "telegram", registered: true), gateway("signal.folders.example", "signal", registered: false)
+        ])
+        XCTAssertEqual(networks.completions(""), [])
+        XCTAssertEqual(networks.completions(" @People"), ["people.example", "work.people.example"])
+        XCTAssertEqual(networks.completions("work"), ["work.people.example", "conference.work.example"])
+        XCTAssertEqual(networks.completions("tele"), ["tg.folders.example"])
+        XCTAssertEqual(networks.completions("signal"), [], "not linked")
+        XCTAssertEqual(networks.completions("example", limit: 2).count, 2)
+    }
 }

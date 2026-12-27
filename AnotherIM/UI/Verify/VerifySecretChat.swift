@@ -11,28 +11,20 @@ struct VerifySecretChat: View {
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var secret: SecretSession
     let name: String
-    @State private var way: Way
-    @State private var question = ""
-    @State private var answer = ""
+    @ObservedObject private var draft: VerifySecretDraft
+    @ObservedObject private var work: VerifyWork
     @State private var ownKey: String
-    @StateObject private var work: VerifyWork
 
-    init(
-        secret: SecretSession,
-        name: String,
-        way: Way? = nil,
-        ownKey: String = "",
-        answer: String = "",
-        work: @autoclosure @escaping () -> VerifyWork = VerifyWork()
-    ) {
+    init(secret: SecretSession, name: String, ownKey: String = "", draft: VerifySecretDraft? = nil) {
+        let draft = draft ?? .of(secret)
         self.secret = secret
         self.name = name
-        _way = State(initialValue: way ?? (secret.phase == .keyChanged ? .fingerprints : .question))
+        self.draft = draft
+        work = draft.work
         _ownKey = State(initialValue: ownKey)
-        _answer = State(initialValue: answer)
-        _work = StateObject(wrappedValue: work())
     }
 
+    private var way: Way { draft.way }
     private var isEncrypted: Bool { secret.phase == .keyChanged || secret.takesWords }
     private var isUnverified: Bool { secret.state.trust == .untrusted || secret.phase == .keyChanged }
     /// the key nothing is sent to until the person has seen it
@@ -49,7 +41,7 @@ struct VerifySecretChat: View {
             VerifyFrame(
                 head: VerifyHead(name: name, detail: SecretWords.title, line: line),
                 ways: isEncrypted ? Self.ways : [],
-                way: $way,
+                way: $draft.way,
                 outcome: outcome,
                 keepsWays: true,
                 error: work.error,
@@ -61,12 +53,14 @@ struct VerifySecretChat: View {
             )
         }
         .onChange(of: isAsked) { _, asked in
-            if asked { way = .question }
+            if asked { draft.way = .question }
         }
         .onChange(of: heldKey) { _, key in
-            if key != nil { way = .fingerprints }
+            if key != nil { draft.way = .fingerprints }
         }
-        .onChange(of: secret.check) { _, _ in answer = "" }
+        .onChange(of: secret.check) { _, _ in draft.answer = "" }
+        .onAppear { draft.appeared() }
+        .onDisappear { draft.disappeared(from: secret) }
         .task {
             ownKey = await (try? env.api().otrOwnFingerprint(secret.owner.rawValue)) ?? ownKey
         }
@@ -147,12 +141,12 @@ struct VerifySecretChat: View {
 
     private var asking: some View {
         KitSection {
-            field(String(localized: "SecretChat.verify.question.field", defaultValue: "Question (optional)"), $question, id: "question")
+            field(String(localized: "SecretChat.verify.question.field", defaultValue: "Question (optional)"), $draft.question, id: "question")
             field(
-                question.isEmpty
+                draft.question.isEmpty
                     ? String(localized: "SecretChat.verify.secret.field", defaultValue: "Shared secret")
                     : String(localized: "SecretChat.verify.answer.field", defaultValue: "Answer"),
-                $answer,
+                $draft.answer,
                 id: "answer"
             )
         }
@@ -165,7 +159,7 @@ struct VerifySecretChat: View {
                     .font(SharedStyle.Fonts.body)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
             }
-            field(String(localized: "SecretChat.verify.yourAnswer", defaultValue: "Your answer"), $answer, id: "answer")
+            field(String(localized: "SecretChat.verify.yourAnswer", defaultValue: "Your answer"), $draft.answer, id: "answer")
         }
     }
 
@@ -212,16 +206,16 @@ struct VerifySecretChat: View {
     }
 
     private var questionActions: [VerifyAction] {
-        let isTyped = !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let isTyped = !draft.answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         switch check {
         case .none:
             return [VerifyAction(title: String(localized: "SecretChat.verify.ask", defaultValue: "Verify"), isEnabled: isTyped) {
-                run { try await secret.ask(question, answer: answer) }
+                run { try await secret.ask(draft.question, answer: draft.answer) }
             }]
 
         case .asked:
             return [
-                VerifyAction(title: SecretWords.answer, isEnabled: isTyped) { run { try await secret.reply(answer) } },
+                VerifyAction(title: SecretWords.answer, isEnabled: isTyped) { run { try await secret.reply(draft.answer) } },
                 VerifyAction(title: SecretWords.decline, kind: .destructive) { run { try await secret.abortCheck() } }
             ]
 
@@ -260,5 +254,43 @@ struct VerifySecretChat: View {
 
     private func run(_ act: @escaping @MainActor () async throws -> Void) {
         work.run(error: SecretWords.error, act)
+    }
+}
+
+/// the way picked, what was typed and why it was refused, until the sheet closes. kept by the session, as swiftui builds
+/// the sheet's content anew when a tap puts the keyboard away
+@MainActor
+final class VerifySecretDraft: ObservableObject {
+    @Published var way: VerifySecretChat.Way
+    @Published var question = ""
+    @Published var answer: String
+    let work = VerifyWork()
+    private var shown = 0
+
+    private static let kept = NSMapTable<SecretSession, VerifySecretDraft>.weakToStrongObjects()
+
+    init(way: VerifySecretChat.Way = .question, answer: String = "") {
+        self.way = way
+        self.answer = answer
+    }
+
+    static func of(_ secret: SecretSession) -> VerifySecretDraft {
+        if let draft = kept.object(forKey: secret) { return draft }
+        let draft = VerifySecretDraft(way: secret.phase == .keyChanged ? .fingerprints : .question)
+        kept.setObject(draft, forKey: secret)
+        return draft
+    }
+
+    func appeared() {
+        shown += 1
+    }
+
+    /// a sheet that closed does not come back at once, content built anew does
+    func disappeared(from secret: SecretSession) {
+        shown -= 1
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            if shown == 0, Self.kept.object(forKey: secret) === self { Self.kept.removeObject(forKey: secret) }
+        }
     }
 }

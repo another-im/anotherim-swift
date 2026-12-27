@@ -89,11 +89,7 @@ final class VerifyTapTests: XCTestCase {
         transport.answerRequests { _ in "" }
         let chat = "ann@example.org/phone"
         for (smp, title, sent) in [("none", "Verify", "smp_start"), ("asked", "Answer", "smp_respond")] {
-            let secret = SecretSession(owner: try BareJID(account), entry: ChatEntry(.object(["jid": .string(chat), "kind": "secret"]))) { TackyAPI(backend: backend) }
-            await secret.handle(XMPPEvent(TackyEvent(module: "otr", name: "<State>", args: .object([
-                "acc": .string(account), "jid": .string(chat), "state": "encrypted", "trust": "untrusted", "fingerprint": .string(key),
-                "emoji": "", "ssid": "", "ssid_bold": "", "by": "", "fingerprint_changed": false, "smp": .string(smp), "smp_question": "Which street?"
-            ]))))
+            let secret = try await secret(smp: smp, api: TackyAPI(backend: backend))
             let window = try await press(title, in: VerifySecretChat(secret: secret, name: "Ann"))
             defer { window.isHidden = true }
             await waitUntil { transport.last("otr", sent) != nil }
@@ -105,6 +101,62 @@ final class VerifyTapTests: XCTestCase {
             try await Task.sleep(for: .seconds(1))
             XCTAssertEqual(secret.check, .failed, "\(title): the result is closed with the sheet, not with its content")
         }
+    }
+
+    /// a tap beside the field puts the keyboard away: what was typed is there after it, and the keyboard stays down
+    func testWhatIsTypedOutlivesTheKeyboard() async throws {
+        let (backend, transport) = try await makeBackend()
+        let (account, key) = (account, key)
+        transport.answerRequests { _ in
+            [
+                "sid": "s1", "device": 7, "role": "initiator", "state": "ready", "label": "Laptop", "fingerprint": .string(key),
+                "own_fingerprint": .string(key), "own_device": 1, "emoji": [], "names": [], "uri": .string("xmpp:\(account)?verify;sid=s1;key=\(key)")
+            ]
+        }
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let verify = OwnVerify(api: { TackyAPI(backend: backend) })
+        try await verify.start(try BareJID(account), device: 7)
+        let opened = try XCTUnwrap(verify.shown)
+        let own = VerifyOwnDraft(way: .code, paste: .opened())
+        let reader = VerifyCodeReader(model: OMEMODevicesModel(env: env, owner: try BareJID(account), peer: try BareJID("ann@example.org")), paste: .opened())
+        let secret = try await secret(smp: "none", api: TackyAPI(backend: backend))
+        let asked = try await self.secret(smp: "asked", api: TackyAPI(backend: backend))
+        let sheets = [
+            AnyView(Rebuilt { VerifyOwnDevice(verify: verify, opened: opened, draft: own) }),
+            AnyView(Rebuilt { VerifyContact(reader: reader, name: "Ann") }),
+            AnyView(Rebuilt { VerifySecretChat(secret: secret, name: "Ann") }),
+            AnyView(Rebuilt { VerifySecretChat(secret: asked, name: "Ann") })
+        ]
+        for ((name, count), sheet) in zip([("own", 1), ("contact", 1), ("question", 2), ("answer", 1)], sheets) {
+            let window = verifyWindow(sheet.environmentObject(env))
+            defer { window.isHidden = true }
+            XCTAssertEqual(window.fields.count, count, name)
+            for index in 0 ..< count {
+                let field = window.fields[index]
+                field.becomeFirstResponder()
+                field.insertText("норма \(index)")
+                try await Task.sleep(for: .milliseconds(500))
+                XCTAssertTrue(VerifyKeyboardTap.isOnField(field), name)
+                window.endEditing(true)
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            XCTAssertEqual(window.fields.map(\.text), (0 ..< count).map { "норма \($0)" }, name)
+            XCTAssertFalse(window.fields.contains(where: \.isFirstResponder), name)
+            XCTAssertFalse(VerifyKeyboardTap.isOnField(window.rootViewController?.view), name)
+        }
+    }
+
+    /// the sheet closed: a secret is not kept
+    func testASecretChatsWordsGoWithItsSheet() async throws {
+        let secret = try await secret(smp: "none", api: nil)
+        let draft = VerifySecretDraft.of(secret)
+        draft.appeared()
+        draft.appeared()
+        draft.disappeared(from: secret)
+        try await Task.sleep(for: .milliseconds(1200))
+        XCTAssertTrue(VerifySecretDraft.of(secret) === draft, "its content was only built anew")
+        draft.disappeared(from: secret)
+        await verifySettles { VerifySecretDraft.of(secret) !== draft }
     }
 
     /// they match: at the foot of a tall window; after both keys where they do not fit over it
@@ -128,6 +180,16 @@ final class VerifyTapTests: XCTestCase {
             let button = window.spoken("They match")
             XCTAssertEqual(button.map { $0.accessibilityFrame.maxY <= height } ?? false, isHeld, "\(height)")
         }
+    }
+
+    private func secret(smp: String, api: TackyAPI?) async throws -> SecretSession {
+        let chat = "ann@example.org/phone"
+        let secret = SecretSession(owner: try BareJID(account), entry: ChatEntry(.object(["jid": .string(chat), "kind": "secret"]))) { api }
+        await secret.handle(XMPPEvent(TackyEvent(module: "otr", name: "<State>", args: .object([
+            "acc": .string(account), "jid": .string(chat), "state": "encrypted", "trust": "untrusted", "fingerprint": .string(key),
+            "emoji": "", "ssid": "", "ssid_bold": "", "by": "", "fingerprint_changed": false, "smp": .string(smp), "smp_question": "Which street?"
+        ]))))
+        return secret
     }
 
     private func press(_ title: String, in sheet: some View) async throws -> UIWindow {

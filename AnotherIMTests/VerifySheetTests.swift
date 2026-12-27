@@ -120,15 +120,14 @@ final class VerifySheetTests: XCTestCase {
         XCTAssertNil(transport.last("verify", "confirm"))
     }
 
-    func testReturnSendsOnlyAContactsPastedCode() {
+    func testReturnSendsOnlyAContactsPastedCode() async {
         XCTAssertFalse(VerifyPasteRow(paste: .constant(VerifyPaste()), isWorking: false) {}.usesOnReturn, "the own device's has Use alone")
         for (usesOnReturn, count) in [(false, 0), (true, 1)] {
             var used = 0
             let window = verifyWindow(VerifyPasteRow(paste: .constant(.opened("verify:theirs")), isWorking: false, usesOnReturn: usesOnReturn) { used += 1 })
-            let field = window.firstField
-            XCTAssertNotNil(field)
-            field?.sendActions(for: .editingDidEndOnExit)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            await verifySettles { window.firstField != nil }
+            window.firstField?.sendActions(for: .editingDidEndOnExit)
+            try? await Task.sleep(for: .milliseconds(100))
             XCTAssertEqual(used, count)
             window.isHidden = true
         }

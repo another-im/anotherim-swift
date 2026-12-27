@@ -209,6 +209,7 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
                     .overlay(alignment: .top) { KitBarRule() }
             }
         }
+        .gesture(VerifyKeyboardTap(isEnabled: !SharedStyle.isMac && typed != nil))
         .kitSheetFormBar(String(localized: "OwnVerify.verify", defaultValue: "Verify"), cancelTitle: closeTitle, onCancel: onClose)
     }
 
@@ -292,6 +293,48 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
         }
         .buttonStyle(.borderless)
         .tint(action.kind == .destructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
+    }
+}
+
+/// a tap beside a field puts the keyboard away, and still does what it does there
+struct VerifyKeyboardTap: UIGestureRecognizerRepresentable {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            !VerifyKeyboardTap.isOnField(touch.view)
+        }
+
+        func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
+            true
+        }
+    }
+
+    let isEnabled: Bool
+
+    /// the field's whole row: a tap that just missed it is meant for it
+    static func isOnField(_ view: UIView?) -> Bool {
+        func holdsField(_ view: UIView) -> Bool { view is UITextField || view.subviews.contains(where: holdsField) }
+        var row = view
+        while let view = row, !(view is UICollectionViewCell) { row = view.superview }
+        return row.map(holdsField) ?? false
+    }
+
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer {
+        let recognizer = UITapGestureRecognizer()
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UITapGestureRecognizer, context _: Context) {
+        recognizer.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context _: Context) {
+        guard recognizer.state == .ended else { return }
+        // after the button under the tap: the sheet's content may be built anew once the keyboard goes
+        DispatchQueue.main.async { [weak window = recognizer.view?.window] in window?.endEditing(true) }
     }
 }
 

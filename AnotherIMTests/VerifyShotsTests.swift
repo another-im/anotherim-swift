@@ -135,7 +135,7 @@ final class VerifyShotsTests: XCTestCase {
                 ])))
             }
             if matched { try await secret.mark(print, verified: true) }
-            return VerifySecretChat(secret: secret, name: "Marie Kask", way: way, ownKey: String(ownKey.prefix(40))).environmentObject(env)
+            return VerifySecretChat(secret: secret, name: "Marie Kask", ownKey: String(ownKey.prefix(40)), draft: way.map { VerifySecretDraft(way: $0) }).environmentObject(env)
         }
         try await shoot("secret-question", sheet())
         try await shoot("secret-typed", sheet(), typing: "норма")

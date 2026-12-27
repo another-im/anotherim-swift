@@ -245,7 +245,7 @@ extension MainScreen {
 
     /// the Chats tab held: a folder picked brings the chats up with it
     private func chatsMenu(_ folders: [ChatListFolder], active: String) -> [KitMenuEntry] {
-        ChatFolderMenu.entries(folders, active: active, onSelect: { id in
+        ChatFolderMenu.entries(folders, active: active, unread: models.chats.unreadCount, onSelect: { id in
             selectedTab = .chats
             models.chats.openFolder(id)
         }, onEdit: { showsFolders = true })

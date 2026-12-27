@@ -21,12 +21,15 @@ enum ChatFolderSheet: Identifiable {
     }
 }
 
-/// The menu of the Chats tab held in the tab bar or the rail: the strip's folders, the open one ticked, then the way
-/// to their list.
+/// The menu of the Chats tab held in the tab bar or the rail: the strip's folders with the strip's counts, the open one
+/// ticked, then the way to their list.
 enum ChatFolderMenu {
-    static func entries(_ folders: [ChatListFolder], active: String, onSelect: @escaping (String) -> Void, onEdit: @escaping () -> Void) -> [KitMenuEntry] {
+    static func entries(
+        _ folders: [ChatListFolder], active: String, unread: (ChatListFolder) -> Int,
+        onSelect: @escaping (String) -> Void, onEdit: @escaping () -> Void
+    ) -> [KitMenuEntry] {
         folders.map { folder in
-            .item(KitMenuItem(id: "folder." + folder.id, title: folder.title, isChecked: folder.id == active) { onSelect(folder.id) })
+            .item(KitMenuItem(id: "folder." + folder.id, title: folder.title, isChecked: folder.id == active, unread: unread(folder)) { onSelect(folder.id) })
         } + [.separator("folders"), editItem(onEdit)]
     }
 

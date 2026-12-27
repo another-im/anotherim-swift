@@ -14,9 +14,15 @@ struct KitMenuItem: Identifiable {
     var role: Role = .normal
     var isChecked = false
     var isEnabled = true
+    /// a count after the words, as a tab's; none at zero
+    var unread = 0
     /// a submenu, opened in the panel's place with a way back
     var children: [KitMenuEntry] = []
     var action: (() -> Void)?
+
+    var unreadWords: String {
+        unread > 0 ? String(localized: "ChatsList.folder.unreadCount", defaultValue: "\(unread) unread") : ""
+    }
 }
 
 enum KitMenuEntry: Identifiable {
@@ -190,8 +196,14 @@ struct KitMenuPanel: View {
                         .opacity(item.isChecked ? 1 : 0)
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(item.title)
-                        .font(SharedStyle.Fonts.body)
+                    HStack(spacing: SharedStyle.Space.x8) {
+                        Text(item.title)
+                            .font(SharedStyle.Fonts.body)
+                        if item.unread > 0 {
+                            KitCountBadge(count: UInt64(item.unread))
+                                .fixedSize()
+                        }
+                    }
                     if let subtitle = item.subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(SharedStyle.Fonts.footnote)
@@ -227,6 +239,7 @@ struct KitMenuPanel: View {
         .disabled(!item.isEnabled)
         .opacity(item.isEnabled ? 1 : SharedStyle.Dim.muted)
         .accessibilityLabel(item.title)
+        .accessibilityValue(item.unreadWords)
         .accessibilityAddTraits(item.isChecked ? .isSelected : [])
         .accessibilityIdentifier("kit.menu." + item.id)
     }
@@ -393,13 +406,16 @@ struct KitSystemMenu: View {
         .disabled(!item.isEnabled))
     }
 
-    /// a second line of words is the system menu's subtitle
+    /// a second line of words is the system menu's subtitle, and so is a count: the menu draws no badge
     @ViewBuilder
     private static func label(_ item: KitMenuItem) -> some View {
         let words = VStack {
             Text(item.title)
             if let subtitle = item.subtitle, !subtitle.isEmpty {
                 Text(subtitle)
+            }
+            if item.unread > 0 {
+                Text(item.unreadWords)
             }
         }
         if item.isChecked {

@@ -207,7 +207,7 @@ final class ChatFolderSyncTests: XCTestCase {
         model.searchString = "ann"
         var edits = 0
         func items() -> [KitMenuItem] {
-            ChatFolderMenu.entries(model.folders, active: model.activeFolderID, onSelect: model.openFolder, onEdit: { edits += 1 }).compactMap { entry in
+            ChatFolderMenu.entries(model.folders, active: model.activeFolderID, unread: model.unreadCount, onSelect: model.openFolder, onEdit: { edits += 1 }).compactMap { entry in
                 if case .item(let item) = entry { item } else { nil }
             }
         }

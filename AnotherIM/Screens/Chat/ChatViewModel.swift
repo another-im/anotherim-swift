@@ -451,6 +451,7 @@ final class ChatViewModel: ObservableObject {
         if let secret {
             marksChange.append(secret.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() })
             // the change is made after it is told
+            marksChange.append(secret.$isAway.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateCanSend() })
             marksChange.append(secret.$state.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateCanSend() })
         }
         // The header reads the peer's line: its changes redraw it.
@@ -2900,7 +2901,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func updateCanSend() {
-        let sends = !isBlocked && secret?.takesWords != false
+        let sends = !isBlocked && secret?.canWrite != false
         if canSend != sends { canSend = sends }
         let callable = !isBlocked && secret == nil && CallReach(entry, owner: owner, connected: true) == .ready
         if canCall != (callable && isOnline) { canCall = callable && isOnline }

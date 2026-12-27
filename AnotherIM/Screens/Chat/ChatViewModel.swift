@@ -551,8 +551,9 @@ final class ChatViewModel: ObservableObject {
         return supportsOMEMO && isBridged == false ? omemoEnabled : nil
     }
 
-    /// What the line under the header says; `nil` for a chat without OMEMO.
+    /// What the line under the header says; `nil` for a chat without OMEMO, and for a room but one through a bridge.
     var securityState: ChatSecurityState? {
+        if room != nil { return isBridged == true && encryptionSwitch == nil ? .bridged : nil }
         guard supportsOMEMO else { return nil }
         return ChatSecurityState(enabled: omemoEnabled, devices: omemoDevices, isBridged: isBridged)
     }
@@ -2756,7 +2757,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func settleOMEMO() {
-        guard let isBridged, omemoEnabled == true, let api = try? appEnv.api() else { return }
+        guard supportsOMEMO, let isBridged, omemoEnabled == true, let api = try? appEnv.api() else { return }
         if isBridged {
             // on by default until the contact's lists come, or by hand before: off, so what goes out is what the strip
             // says (omemo-chat.ts `#settleGateway`)
@@ -2770,7 +2771,7 @@ final class ChatViewModel: ObservableObject {
 
     /// offline only what is known already counts, and the return online asks again
     private func learnBridge() async {
-        guard supportsOMEMO else { return }
+        guard supportsOMEMO || isGroupChat else { return }
         let network = isOnline
             ? await appEnv.avatars.network(of: peer, account: owner)
             : GatewayDomains.shared.knownNetwork(of: peer.rawValue, acc: owner.rawValue)

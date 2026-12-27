@@ -40,7 +40,10 @@ struct RoomEncryptionScreen: View {
         .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .kitPageChrome(String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: room.title)
+        .kitPageChrome(
+            bridge == nil ? String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys") : String(localized: .omemoSecurityTitle),
+            subtitle: room.title
+        )
         .sharedSheet(item: $verified) { VerifySheet(subject: .contact($0.reader, name: $0.name)) }
         .task {
             listen(to: order)
@@ -66,7 +69,27 @@ struct RoomEncryptionScreen: View {
         room.state.omemo
     }
 
-    private var statusSection: some View {
+    /// the bridge the group goes through, as a contact's page names it (`OMEMOKeysScreen`)
+    private var bridge: ChatNetwork? {
+        guard status?.eligible != true else { return nil }
+        return GatewayDomains.shared.knownNetwork(of: room.roomJID, acc: room.owner.rawValue).flatMap { $0.readsMessages ? $0 : nil }
+    }
+
+    @ViewBuilder private var statusSection: some View {
+        if let bridge {
+            Section {
+                KitRow(title: OMEMOChatWords.bridged, subtitle: OMEMOChatWords.bridge(bridge, at: room.room.domain)) {
+                    KitIconTile(systemImage: "lock.open", tint: SharedStyle.Colors.Status.notEncrypted)
+                } trailing: {
+                    EmptyView()
+                }
+            }
+        } else {
+            keysStatusSection
+        }
+    }
+
+    private var keysStatusSection: some View {
         Section {
             let isPending = status?.isPending == true
             let isOn = status?.enabled ?? true

@@ -782,6 +782,17 @@
         }
       }
     },
+    "SecretChat.verify.agreed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or a secret you agreed on. Answers stay hidden"
+          }
+        }
+      }
+    },
     "SecretChat.verify.question" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -15861,6 +15872,17 @@
         }
       }
     },
+    "Omemo.verify.showNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once they scan it, they trust this device"
+          }
+        }
+      }
+    },
     "Omemo.verify.scan" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21483,6 +21505,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compare both keys with the device in your hands"
+          }
+        }
+      }
+    },
+    "OwnVerify.consequence" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verified devices share history and settings"
           }
         }
       }

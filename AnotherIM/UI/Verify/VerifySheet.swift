@@ -128,9 +128,9 @@ private struct VerifyField: ViewModifier {
 }
 
 /// the frame every case is drawn on: the head, the ways when there are several, the way's own rows or the outcome in
-/// their place, an error, and the answers at the foot: one filled, the rest words. they follow the rows instead where a
-/// comparison (`isCompared`) does not fit over them: "they match" must not be in reach before all of it is seen. and
-/// while a field is typed in: over the keyboard they would cover it
+/// their place, an error, and the answers at the foot: one filled, the rest words. they follow the rows instead where
+/// what must be seen whole (`isWhole`) does not fit over them: "they match" must not be in reach before all of it is
+/// seen, and a camera reads no covered code. and while a field is typed in: over the keyboard they would cover it
 struct VerifyFrame<Way: Hashable, Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var heightClass
@@ -146,14 +146,14 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
     var keepsWays = false
     var error: String?
     var isWorking = false
-    var isCompared = false
+    var isWhole = false
     let actions: [VerifyAction]
     var closeTitle = String(localized: "OwnVerify.close", defaultValue: "Close")
     let onClose: () -> Void
     @ViewBuilder var content: () -> Content
 
     private var holdsAnswers: Bool {
-        !typeSize.isAccessibilitySize && heightClass != .compact && (!isCompared || outcome != nil || !tall.contains(way)) && typed == nil
+        !typeSize.isAccessibilitySize && heightClass != .compact && (!isWhole || outcome != nil || !tall.contains(way)) && typed == nil
     }
 
     /// done with it, once it is verified
@@ -206,7 +206,7 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom - geometry.contentSize.height
         } action: { _, room in
-            if holdsAnswers, isCompared, outcome == nil, room < 0 { tall.insert(way) }
+            if holdsAnswers, isWhole, outcome == nil, room < 0 { tall.insert(way) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if holdsAnswers, !answered.isEmpty {

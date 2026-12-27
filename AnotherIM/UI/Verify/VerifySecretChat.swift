@@ -46,7 +46,7 @@ struct VerifySecretChat: View {
                 keepsWays: true,
                 error: work.error,
                 isWorking: work.isBusy,
-                isCompared: isEncrypted && way == .fingerprints,
+                isWhole: isEncrypted && way == .fingerprints,
                 actions: actions,
                 onClose: { dismiss() },
                 content: { content }
@@ -140,7 +140,7 @@ struct VerifySecretChat: View {
     }
 
     private var asking: some View {
-        KitSection {
+        KitSection(note: String(localized: "SecretChat.verify.agreed", defaultValue: "Or a secret you agreed on. Answers stay hidden")) {
             field(String(localized: "SecretChat.verify.question.field", defaultValue: "Question (optional)"), $draft.question, id: "question")
             field(
                 draft.question.isEmpty

@@ -159,8 +159,8 @@ final class VerifyTapTests: XCTestCase {
         await verifySettles { VerifySecretDraft.of(secret) !== draft }
     }
 
-    /// they match: at the foot of a tall window; after both keys where they do not fit over it
-    func testTheAnswersToAComparisonAreNeverOverIt() async throws {
+    /// at the foot of a tall window; after both keys, or the code, where they do not fit over it
+    func testTheAnswersAreNeverOverWhatIsCompared() async throws {
         let (backend, transport) = try await makeBackend()
         let (account, key) = (account, key)
         transport.answerRequests { _ in
@@ -172,13 +172,13 @@ final class VerifyTapTests: XCTestCase {
         let verify = OwnVerify(api: { TackyAPI(backend: backend) })
         try await verify.start(try BareJID(account), device: 7)
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        for (height, isHeld) in [(852.0, true), (480.0, false)] {
-            let window = verifyWindow(VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: VerifyOwnDraft(way: .fingerprint)).environmentObject(env))
+        for (way, title, height, isHeld) in [(VerifyOwnDevice.Way.fingerprint, "They match", 852.0, true), (.fingerprint, "They match", 480, false), (.code, "Scan the code", 852, true), (.code, "Scan the code", 480, false)] {
+            let window = verifyWindow(VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: VerifyOwnDraft(way: way)).environmentObject(env))
             defer { window.isHidden = true }
             window.frame.size.height = height
             try await Task.sleep(for: .seconds(1))
-            let button = window.spoken("They match")
-            XCTAssertEqual(button.map { $0.accessibilityFrame.maxY <= height } ?? false, isHeld, "\(height)")
+            let button = window.spoken(title)
+            XCTAssertEqual(button.map { $0.accessibilityFrame.maxY <= height } ?? false, isHeld, "\(title) \(height)")
         }
     }
 

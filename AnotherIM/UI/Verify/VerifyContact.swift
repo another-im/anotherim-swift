@@ -33,6 +33,7 @@ struct VerifyContact: View {
                 way: .constant(Way.code),
                 outcome: reader.result?.outcome,
                 isWorking: reader.isBusy,
+                isWhole: !reader.paste.isOpen,
                 actions: actions,
                 onClose: { dismiss() },
                 content: { content }
@@ -52,7 +53,7 @@ struct VerifyContact: View {
     }
 
     @ViewBuilder private var content: some View {
-        KitSection {
+        KitSection(note: ownCode == nil ? nil : String(localized: "Omemo.verify.showNote", defaultValue: "Once they scan it, they trust this device")) {
             if let ownCode {
                 VerifyCodeImage(image: ownCode)
             } else {

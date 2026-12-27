@@ -100,7 +100,8 @@ enum ChatHeaderPadlock: Equatable {
     var tint: Color? {
         switch self {
         case .encrypted: nil
-        case .review, .noDevices, .off: SharedStyle.Colors.Status.orange
+        case .review, .noDevices: SharedStyle.Colors.Status.orange
+        case .off: SharedStyle.Colors.Status.notEncrypted
         }
     }
 

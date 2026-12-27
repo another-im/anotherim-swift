@@ -107,6 +107,8 @@ enum SharedStyle {
         enum Status {
             static let green = Color(.Status.green)
             static let greenLight = Color(.Status.greenLight)
+            /// encryption switched off: the strip under the chat's header and the header's open lock
+            static let notEncrypted = orange
             static let orange = Color(.Status.orange)
             static let red = Color(.Status.red)
             /// a secret chat's name and lock in the list: words, so darker than `green` in the light theme

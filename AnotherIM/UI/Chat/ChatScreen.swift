@@ -106,6 +106,7 @@ struct ChatScreen: View {
             onReaderPlaceChanged: { viewModel.readerPlace = $0 },
             onRowsShown: viewModel.rowsShown
         )
+        .tapsKeyboardAway($isInputFocused)
         .ignoresSafeArea(.container, edges: [.top, .bottom])
         .safeAreaInset(edge: .bottom, spacing: 0) {
             composer

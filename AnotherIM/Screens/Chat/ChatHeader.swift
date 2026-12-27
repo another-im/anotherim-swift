@@ -70,14 +70,14 @@ enum ChatHeaderPadlock: Equatable {
     case noDevices
     case off
 
-    /// A 1:1's, from the line under the header; none while it loads or where OMEMO is not offered.
+    /// A 1:1's, from the line under the header; none while it loads, through a bridge or where OMEMO is not offered.
     init?(security: ChatSecurityState?) {
         switch security {
         case .encrypted: self = .encrypted
         case .review: self = .review
         case .noDevices: self = .noDevices
         case .disabled: self = .off
-        case .loading, nil: return nil
+        case .bridged, .loading, nil: return nil
         }
     }
 

@@ -192,13 +192,24 @@ enum ChatSecurityState: Equatable, Sendable {
     case loading
     /// The chat sends plaintext.
     case disabled
+    /// The chat goes through a bridge, which reads it: OMEMO is not offered.
+    case bridged
     /// Encryption is on and the peer announced no device, so nothing can be sent encrypted.
     case noDevices
     /// A device waits for a decision, or its key changed.
     case review
     case encrypted
 
-    init(enabled: Bool?, devices: [OmemoTrustRow]?) {
+    init(enabled: Bool?, devices: [OmemoTrustRow]?, isBridged: Bool? = false) {
+        // which of the two it is is not known yet: nothing is said
+        guard let isBridged else {
+            self = .loading
+            return
+        }
+        guard !isBridged else {
+            self = .bridged
+            return
+        }
         guard let enabled else {
             self = .loading
             return

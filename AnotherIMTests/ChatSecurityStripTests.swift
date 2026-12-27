@@ -12,6 +12,7 @@ final class ChatSecurityStripTests: XCTestCase {
 
     func testItSaysWhyTheChatIsNotPlainlyEncrypted() {
         XCTAssertEqual(strip(.disabled).text, "Encryption disabled for this chat")
+        XCTAssertEqual(strip(.bridged).text, "Not end-to-end encrypted")
         XCTAssertEqual(strip(.noDevices).text, "No encryption-capable devices")
         XCTAssertEqual(strip(.review).text, "Review encryption keys")
         XCTAssertEqual(strip(.loading).text, "Encryption state is loading…")
@@ -19,6 +20,7 @@ final class ChatSecurityStripTests: XCTestCase {
 
     func testEncryptionOffIsOneColourInTheStripAndTheLock() {
         XCTAssertEqual(strip(.disabled).color, ChatHeaderPadlock.off.tint)
+        XCTAssertEqual(strip(.bridged).color, SharedStyle.Colors.Status.notEncrypted)
         XCTAssertEqual(strip(.noDevices).color, SharedStyle.Colors.Status.red)
         XCTAssertEqual(strip(.review).color, SharedStyle.Colors.Status.orange)
         XCTAssertEqual(strip(.loading).color, SharedStyle.Colors.Status.yellow)

@@ -36,6 +36,7 @@ struct ChatScreenSecurityStatusView: View {
         switch state {
         case .loading: String(localized: .omemoSyncStateLoading)
         case .disabled: String(localized: .omemoPolicyDisabledThis)
+        case .bridged: OMEMOChatWords.bridged
         case .noDevices: String(localized: .omemoSyncNoDevices)
         case .review: String(localized: .omemoSyncKeysReview)
         case .encrypted: String(localized: .omemoPolicyEncrypted)
@@ -46,7 +47,7 @@ struct ChatScreenSecurityStatusView: View {
         switch state {
         case .loading: SharedStyle.Colors.Status.yellow
         case .review: SharedStyle.Colors.Status.orange
-        case .disabled: SharedStyle.Colors.Status.notEncrypted
+        case .disabled, .bridged: SharedStyle.Colors.Status.notEncrypted
         case .noDevices: SharedStyle.Colors.Status.red
         case .encrypted: SharedStyle.Colors.Status.green
         }

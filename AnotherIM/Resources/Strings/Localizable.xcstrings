@@ -22234,6 +22234,50 @@
           }
         }
       }
+    },
+    "Omemo.bridge.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not end-to-end encrypted"
+          }
+        }
+      }
+    },
+    "Omemo.bridge.reason" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The %1$@ gateway at %2$@ reads your messages to pass them on"
+          }
+        }
+      }
+    },
+    "Omemo.bridge.reason.unnamed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The gateway at %@ reads your messages to pass them on"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.reason.gateway" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Its gateway reads the messages to pass them on"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

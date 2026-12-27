@@ -8,7 +8,7 @@ enum VerifySubject {
     case secretChat(SecretSession, name: String)
 }
 
-/// the one verification sheet: who and why, the ways to compare, and how it ended, on the same frame. each case brings
+/// the one verification sheet: who, what to do, the ways to compare, and how it ended, on the same frame. each case brings
 /// its own ways and answers
 struct VerifySheet: View {
     let subject: VerifySubject
@@ -27,7 +27,8 @@ struct VerifyHead {
     let name: String
     /// what tells them from a namesake: a device's number, an address
     let detail: String
-    var why: String?
+    /// the one thing to do, for the way on screen
+    var line: String?
 }
 
 struct VerifyWay<Way: Hashable>: Identifiable {
@@ -83,20 +84,28 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// a text field of the sheet, in the row with this id
-    func verifyField(_ id: String) -> some View {
-        modifier(VerifyField(id: id))
+    /// a text field of the sheet, in the row with this id; `isOpened` by a button, it is typed in at once
+    func verifyField(_ id: String, isOpened: Bool = false) -> some View {
+        modifier(VerifyField(id: id, isOpened: isOpened))
     }
 }
 
 private struct VerifyField: ViewModifier {
     @Environment(\.verifyTyped) private var typed
     @FocusState private var isFocused: Bool
+    @State private var wasOpened = false
     let id: String
+    let isOpened: Bool
 
     func body(content: Content) -> some View {
         content
             .focused($isFocused)
+            .onAppear {
+                // once: a row scrolled back into sight appears again
+                guard isOpened, !wasOpened else { return }
+                wasOpened = true
+                isFocused = true
+            }
             .onChange(of: isFocused) { _, isFocused in
                 if isFocused { typed.wrappedValue = id } else { leave() }
             }
@@ -109,13 +118,15 @@ private struct VerifyField: ViewModifier {
 }
 
 /// the frame every case is drawn on: the head, the ways when there are several, the way's own rows or the outcome in
-/// their place, an error, and the answers. they are held at the foot where the window has room, but never on a comparison
-/// (`isCompared`): "they match" comes after what is compared, or it is in reach before that is seen. nor while a field
-/// is typed in: over the keyboard they would cover it
+/// their place, an error, and the answers at the foot: one filled, the rest words. they follow the rows instead where a
+/// comparison (`isCompared`) does not fit over them: "they match" must not be in reach before all of it is seen. and
+/// while a field is typed in: over the keyboard they would cover it
 struct VerifyFrame<Way: Hashable, Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var heightClass
     @State private var typed: String?
+    /// the ways whose rows did not fit over the answers
+    @State private var tall: Set<Way> = []
     let head: VerifyHead
     var ways: [VerifyWay<Way>] = []
     @Binding var way: Way
@@ -131,7 +142,13 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     private var holdsAnswers: Bool {
-        !typeSize.isAccessibilitySize && heightClass != .compact && (!isCompared || outcome != nil) && typed == nil
+        !typeSize.isAccessibilitySize && heightClass != .compact && (!isCompared || outcome != nil || !tall.contains(way)) && typed == nil
+    }
+
+    /// done with it, once it is verified
+    private var answered: [VerifyAction] {
+        guard outcome?.kind == .verified else { return actions }
+        return [VerifyAction(title: String(localized: "OwnVerify.finish", defaultValue: "Done"), run: onClose)] + actions
     }
 
     var body: some View {
@@ -160,7 +177,7 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
             if let error {
                 Section { KitFormError(text: error) }
             }
-            if !holdsAnswers, !actions.isEmpty {
+            if !holdsAnswers, !answered.isEmpty {
                 // a footer: a row would cut the buttons to the card's corners
                 Section {} footer: {
                     answers.listRowInsets(EdgeInsets())
@@ -168,8 +185,13 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
             }
         }
         .listSectionSpacing(.compact)
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom - geometry.contentSize.height
+        } action: { _, room in
+            if holdsAnswers, isCompared, outcome == nil, room < 0 { tall.insert(way) }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if holdsAnswers, !actions.isEmpty {
+            if holdsAnswers, !answered.isEmpty {
                 answers
                     .padding(.horizontal, SharedStyle.Space.x16)
                     .padding(.vertical, SharedStyle.Space.x12)
@@ -190,14 +212,15 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
                 Text(head.detail)
                     .font(SharedStyle.Fonts.footnote)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
-                if let why = head.why, outcome == nil {
-                    Text(why)
+                if let line = head.line, outcome == nil {
+                    Text(line)
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, SharedStyle.Space.x12)
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
@@ -228,19 +251,37 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
 
     private var answers: some View {
         VStack(spacing: SharedStyle.Space.x8) {
-            ForEach(actions) { action in
-                Button(action: action.run) {
-                    HStack(spacing: SharedStyle.Space.x8) {
-                        if let systemImage = action.systemImage {
-                            Image(systemName: systemImage).accessibilityHidden(true)
-                        }
-                        Text(action.title)
-                    }
+            ForEach(answered) { action in
+                Group {
+                    if action.kind == .primary { filled(action) } else { quiet(action) }
                 }
-                .buttonStyle(KitButtonStyle(kind: action.kind))
                 .disabled(isWorking || !action.isEnabled)
             }
         }
+    }
+
+    private func filled(_ action: VerifyAction) -> some View {
+        Button(action: action.run) {
+            HStack(spacing: SharedStyle.Space.x8) {
+                if let systemImage = action.systemImage {
+                    Image(systemName: systemImage).accessibilityHidden(true)
+                }
+                Text(action.title)
+            }
+        }
+        .buttonStyle(.kitPrimary)
+    }
+
+    private func quiet(_ action: VerifyAction) -> some View {
+        Button(action: action.run) {
+            Text(action.title)
+                .font(SharedStyle.Fonts.body)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .tint(action.kind == .destructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
     }
 }
 
@@ -296,7 +337,6 @@ struct VerifyWaitingRow: View {
 /// a key as a code, on white in the dark too: a camera reads it no other way
 struct VerifyCodeImage: View {
     let image: UIImage
-    let label: String
 
     private static let made: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
@@ -323,17 +363,22 @@ struct VerifyCodeImage: View {
             .background(Color.white)
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
+            .accessibilityLabel(String(localized: "OwnVerify.code.label", defaultValue: "This device’s code"))
             .accessibilityAddTraits(.isImage)
     }
 }
 
-/// the other side's code as text, where there is no camera
+/// the other side's code as text, where there is no camera; behind a button, as most scan
 struct VerifyPasteRow: View {
     @Binding var text: String
     let isWorking: Bool
     var usesOnReturn = false
     let onUse: () -> Void
+
+    static func opening(_ isOpen: Binding<Bool>) -> [VerifyAction] {
+        guard !isOpen.wrappedValue else { return [] }
+        return [VerifyAction(title: String(localized: "OwnVerify.paste", defaultValue: "Paste the code"), kind: .secondary) { isOpen.wrappedValue = true }]
+    }
 
     private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -343,7 +388,7 @@ struct VerifyPasteRow: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(SharedStyle.Fonts.body)
-                .verifyField("code")
+                .verifyField("code", isOpened: true)
                 .onSubmit { if usesOnReturn, !isWorking, !isEmpty { onUse() } }
             Button(String(localized: "OwnVerify.paste.use", defaultValue: "Use"), action: onUse)
                 .buttonStyle(.borderless)

@@ -58,7 +58,7 @@ final class VerifySheetTests: XCTestCase {
             XCTAssertNil(transport.last("omemo", "trust"), "libtacky trusts it, the app never does")
         }
         let (code, _) = try await ownSheet(own("ready"), way: .code)
-        XCTAssertEqual(code.actions.map(\.title), ["Scan the other device’s code"])
+        XCTAssertEqual(code.actions.map(\.title), ["Scan the code", "Paste the code"])
     }
 
     func testAnOwnDevicesStates() async throws {
@@ -230,7 +230,7 @@ final class VerifySheetTests: XCTestCase {
         XCTAssertEqual(reader.result, .verified(1), "no key changed")
         await rekey(model, transport, [Self.row(1, key: Self.otherKey, trust: "undecided")])
         XCTAssertNil(reader.result)
-        XCTAssertEqual(sheet.actions.map(\.title), ["Scan theirs"])
+        XCTAssertEqual(sheet.actions.map(\.title), ["Scan theirs", "Paste the code"])
         await rekey(model, transport, [first])
         XCTAssertNil(reader.result, "nor does it come back with the key")
 

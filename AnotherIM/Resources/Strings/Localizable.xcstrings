@@ -623,7 +623,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ wants to compare a secret you both know. Type it exactly as you agreed"
+            "value" : "Type the secret you both know, exactly as you agreed"
           }
         }
       }
@@ -733,7 +733,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Ask what only %@ can answer, or agree on a secret elsewhere. Neither sees the other’s answer"
+            "value" : "Ask what only %@ can answer"
           }
         }
       }
@@ -15806,17 +15806,6 @@
         }
       }
     },
-    "Omemo.verify.showNote" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanning it on their device marks this device trusted there"
-          }
-        }
-      }
-    },
     "Omemo.verify.scan" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21256,17 +21245,6 @@
         }
       }
     },
-    "OwnVerify.device.note" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only verify a device that is in your hands. Verified devices share history and settings"
-          }
-        }
-      }
-    },
     "OwnVerify.way" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21339,7 +21317,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compare the emoji on both devices"
+            "value" : "Compare the emoji with the device in your hands"
           }
         }
       }
@@ -21350,7 +21328,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scan this code on the other device"
+            "value" : "Scan this with the device in your hands"
           }
         }
       }
@@ -21362,17 +21340,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This device’s code"
-          }
-        }
-      }
-    },
-    "OwnVerify.scan" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scan the other device’s code"
           }
         }
       }
@@ -21399,13 +21366,24 @@
         }
       }
     },
+    "OwnVerify.finish" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
     "OwnVerify.fingerprint.note" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compare the fingerprints on both devices"
+            "value" : "Compare both keys with the device in your hands"
           }
         }
       }

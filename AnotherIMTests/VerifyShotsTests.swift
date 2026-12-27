@@ -24,7 +24,7 @@ final class VerifyShotsTests: XCTestCase {
 
     func testAnOwnDevice() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        func sheet(_ state: String, _ way: VerifyOwnDevice.Way = .emoji, _ extra: TackyArgs = [:]) async throws -> some View {
+        func sheet(_ state: String, _ way: VerifyOwnDevice.Way = .emoji, _ extra: TackyArgs = [:], pastes: Bool = false) async throws -> some View {
             let known: TackyArgs = [
                 "sid": "s1", "device": 31077, "role": "initiator", "state": .string(state), "reason": "", "label": "Laptop", "fingerprint": .string(key),
                 "own_fingerprint": .string(ownKey), "own_device": 1, "emoji": ["🐱", "🔑", "🌵", "🚲", "🎈", "🍋", "⚓️", "🌙"],
@@ -36,11 +36,11 @@ final class VerifyShotsTests: XCTestCase {
             transport.answerRequests { _ in session }
             let verify = OwnVerify(api: { TackyAPI(backend: backend) })
             try await verify.start(try BareJID(account), device: 31077)
-            return VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: way).environmentObject(env)
+            return VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: way, pastes: pastes).environmentObject(env)
         }
         try await shoot("own-emoji", sheet("ready"))
         try await shoot("own-code", sheet("ready", .code))
-        try await shoot("own-typed", sheet("ready", .code), typing: "xmpp:me@example.org?verify")
+        try await shoot("own-typed", sheet("ready", .code, pastes: true), typing: "xmpp:me@example.org?verify")
         try await shoot("own-fingerprint", sheet("ready", .fingerprint))
         try await shoot("own-waiting", sheet("waiting"))
         try await shoot("own-confirmed", sheet("ready", .emoji, ["confirmed": true]))
@@ -57,7 +57,7 @@ final class VerifyShotsTests: XCTestCase {
             case "account get": ["jid": "me@example.org", "enabled": true]
             case "omemo device_id": 55201
             case "omemo own_fingerprint": .string(own)
-            case "omemo chat_state": ["jid": "marie@example.org", "enabled": true, "pending": false]
+            case "omemo chat_state": ["jid": "marie@example.org", "enabled": true, "peer_supports": "yes", "profiles": ["v2"], "reason": "default"]
 
             case "omemo trust_list": frame.args["jid"] == "marie@example.org" ? [
                 ["jid": "marie@example.org", "device": 31077, "active": true, "trust": "trusted", "label": "iPhone", "fingerprint": .string(peerKey)],
@@ -74,9 +74,11 @@ final class VerifyShotsTests: XCTestCase {
         for (name, result) in [("code", nil), ("done", OMEMOCodeResult.verified(1)), ("failed", .noMatch), ("key-changed", .keyChanged)] {
             try shoot("contact-\(name)", VerifyContact(reader: VerifyCodeReader(model: model, result: result), name: "Marie Kask").environmentObject(env))
         }
-        try shoot("contact-typed", VerifyContact(reader: VerifyCodeReader(model: model), name: "Marie Kask").environmentObject(env), typing: "xmpp:marie@example.org")
+        try shoot("contact-typed", VerifyContact(reader: VerifyCodeReader(model: model), name: "Marie Kask", pastes: true).environmentObject(env), typing: "xmpp:marie@example.org")
         let owner = try BareJID(account)
         let peer = try BareJID("marie@example.org")
+        let page = OMEMODevicesModel.shared(env: env, owner: owner, peer: peer)
+        await page.attach()
         try shoot("keys", RouterView { _ in OMEMOKeysScreen(env: env, owner: owner, peer: peer) }.environmentObject(env))
     }
 
@@ -108,6 +110,8 @@ final class VerifyShotsTests: XCTestCase {
         let room = RoomViewModel(appEnv: env, owner: try BareJID(account), room: try BareJID("team@conf.example.org"))
         await room.start()
         await verifySettles { room.state.omemo?.members.count == 2 }
+        let members = try ["marie@example.org", "ben@example.org"].map { OMEMODevicesModel.shared(env: env, owner: room.owner, peer: try BareJID($0)) }
+        for member in members { await member.attach(asChat: false) }
         try shoot("keys-group", RouterView { _ in RoomEncryptionScreen(room: room) }.environmentObject(env))
     }
 

@@ -10,6 +10,10 @@ final class VerifyKeyboardTests: XCTestCase {
     private let key = String(repeating: "aabbccdd", count: 8)
     private var keyboardTop = CGFloat.infinity
 
+    override func setUp() async throws {
+        try verifySpeaks()
+    }
+
     func testAnOwnDevicesCode() async throws {
         let (backend, transport) = try await makeBackend()
         let session: JSONValue = [
@@ -19,7 +23,7 @@ final class VerifyKeyboardTests: XCTestCase {
         transport.answerRequests { _ in session }
         let verify = OwnVerify(api: { TackyAPI(backend: backend) })
         try await verify.start(try BareJID(account), device: 7)
-        try await checkFields(1, VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: .code))
+        try await checkFields(1, VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: .code), opening: "Paste the code")
     }
 
     func testAContactsCode() async throws {
@@ -38,7 +42,7 @@ final class VerifyKeyboardTests: XCTestCase {
         try await env.xmppRuntime().start()
         let model = OMEMODevicesModel(env: env, owner: try BareJID(account), peer: try BareJID("ann@example.org"))
         await model.refresh()
-        try await checkFields(1, VerifyContact(reader: VerifyCodeReader(model: model), name: "Ann"))
+        try await checkFields(1, VerifyContact(reader: VerifyCodeReader(model: model), name: "Ann"), opening: "Paste the code")
     }
 
     func testASecretChatsQuestionAndAnswer() async throws {
@@ -53,7 +57,7 @@ final class VerifyKeyboardTests: XCTestCase {
         }
     }
 
-    private func checkFields(_ count: Int, _ sheet: some View) async throws {
+    private func checkFields(_ count: Int, _ sheet: some View, opening button: String? = nil) async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let heard = NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] note in
             self?.keyboardTop = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? .infinity
@@ -69,9 +73,14 @@ final class VerifyKeyboardTests: XCTestCase {
         // a fresh simulator asks about notifications, and nothing makes room for a keyboard under that
         try XCTSkipIf(window.windowScene?.activationState != .foregroundActive, "the app is not in front")
         let page = try XCTUnwrap(window.rootViewController?.presentedViewController?.presentedViewController?.view)
+        if let button {
+            XCTAssertTrue(page.fields.isEmpty)
+            XCTAssertTrue(try XCTUnwrap(page.spoken(button)).accessibilityActivate())
+            await verifySettles { page.fields.first?.isFirstResponder == true }
+        }
         XCTAssertEqual(page.fields.count, count)
         for index in 0 ..< count {
-            page.fields[index].becomeFirstResponder()
+            if button == nil { page.fields[index].becomeFirstResponder() }
             try await Task.sleep(for: .seconds(1.5))
             let row = try XCTUnwrap(page.fields.first(where: \.isFirstResponder)?.above(UICollectionViewCell.self))
             let frame = row.convert(row.bounds, to: window)

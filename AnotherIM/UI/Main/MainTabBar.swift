@@ -28,6 +28,8 @@ extension View {
 struct MainTabBar: View {
     let selectedTab: MainTab
     var badges: [MainTab: Int] = [:]
+    /// the Chats tab's own menu on a hold, the Mac's right click
+    var chatsMenu: () -> [KitMenuEntry] = { [] }
     let onSelect: (MainTab) -> Void
 
     @Namespace private var selection
@@ -51,7 +53,19 @@ struct MainTabBar: View {
         .accessibilityIdentifier("main.tabBar")
     }
 
-    private func item(_ tab: MainTab) -> some View {
+    /// the tab with a menu shows it on a hold; the others, large words at the accessibility sizes
+    @ViewBuilder private func item(_ tab: MainTab) -> some View {
+        if tab == .chats {
+            button(tab).kitHoldMenu(staysPut: true, chatsMenu)
+        } else {
+            button(tab)
+                .accessibilityShowsLargeContentViewer {
+                    Label(tab.title, systemImage: tab.icon)
+                }
+        }
+    }
+
+    private func button(_ tab: MainTab) -> some View {
         let isSelected = tab == selectedTab
         let badge = badges[tab] ?? 0
         return Button {
@@ -71,9 +85,6 @@ struct MainTabBar: View {
         .accessibilityLabel(tab.title)
         .accessibilityValue(badge > 0 ? String(localized: "ChatsList.folder.unreadCount", defaultValue: "\(badge) unread") : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer {
-            Label(tab.title, systemImage: tab.icon)
-        }
     }
 }
 

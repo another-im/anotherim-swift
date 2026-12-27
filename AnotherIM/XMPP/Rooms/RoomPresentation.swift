@@ -187,6 +187,9 @@ enum RoomPresentation {
         case .disabledByUser:
             return String(localized: "Rooms.omemo.disabled", defaultValue: "You turned encryption off for this group")
 
+        case .unavailable(let reasons) where reasons.contains("gateway"):
+            return "\(OMEMOChatWords.bridged). \(reasonText("gateway"))"
+
         case .unavailable(let reasons):
             let why = reasons.map(reasonText).joined(separator: ". ")
             let base = String(localized: "Rooms.omemo.unavailable", defaultValue: "Open group: end-to-end encryption is not available")
@@ -221,6 +224,9 @@ enum RoomPresentation {
 
         case "anonymous":
             return String(localized: "Rooms.omemo.reason.anonymous", defaultValue: "The group hides its members' addresses")
+
+        case "gateway":
+            return String(localized: "Rooms.omemo.reason.gateway", defaultValue: "Its gateway reads the messages to pass them on")
 
         case "unknown":
             return String(localized: "Rooms.omemo.reason.unknown", defaultValue: "The group has not said what it is yet")

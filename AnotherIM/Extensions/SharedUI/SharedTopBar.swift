@@ -153,7 +153,7 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
             .frame(height: isWideWindow ? SharedStyle.TopBar.wideHeight : SharedStyle.TopBar.height)
             // A row of fixed height: its text stops growing at the largest
             // non-accessibility size, as the system's bars do.
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .kitTextCap()
             .padding(.horizontal, SharedStyle.Space.x16)
             .padding(.top, onSheet ? SharedStyle.TopBar.sheetTopRoom : modal == nil ? -titlebarLift : 0)
             .padding(.bottom, isWideWindow ? 0 : SharedStyle.TopBar.barHeight - SharedStyle.TopBar.height)
@@ -306,6 +306,7 @@ struct SharedTopBarButton: View {
             SharedTopBarButtonLabel(image: image, isOn: isOn)
         }
         .buttonStyle(.plain)
+        .kitLargeContent { image }
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.4)
     }

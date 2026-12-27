@@ -40,7 +40,7 @@ enum ChatListRowAction {
 }
 
 /// One chat in the list (style guide 4в10): the avatar centred, the text pinned to the top, the name with the
-/// group's mark before it and the time after, two lines of the last message always kept, the marks at their end,
+/// network's mark before it and the time after, two lines of the last message always kept, the marks at their end,
 /// a rule from where the text starts. Swiped sideways it shows its actions; held, its menu.
 struct ChatListRow: View {
     /// not observed: the picture observes its own pair
@@ -53,12 +53,6 @@ struct ChatListRow: View {
     /// where the row stands in the window, read only when it is held
     @State private var place = KitWindowFrame()
     @State private var press: CGFloat = 1
-
-    /// not a scaled metric: the row reads nothing from the environment it draws by, so `==` alone decides
-    /// whether it is drawn again
-    private var markSlot: CGFloat {
-        SharedStyle.scaled(SharedStyle.Size.markSlot, relativeTo: .caption1)
-    }
 
     var item: ChatListItem { model.item }
     var entry: ChatEntry { model.item.entry }
@@ -101,8 +95,18 @@ struct ChatListRow: View {
 
     private var content: some View {
         HStack(spacing: SharedStyle.Space.x12) {
-            avatar
-            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+            ChatListAvatar(
+                avatars: avatars,
+                peer: item.peer,
+                account: item.owner,
+                name: item.isSelfChat ? nil : item.displayName,
+                seed: item.id,
+                isRoom: entry.isRoom,
+                isChannel: entry.isChannel,
+                presence: shownPresence,
+                ring: ringColor
+            )
+            ChatListColumn {
                 titleLine
                 if let address = strangerAddress ?? invitedRoomAddress {
                     Text(verbatim: address)
@@ -123,13 +127,17 @@ struct ChatListRow: View {
                     HStack(alignment: .top, spacing: SharedStyle.Space.x8) {
                         preview
                             .frame(maxWidth: .infinity, alignment: .topLeading)
-                        marks
-                            .padding(.top, SharedStyle.Space.x2)
+                        if !SharedStyle.ChatList.isLargeText {
+                            marks
+                                .padding(.top, SharedStyle.Space.x2)
+                        }
                     }
                 }
+            } foot: {
+                date
+                ticks
+                if !entry.invited, !entry.isAskingSecret { marks }
             }
-            // the name keeps its place whatever is under it: the text starts at the row's top
-            .frame(maxHeight: .infinity, alignment: .top)
         }
         .padding(.horizontal, SharedStyle.Space.x16)
         .padding(.vertical, SharedStyle.ChatList.rowPadding)
@@ -147,57 +155,45 @@ struct ChatListRow: View {
         SharedStyle.Space.x16 + SharedStyle.Fonts.element(SharedListRowIconSize.chatList.size) + SharedStyle.Space.x12
     }
 
-    @ViewBuilder private var avatar: some View {
-        if let peer = item.peer {
-            KitAvatar(avatars: avatars, jid: peer, account: item.owner, size: .chatList, name: item.isSelfChat ? nil : item.displayName, isRoom: entry.isRoom)
-        } else {
-            KitGlyphAvatar(systemImage: "bubble.left", seed: item.id, size: .chatList)
+    private var titleLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
+            ChatListName(
+                avatars: avatars,
+                name: unnamedInviteAddress ?? item.displayName,
+                peer: item.peer,
+                account: item.owner,
+                isRoom: entry.isRoom,
+                isChannel: entry.isChannel,
+                isSecret: isAnySecret,
+                isItalic: entry.isRoom && entry.roomState == "joining",
+                isAddress: unnamedInviteAddress != nil,
+                color: unnamedInviteAddress == nil ? nameColor : subColor,
+                markColor: model.isOpen ? .white : nil
+            )
+            if !SharedStyle.ChatList.isLargeText {
+                Spacer(minLength: SharedStyle.Space.x8)
+                ticks
+                date
+            }
         }
     }
 
-    private var titleLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
-            if entry.isRoom {
-                Image(systemName: "person.2.fill")
-                    .font(SharedStyle.Fonts.caption2)
-                    .foregroundStyle(subColor)
-                    .frame(width: markSlot)
-                    .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
-            }
-            if entry.isSecret {
-                Image(systemName: "lock.fill")
-                    .font(SharedStyle.Fonts.caption2)
-                    .foregroundStyle(model.isOpen ? .white : SharedStyle.Colors.Status.green)
-                    .frame(width: markSlot)
-                    .accessibilityLabel(SecretWords.title)
-            }
-            if let address = unnamedInviteAddress {
-                Text(verbatim: address)
-                    .font(SharedStyle.Fonts.rowPreview)
-                    .foregroundStyle(subColor)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            } else {
-                Text(item.displayName)
-                    .font(SharedStyle.Fonts.rowTitle)
-                    .foregroundStyle(nameColor)
-                    .italic(entry.isRoom && entry.roomState == "joining")
-                    .lineLimit(1)
-            }
-            Spacer(minLength: SharedStyle.Space.x8)
-            if let last = entry.lastMessage, let delivery = MessageDelivery.of(last) {
-                SharedMessageDeliveryIndicator(
-                    delivery: delivery,
-                    color: subColor,
-                    readColor: model.isOpen ? .white : SharedStyle.Colors.Elements.active
-                )
-            }
-            if let date = entry.lastActivityDate {
-                Text(date.chatListDateString(referenceDate: model.today))
-                    .font(SharedStyle.Fonts.rowDate)
-                    .foregroundStyle(dateColor)
-                    .fixedSize()
-            }
+    @ViewBuilder private var ticks: some View {
+        if let last = entry.lastMessage, let delivery = MessageDelivery.of(last) {
+            SharedMessageDeliveryIndicator(
+                delivery: delivery,
+                color: subColor,
+                readColor: model.isOpen ? .white : SharedStyle.Colors.Elements.active
+            )
+        }
+    }
+
+    @ViewBuilder private var date: some View {
+        if let date = entry.lastActivityDate {
+            Text(date.chatListDateString(referenceDate: model.today))
+                .font(SharedStyle.Fonts.rowDate)
+                .foregroundStyle(dateColor)
+                .fixedSize()
         }
     }
 
@@ -212,12 +208,20 @@ struct ChatListRow: View {
         let agree = Button(accept.title) { onAction(accept.action) }.buttonStyle(.kitChip)
         let refuse = Button(decline.title, role: .destructive) { onAction(decline.action) }.buttonStyle(.kitChipDestructive)
         // large text or a narrow screen: the answers go under the question, then one under the other
+        // as high as the last message's lines, so the row is as high as the others
+        let lines = Text(verbatim: " ")
+            .font(SharedStyle.Fonts.rowPreview)
+            .lineLimit(invitedRoomAddress == nil ? previewLineCount : 1, reservesSpace: true)
+            .hidden()
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: SharedStyle.Space.x6) {
-                question
-                Spacer(minLength: SharedStyle.Space.x4)
-                agree
-                refuse
+            ZStack {
+                lines
+                HStack(spacing: SharedStyle.Space.x6) {
+                    question
+                    Spacer(minLength: SharedStyle.Space.x4)
+                    agree
+                    refuse
+                }
             }
             VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
                 question
@@ -287,9 +291,8 @@ extension ChatListRow: Equatable {
 // MARK: - The last message
 
 extension ChatListRow {
-    /// Two lines always kept. A mark before the words (an open lock on the one message that went unencrypted,
-    /// a contact request's) stands over blank room at the first line's start, so the wrapped line starts at the
-    /// column's edge, under the mark (style guide 4в10).
+    /// Two lines always kept, one at the accessibility sizes. A contact request's mark before the words stands over blank
+    /// room at the first line's start, so the wrapped line starts at the column's edge, under the mark (style guide 4в10).
     @ViewBuilder var preview: some View {
         if let draft = shownDraft {
             (Text(String(localized: "ChatsList.draft", defaultValue: "Draft:"))
@@ -300,28 +303,21 @@ extension ChatListRow {
                 .lineLimit(previewLineCount, reservesSpace: true)
         } else {
             ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
-                (leadingMark == nil ? previewWords : Text(markIndent) + previewWords)
+                (isContactRequest ? Text(ChatListMarkSlot.indent()) + previewWords : previewWords)
                     .font(SharedStyle.Fonts.rowPreview)
-                    .foregroundStyle(isContactRequest ? (model.isOpen ? .white : SharedStyle.Colors.Elements.active) : subColor)
+                    .foregroundStyle(isContactRequest ? requestColor : subColor)
                     .lineLimit(previewLineCount, reservesSpace: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(previewText)
-                if let mark = leadingMark {
-                    Image(systemName: mark.symbol)
+                if isContactRequest {
+                    Image(systemName: "person.badge.plus")
                         .font(SharedStyle.Fonts.rowDate)
-                        .foregroundStyle(mark.color)
-                        .frame(width: markSlot)
-                        .accessibilityLabel(mark.label)
-                        .accessibilityHidden(mark.label.isEmpty)
+                        .foregroundStyle(requestColor)
+                        .frame(width: ChatListMarkSlot.width)
+                        .accessibilityHidden(true)
                 }
             }
         }
-    }
-
-    struct LeadingMark {
-        let symbol: String
-        let color: Color
-        let label: String
     }
 
     /// their request to be a contact, still the last thing in the chat (style guide 4в18)
@@ -329,11 +325,12 @@ extension ChatListRow {
         entry.lastIsContactRequest
     }
 
-    /// the address under a stranger's own name (style guide 4в16); none behind a gateway, whose mark is on the
-    /// picture
+    /// the address under a stranger's own name (style guide 4в16); none behind a gateway, whose mark is before
+    /// the name. At the accessibility sizes there too: it has a line of its own, and the row would lose it when the
+    /// network is learnt
     var strangerAddress: String? {
         guard let address = entry.strangerAddress, address != item.displayName,
-              GatewayDomains.shared.knownNetwork(of: address, acc: item.owner.rawValue) == nil
+              SharedStyle.ChatList.isLargeText || GatewayDomains.shared.knownNetwork(of: address, acc: item.owner.rawValue) == nil
         else { return nil }
         return address
     }
@@ -353,20 +350,7 @@ extension ChatListRow {
 
     /// a stranger's address takes the first of the preview's lines, so the row keeps its height
     var previewLineCount: Int {
-        strangerAddress == nil ? SharedStyle.ChatList.previewLines : max(1, SharedStyle.ChatList.previewLines - 1)
-    }
-
-    private var leadingMark: LeadingMark? {
-        if isContactRequest {
-            return LeadingMark(symbol: "person.badge.plus", color: model.isOpen ? .white : SharedStyle.Colors.Elements.active, label: "")
-        }
-        guard let last = entry.lastMessage, !last.retracted, last.call == nil, !last.isEncrypted else { return nil }
-        return LeadingMark(symbol: "lock.open", color: model.isOpen ? subColor : SharedStyle.Colors.Elements.inactive, label: String(localized: .chatsListStatusEncryptionPlaintext))
-    }
-
-    /// blank room for the mark and the gap after it, as wide as the name's after the group's mark
-    private var markIndent: Image {
-        Image(size: CGSize(width: markSlot + SharedStyle.Space.x6, height: 1)) { _ in }
+        strangerAddress == nil ? SharedStyle.ChatList.messageLines : max(1, SharedStyle.ChatList.messageLines - 1)
     }
 
     /// "You: ", a forward's arrow, the file's glyph, then the words, in one run so the glyphs wrap with them
@@ -436,14 +420,25 @@ extension ChatListRow {
         model.isOpen ? .white.opacity(0.8) : SharedStyle.Colors.Text.sub
     }
 
+    private var requestColor: Color {
+        model.isOpen ? .white : SharedStyle.Colors.Elements.active
+    }
+
     private var dateColor: Color {
         if model.isOpen { return subColor }
         return (entry.unread > 0 || entry.markedUnread) && !isQuiet ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub
     }
 
-    /// a room's join state on its name, as web colours it: refused red, cut off orange, not (yet) in grey
+    /// an OTR secret chat or a Telegram one, drawn alike
+    private var isAnySecret: Bool {
+        entry.isSecret || entry.kind == "mtproto"
+    }
+
+    /// a secret chat's name green as its lock; a room's join state on its name, as web colours it: refused red, cut
+    /// off orange, not (yet) in grey
     private var nameColor: Color {
         if model.isOpen { return .white }
+        if isAnySecret { return SharedStyle.Colors.Status.secret }
         guard entry.isRoom else { return SharedStyle.Colors.Text.main }
         switch entry.roomState {
         case "error": return SharedStyle.Colors.Status.red
@@ -453,6 +448,23 @@ extension ChatListRow {
         }
     }
 
+    /// the show the picture's dot says; none for ourselves, a blocked contact and one not online
+    var shownPresence: String? {
+        guard !entry.isRoom, !item.isSelfChat, !model.isBlocked else { return nil }
+        let show = entry.raw["presence"].stringValue
+        return show.isEmpty || show == "offline" ? nil : show
+    }
+
+    /// the ground under the picture, as one colour
+    private var ringColor: Color {
+        if model.isOpen { return SharedStyle.Colors.Elements.activeFill }
+        if model.isLifted { return Color(.secondarySystemGroupedBackground) }
+        let light = SharedStyle.Colors.Background.light
+        return entry.pinned > 0 ? light.mix(with: SharedStyle.Colors.Elements.active, by: Self.pinnedTint, in: .device) : light
+    }
+
+    private static let pinnedTint = 0.06
+
     /// the open chat filled with the accent, a pinned one faintly tinted, the list's ground under the rest so a
     /// swiped row covers its buttons
     @ViewBuilder private var ground: some View {
@@ -460,7 +472,7 @@ extension ChatListRow {
             ZStack {
                 SharedStyle.Colors.Background.light
                 // a pinned row keeps its tint round the accent, as the pinned rows beside it have
-                if entry.pinned > 0 { SharedStyle.Colors.Elements.active.opacity(0.06) }
+                if entry.pinned > 0 { SharedStyle.Colors.Elements.active.opacity(Self.pinnedTint) }
                 RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
                     .fill(SharedStyle.Colors.Elements.activeFill)
                     .padding(.horizontal, SharedStyle.Space.x4)
@@ -470,7 +482,7 @@ extension ChatListRow {
         } else if entry.pinned > 0 {
             ZStack {
                 SharedStyle.Colors.Background.light
-                SharedStyle.Colors.Elements.active.opacity(0.06)
+                SharedStyle.Colors.Elements.active.opacity(Self.pinnedTint)
             }
         } else {
             SharedStyle.Colors.Background.light

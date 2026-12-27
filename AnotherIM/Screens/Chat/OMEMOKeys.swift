@@ -164,6 +164,16 @@ enum OMEMOChatWords {
             : String(localized: "ContactInfo.encryption.off", defaultValue: "Not encrypted")
     }
 
+    /// a chat through a bridge: its strip, its encryption page, a group's
+    static var bridged: String { String(localized: "Omemo.bridge.title", defaultValue: "Not end-to-end encrypted") }
+
+    /// why a chat through a bridge is not encrypted (gateway-chat.ts `gatewayExplanation`)
+    static func bridge(_ network: ChatNetwork, at gateway: String) -> String {
+        network == .bridge
+            ? String(localized: "Omemo.bridge.reason.unnamed", defaultValue: "The gateway at \(gateway) reads your messages to pass them on")
+            : String(localized: "Omemo.bridge.reason", defaultValue: "The \(network.name) gateway at \(gateway) reads your messages to pass them on")
+    }
+
     /// Why the chat is so; `name` is the contact's.
     static func reason(_ state: TackyTypes.OmemoChatState?, name: String) -> String {
         guard let state, !state.isPending else { return "" }

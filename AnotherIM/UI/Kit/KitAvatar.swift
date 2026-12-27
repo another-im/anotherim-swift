@@ -10,12 +10,13 @@ struct KitAvatar: View {
     /// what the letter is taken from: the shown name, else the address
     var name: String?
     var isRoom = false
+    var showsNetwork = true
     /// an xmpp show for the dot; nil draws none
     var presence: String?
     var ring: Color = Color(.systemBackground)
 
     var body: some View {
-        PeerAvatarView(avatars: avatars, jid: jid, account: account, iconSize: size, letterSource: name, isRoom: isRoom)
+        PeerAvatarView(avatars: avatars, jid: jid, account: account, iconSize: size, letterSource: name, isRoom: isRoom, showsNetwork: showsNetwork)
             .overlay(alignment: .bottomTrailing) {
                 if let presence {
                     KitPresenceDot(show: presence, ring: ring)

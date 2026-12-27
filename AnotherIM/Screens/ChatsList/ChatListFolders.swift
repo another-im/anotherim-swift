@@ -3,7 +3,8 @@ import Foundation
 /// One folder over the chat list: a backend tag (`tags list`, tags.tcl).
 /// The built-in three (`all`, `unread`, `groupchats`) are judged here from
 /// the rows as web draws them; a custom one by its filter, applied here too
-/// (`ChatListTagFilter`, as `tags match` applies it).
+/// (`ChatListTagFilter`, as `tags match` applies it). A connected bridge's is made on this device (`ChatBridgeTabs`)
+/// and is as little the user's to change as the built-in three.
 struct ChatListFolder: Identifiable, Equatable, Sendable {
     static let allID = "all"
     static let unreadID = "unread"

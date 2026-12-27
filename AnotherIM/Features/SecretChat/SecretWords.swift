@@ -72,8 +72,10 @@ enum SecretWords {
     }
 
     /// the line under the name: what the gate says, in short, and nothing of what the strip asks
-    static func header(_ phase: SecretSession.Phase, failure: SecretSession.Failure?) -> String {
+    static func header(_ phase: SecretSession.Phase, failure: SecretSession.Failure?, name: String, isAway: Bool = false) -> String {
         switch phase {
+        case .finished(byPeer: true): String(localized: "SecretChat.header.endedBy", defaultValue: "Ended by \(name)")
+        case .encrypted where isAway: String(localized: "SecretChat.header.offline", defaultValue: "Offline")
         case .requested: String(localized: "SecretChat.header.asks", defaultValue: "Asks for a secret chat")
         case .awaiting: String(localized: "SecretChat.header.waiting", defaultValue: "Waiting…")
         case .encrypted(.untrusted), .keyChanged: title
@@ -94,13 +96,23 @@ enum SecretWords {
         case .requested: return String(localized: "SecretChat.gate.asks", defaultValue: "\(name) asks for a secret chat")
         case .awaiting: return String(localized: "SecretChat.gate.waiting", defaultValue: "Waiting for \(name)…")
         case .keyChanged, .encrypted: return keyChanged(name)
+
+        // the strip says who ended it
+        case .finished(byPeer: true): return String(localized: "SecretChat.gate.nothing", defaultValue: "Nothing can be sent until it is started again")
         case .plaintext, .finished: break
         }
         if let failure { return words(failure, name: name) }
-        if phase == .finished(byPeer: true) { return String(localized: "SecretChat.gate.endedBy", defaultValue: "\(name) ended the secret chat") }
         return left
             ? String(localized: "SecretChat.gate.left", defaultValue: "The secret chat ended when you left the app")
             : String(localized: "SecretChat.gate.ended", defaultValue: "The secret chat has ended")
+    }
+
+    static func endedBy(_ name: String) -> String {
+        String(localized: "SecretChat.gate.endedBy", defaultValue: "\(name) ended the secret chat")
+    }
+
+    static func away(_ name: String) -> String {
+        String(localized: "SecretChat.strip.offline", defaultValue: "\(name) went offline. Your messages may not arrive")
     }
 
     static func keyChanged(_ name: String) -> String {
@@ -120,6 +132,10 @@ enum SecretWords {
 
     static var verify: String {
         String(localized: "SecretChat.verify", defaultValue: "Verify…")
+    }
+
+    static func whoIsThere(_ name: String) -> String {
+        String(localized: "SecretChat.strip.unverified", defaultValue: "Make sure it is \(name) at the other end")
     }
 
     static var answer: String {

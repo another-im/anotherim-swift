@@ -3,12 +3,14 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// The shell's lists drawn into PNGs from fake data, for the eye: the chat list (with a row's menu), light and
-/// dark and at the largest text. Only with LISTS_SHOTS_DIR set (TEST_RUNNER_LISTS_SHOTS_DIR for xcodebuild).
+/// The shell's lists drawn into PNGs from fake data, for the eye: the chat list (with a row's menu), the phone's
+/// floating bar, light and dark and at the largest text. Only with LISTS_SHOTS_DIR set (TEST_RUNNER_LISTS_SHOTS_DIR for xcodebuild).
 @MainActor
 final class ListsShotsTests: XCTestCase {
     private var dir: URL!
     private let account = "me@example.org"
+    /// the last environment's backend, to emit its events
+    private var transport = FakeTransport()
 
     override func setUpWithError() throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["LISTS_SHOTS_DIR"], "no LISTS_SHOTS_DIR")
@@ -215,6 +217,7 @@ final class ListsShotsTests: XCTestCase {
     private func environment(_ answer: @escaping @Sendable (FakeTransport.SentFrame) -> JSONValue?) async throws -> AppEnvironment {
         let account = account
         let transport = FakeTransport()
+        self.transport = transport
         transport.answerRequests { frame in
             if let value = answer(frame) { return value }
             switch "\(frame.module) \(frame.method)" {
@@ -231,7 +234,7 @@ final class ListsShotsTests: XCTestCase {
     }
 
     /// light, dark, and light at the largest text
-    private func shoot(_ name: String, env: AppEnvironment, width: CGFloat = 402, @ViewBuilder _ screen: @escaping () -> some View) throws {
+    private func shoot(_ name: String, env: AppEnvironment, width: CGFloat = 402, prepare: (UIWindow) -> Void = { _ in }, @ViewBuilder _ screen: @escaping () -> some View) throws {
         for (suffix, style, size) in [
             ("light", UIUserInterfaceStyle.light, DynamicTypeSize.large),
             ("dark", .dark, .large),
@@ -248,11 +251,221 @@ final class ListsShotsTests: XCTestCase {
             window.rootViewController = host
             window.makeKeyAndVisible()
             RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+            prepare(window)
             let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
                 window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
             window.isHidden = true
             try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name)-\(suffix).png"))
+        }
+    }
+}
+
+extension ListsShotsTests {
+    /// the folders' list, resting and in Edit, a folder's form, new and full, its picker, and a tab's menu
+    func testTheFolders() async throws {
+        let store = FakeSyncStore([TackyAPI.workspacesKey: #"""
+        {"workspaces":[{"id":"a","name":"Family","ts":1,"filter":{"groups":["Family"]}},{"id":"b","name":"Work","ts":1,"filter":{\#
+        "types":["people","groups"],"accounts":["me@example.org"],"domains":["*.work.example"],"chats":["ann@example.org","gone@example.org"],\#
+        "skip_types":["bots"],"exclude":["team@conference.example.org"],"muted":false,"kind":"muc"}},{"id":"c","name":"Telegram","ts":1,"filter":{"domains":["telegram.example.org"]}}]}
+        """#])
+        let ann: JSONValue = ["jid": "ann@example.org", "name": "Ann", "last_activity": 9, "groups": ["Family", "Friends"]]
+        let team: JSONValue = ["jid": "team@conference.example.org?join", "name": "Team", "last_activity": 8, "groupchat": true, "kind": "muc"]
+        let rows = JSONValue.array(UIShotsTests.chatRows().map(\.raw) + [ann, team])
+        let env = try await environment { frame in
+            store.reply(frame) ?? ("\(frame.module) \(frame.method)" == "chatlist get" ? rows : nil)
+        }
+        let model = ChatsListViewModel(appEnv: env)
+        await model.activate()
+        transport.emit("sync", "Synced", ["acc": .string(account)])
+        await waitUntil { await MainActor.run { model.hasAnyChats && model.ownFolders.count == 3 } }
+        let work = try XCTUnwrap(model.ownFolders.first { $0.id == "b" })
+        try shoot("folders-list", env: env) { ChatFoldersList(viewModel: model, isEditing: false) }
+        try shoot("folders-edit", env: env) { ChatFoldersList(viewModel: model, isEditing: true) }
+        try shoot("folder-new", env: env) { ChatFolderEditor(viewModel: model, folder: nil) }
+        try shoot("folder-full", env: env) { ChatFolderEditor(viewModel: model, folder: work) }
+        try shoot("folder-full-end", env: env, prepare: Self.scrollToEnd) { ChatFolderEditor(viewModel: model, folder: work) }
+        try shoot("folder-full-narrow", env: env, width: 320) { ChatFolderEditor(viewModel: model, folder: work) }
+        for (name, side) in [("add", ChatFolderRules.Side.shown), ("leave-out", .leftOut)] {
+            try shoot("folder-\(name)", env: env) { ChatFolderPicker(viewModel: model, side: side, rules: model.rules(ofFolder: "b")) { _ in } }
+        }
+        try shoot("folder-add-end", env: env, prepare: Self.scrollToEnd) {
+            ChatFolderPicker(viewModel: model, side: .shown, rules: model.rules(ofFolder: "b")) { _ in }
+        }
+        try shoot("folder-strip", env: env) { ChatsListScreen(viewModel: model, onNewChat: {}) }
+        for wide in [false, true] {
+            for (suffix, style, size) in [("light", UIUserInterfaceStyle.light, DynamicTypeSize.large), ("dark", .dark, .large), ("largest", .light, .accessibility5)] {
+                try await shootTheChatsTabHeld("chats-tab-held\(wide ? "-wide" : "")-\(suffix)", env: env, wide: wide, style: style, size: size)
+            }
+        }
+        let screen = ChatsListScreen(viewModel: model, onNewChat: {})
+        try shoot("folder-menu", env: env) {
+            VStack(spacing: 40) {
+                KitMenuPanel(entries: screen.folderMenu("b")) {}
+                KitMenuPanel(entries: screen.folderMenu("all")) {}
+            }
+            .padding(40)
+        }
+    }
+
+    /// two accounts: a folder synced to one, a folder on this device only, the list's note
+    func testTheFoldersOfTwoAccounts() async throws {
+        let other = "work@company.example"
+        let store = FakeSyncStore([TackyAPI.workspacesKey: #"""
+        {"workspaces":[{"id":"a","name":"Telegram","ts":1,"filter":{"domains":["telegram.example.org"],"accounts":["me@example.org"]}},\#
+        {"id":"b","name":"Close ones","ts":1,"filter":{"chats":["ann@example.org","boss@company.example"],"chat_accounts":{\#
+        "ann@example.org":["me@example.org"],"boss@company.example":["work@company.example"]}}}]}
+        """#])
+        let account = account
+        let ann = JSONValue.array([["jid": "ann@example.org", "name": "Ann", "last_activity": 9], ["jid": "7@telegram.example.org", "name": "Pavel", "last_activity": 8]])
+        let boss = JSONValue.array([["jid": "boss@company.example", "name": "The boss", "last_activity": 7]])
+        let env = try await environment { frame in
+            if let reply = store.reply(frame) { return reply }
+            return switch "\(frame.module) \(frame.method)" {
+            case "account list": [.string(account), .string(other)]
+            case "account get": ["jid": frame.args["acc"], "enabled": true]
+            case "chatlist get": frame.args["acc"].stringValue == other ? boss : ann
+            default: nil
+            }
+        }
+        let model = ChatsListViewModel(appEnv: env)
+        await model.activate()
+        transport.emit("sync", "Synced", ["acc": .string(account)])
+        await waitUntil { await MainActor.run { model.folderAccounts.count == 2 && model.ownFolders.count == 2 } }
+        try shoot("folder-scope-list", env: env) { ChatFoldersList(viewModel: model) }
+        for (name, id) in [("account", "a"), ("device", "b")] {
+            let folder = try XCTUnwrap(model.ownFolders.first { $0.id == id })
+            try shoot("folder-scope-\(name)", env: env) { ChatFolderEditor(viewModel: model, folder: folder) }
+        }
+    }
+
+    /// the Chats tab of the bar, or of the wide window's rail, held by its own recognizer: the window and the menu's over it
+    private func shootTheChatsTabHeld(_ name: String, env: AppEnvironment, wide: Bool, style: UIUserInterfaceStyle, size: DynamicTypeSize) async throws {
+        let shell = Shell(env: env)
+        await shell.activate()
+        let rail = MainRail(selectedTab: .constant(.chats), chats: shell.chats, calls: shell.calls, chatsMenu: {
+            ChatFolderMenu.entries($0, active: $1, unread: shell.chats.unreadCount, onSelect: { _ in }, onEdit: {})
+        })
+        let host = UIHostingController(rootView: RouterView { _ in
+            if wide { HStack(spacing: 0) { rail.frame(width: MainScreen.railWidth); Spacer() } } else { shell.screen(.chats) }
+        }
+        .environmentObject(env)
+        .environmentObject(env.avatars)
+        .environment(\.dynamicTypeSize, size))
+        host.overrideUserInterfaceStyle = style
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = style
+        window.backgroundColor = .systemBackground
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: .seconds(1.5))
+        let before = Set(scene.windows.map(ObjectIdentifier.init))
+        let holds = (window.gestureRecognizers ?? []).compactMap { $0 as? KitHoldRecognizer }
+        let place = { (hold: KitHoldRecognizer) in hold.anchor.map { $0.convert($0.bounds, to: nil) } ?? .zero }
+        let tabs = holds.filter { place($0).width < SharedStyle.Rail.width * 1.5 && place($0).width > 0 }
+        let hold = try XCTUnwrap(tabs.max { place($0).minY < place($1).minY }, "no hold on the tab")
+        hold.onHold()
+        try await Task.sleep(for: .seconds(1.5))
+        let covers = scene.windows.filter { !before.contains(ObjectIdentifier($0)) }
+        XCTAssertFalse(covers.isEmpty, "no menu")
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            for shown in [window] + covers { shown.drawHierarchy(in: shown.bounds, afterScreenUpdates: true) }
+        }
+        (covers + [window]).forEach { $0.isHidden = true }
+        try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name).png"))
+    }
+}
+
+extension ListsShotsTests {
+    /// the phone's shell: the floating bar over each tab, scrolled to its last row; the line and the strips under the
+    /// folders; the empty states; a chat pushed over the bar
+    func testTheShell() async throws {
+        let now = Date().timeIntervalSince1970 * 1_000_000
+        let extra = (0 ..< 14).map { index -> JSONValue in
+            let stamp = JSONValue.number(now - Double(index + 1) * 60_000_000)
+            let jid = JSONValue.string("person\(index)@example.org")
+            return ["jid": jid, "name": .string("Person \(index)"), "last_activity": stamp, "unread": index == 3 ? 2 : 0]
+        }
+        let rows = JSONValue.array(UIShotsTests.chatRows().map(\.raw) + extra)
+        let roster = JSONValue.array((0 ..< 24).map { ["jid": .string("person\($0)@example.org"), "name": .string("Person \($0)"), "subscription": "both", "groups": []] })
+        let history = JSONValue.array((0 ..< 24).map { index in
+            [
+                "timestamp": .number(now - Double(index) * 60_000_000), "jid": .string("person\(index)@example.org"), "id": .string("call-\(index)"),
+                "content": ["type": "call", "state": index < 2 ? "missed" : "ended", "direction": "in", "duration_ms": 70_000]
+            ]
+        })
+        let device: JSONValue = ["device": 77, "active": true, "online": true, "label": "Gajim on the laptop", "trust": "undecided"]
+        let env = try await environment { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "chatlist get": rows
+            case "roster get": roster
+            case "calls history": history
+            case "verify undecided": [device]
+            default: nil
+            }
+        }
+        let models = Shell(env: env)
+        await models.activate()
+        await waitUntil { await MainActor.run { models.chats.hasAnyChats && models.calls.hasLoaded && models.contacts.hasLoaded } }
+        for tab in MainTab.bar {
+            try shoot("shell-\(tab)", env: env) { models.screen(tab) }
+            try shoot("shell-\(tab)-end", env: env, prepare: Self.scrollToEnd) { models.screen(tab) }
+        }
+        try shoot("shell-narrow", env: env, width: 320) { models.screen(.chats) }
+        models.chats.isSearchOpen = true
+        models.chats.searchString = "pa"
+        try shoot("shell-search", env: env) { models.screen(.chats) }
+        models.chats.searchString = "nobody of that name"
+        try shoot("shell-search-empty", env: env) { models.screen(.chats) }
+        models.chats.searchString = ""
+        models.chats.isSearchOpen = false
+        for accent in [AppAccent.orange, .purple] {
+            try shoot("shell-accent-\(accent)", env: env) { models.screen(.chats).environment(\.appAccent, accent) }
+        }
+        transport.emit("message", "CatchupStarted", ["acc": .string(account), "jid": ""])
+        await waitUntil { await MainActor.run { models.chats.isSynchronizing } }
+        try shoot("shell-syncing", env: env) { models.screen(.chats) }
+        for name in ["stranger", "spam", "more-spam", "still-more"] {
+            transport.emit("message", "Blocked", ["acc": .string(account), "from": .string("\(name)@example.net"), "reason": "stranger"])
+        }
+        let owner = try BareJID(account)
+        await waitUntil { await MainActor.run { models.chats.blockedStrangers.rows(owner).count == 4 } }
+        env.storageNotices.handle(XMPPEvent(TackyEvent(module: "storage", name: "Upgrading", args: ["acc": .string(account), "done": 42, "total": 100, "step": "index"])))
+        await env.ownVerify.readUndecided(owner)
+        try shoot("shell-notices", env: env) { models.screen(.chats) }
+        try shoot("shell-pushed", env: env) {
+            PushedChat(shell: models) {
+                ChatViewModel(appEnv: env, owner: owner, peer: owner)
+            }
+        }
+    }
+
+    func testTheEmptyShell() async throws {
+        let read = JSONValue.array([["jid": "ann@example.org", "name": "Ann", "last_activity": .number(Date().timeIntervalSince1970 * 1_000_000)]])
+        for (name, rows) in [("none", JSONValue.array([])), ("folder", read)] {
+            let env = try await environment { "\($0.module) \($0.method)" == "chatlist get" ? rows : nil }
+            let models = Shell(env: env)
+            await models.activate()
+            await waitUntil { await MainActor.run { models.chats.hasLoaded } }
+            guard name == "folder" else {
+                try shoot("shell-empty-none", env: env) { models.screen(.chats) }
+                continue
+            }
+            for folder in [ChatListFolder.unreadID, ChatListFolder.groupsID] {
+                models.chats.selectFolder(folder)
+                try shoot("shell-empty-\(folder)", env: env) { models.screen(.chats) }
+            }
+        }
+    }
+
+    private static func scrollToEnd(_ window: UIWindow) {
+        guard let scroll = scrollView(in: window) else { return }
+        // a lazy list grows as it is scrolled
+        for _ in 0 ..< 4 {
+            let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+            scroll.setContentOffset(CGPoint(x: 0, y: end), animated: false)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         }
     }
 }
@@ -268,5 +481,61 @@ private struct RetapHost<Content: View>: View {
 
     var body: some View {
         content().environment(\.listTopRequests, taps.count)
+    }
+}
+
+/// the narrow window's tabs with their models, as `MainScreen` holds them
+@MainActor
+final class Shell {
+    let contacts: ContactsListViewModel
+    let chats: ChatsListViewModel
+    let calls: CallsListViewModel
+    let settings: SettingsViewModel
+
+    init(env: AppEnvironment) {
+        contacts = ContactsListViewModel(appEnv: env)
+        chats = ChatsListViewModel(appEnv: env)
+        calls = CallsListViewModel(appEnv: env)
+        settings = SettingsViewModel(appEnv: env)
+    }
+
+    func activate() async {
+        await chats.activate()
+        await calls.activate()
+        await contacts.activate()
+    }
+
+    func screen(_ tab: MainTab, onReselect: @escaping (MainTab) -> Void = { _ in }) -> some View {
+        ShellScreen(shell: self, tab: tab, onReselect: onReselect)
+    }
+}
+
+private struct ShellScreen: View {
+    let shell: Shell
+    @State var tab: MainTab
+    let onReselect: (MainTab) -> Void
+
+    var body: some View {
+        MainTabScreen(
+            selectedTab: $tab,
+            contacts: shell.contacts,
+            chats: shell.chats,
+            calls: shell.calls,
+            settings: shell.settings,
+            onReselect: onReselect,
+            chatsMenu: { ChatFolderMenu.entries($0, active: $1, unread: shell.chats.unreadCount, onSelect: { _ in }, onEdit: {}) }
+        )
+        .environment(\.horizontalSizeClass, .compact)
+    }
+}
+
+private struct PushedChat: View {
+    @Environment(\.router) private var router
+    let shell: Shell
+    let chat: () -> ChatViewModel
+
+    var body: some View {
+        shell.screen(.chats)
+            .onAppear { router.showChat(in: nil, chat()) }
     }
 }

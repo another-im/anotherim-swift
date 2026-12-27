@@ -34,23 +34,6 @@ struct ChatPaneView: View {
     }
 }
 
-/// A pushed chat that another can take the place of (the same chat on another account, ChatSendAs.swift):
-/// back then leaves both, where a second push left the first under it.
-private struct PushedChat: View {
-    @EnvironmentObject private var env: AppEnvironment
-    @Environment(\.router) private var router
-    @State var chat: ChatViewModel
-
-    var body: some View {
-        ChatScreen(viewModel: chat)
-            .id(ObjectIdentifier(chat))
-            .environment(\.replaceChat) { chat = $0 }
-            .onChange(of: env.accountsRevision) {
-                if !ChatPane.isOpenable(chat, among: env.accounts) { router.dismissScreenStack() }
-            }
-    }
-}
-
 /// The info panel where the window has no room for it beside the chat:
 /// laid over the chat's right side, ruled off and shadowed, as a drawer.
 /// Every page about the open chat goes to the window's right, wide or
@@ -192,11 +175,8 @@ final class ChatPane {
         chat?.owner == owner && chat?.peer == peer && chat?.isPrivateChat == false
     }
 
-    /// a room's private message is told from its room, and a secret chat from its contact's, whose bare jid is its
-    /// `peer` too, by its chat
     private func isShowing(_ other: ChatViewModel) -> Bool {
-        guard let chat, chat.isPrivateChat || other.isPrivateChat else { return isShowing(owner: other.owner, peer: other.peer) }
-        return chat.owner == other.owner && chat.chatJID == other.chatJID
+        chat?.isSameChat(as: other) == true
     }
 
     /// whether `item` is the row of the chat shown
@@ -213,6 +193,15 @@ final class ChatPane {
 
     static func isOpenable(_ chat: ChatViewModel, among accounts: [AccountRecord]) -> Bool {
         accounts.contains { $0.bareJID == chat.owner && $0.enabled }
+    }
+}
+
+extension ChatViewModel {
+    /// a room's private message is told from its room, and a secret chat from its contact's, whose bare jid is its
+    /// `peer` too, by its chat
+    func isSameChat(as other: ChatViewModel) -> Bool {
+        guard owner == other.owner else { return false }
+        return isPrivateChat || other.isPrivateChat ? chatJID == other.chatJID : peer == other.peer
     }
 }
 
@@ -243,15 +232,13 @@ extension EnvironmentValues {
 
 extension AnyRouter {
     /// A chat opened from anywhere: into the pane of a wide window, else
-    /// pushed. The model is made once, when it is shown.
+    /// pushed (`PushedChats`, `replacing` there).
     @MainActor
-    func showChat(in pane: ChatPane?, _ chat: @escaping @autoclosure () -> ChatViewModel) {
+    func showChat(in pane: ChatPane?, replacing: Bool = false, _ chat: ChatViewModel) {
         if let pane {
-            pane.show(chat())
+            pane.show(chat)
         } else {
-            showScreen(.push) { _ in
-                PushedChat(chat: chat())
-            }
+            PushedChats.show(chat, replacing: replacing, on: self)
         }
     }
 
@@ -259,9 +246,9 @@ extension AnyRouter {
     /// chat already in the pane is kept without a model made for it and
     /// thrown away (`ChatPane.show` keeps the one there).
     @MainActor
-    func showChat(in pane: ChatPane?, owner: BareJID, peer: BareJID, _ chat: @escaping @autoclosure () -> ChatViewModel) {
+    func showChat(in pane: ChatPane?, owner: BareJID, peer: BareJID, replacing: Bool = false, _ chat: @autoclosure () -> ChatViewModel) {
         // the open chat tapped again goes to its latest messages (style guide 4в2)
         if let pane, pane.isShowing(owner: owner, peer: peer) { return pane.requestLatest() }
-        showChat(in: pane, chat())
+        showChat(in: pane, replacing: replacing, chat())
     }
 }

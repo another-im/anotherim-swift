@@ -60,36 +60,30 @@ struct Muc2HeadRow: View {
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x12) {
-            avatar
-            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+            ChatListAvatar(avatars: avatars, peer: room, account: head.owner, name: head.name, seed: head.room, isRoom: true)
+            ChatListColumn {
                 HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
-                    Image(systemName: "person.2.fill")
-                        .font(SharedStyle.Fonts.caption2)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .accessibilityHidden(true)
-                    Text(head.name)
-                        .font(SharedStyle.Fonts.rowTitle)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                        .lineLimit(1)
-                    Spacer(minLength: SharedStyle.Space.x8)
-                    if let date = entry.lastActivityDate {
-                        Text(date.chatListDateString(referenceDate: today))
-                            .font(SharedStyle.Fonts.rowDate)
-                            .foregroundStyle(head.unread > 0 ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
+                    ChatListName(avatars: avatars, name: head.name, peer: room, account: head.owner, isRoom: true)
+                    if !SharedStyle.ChatList.isLargeText {
+                        Spacer(minLength: SharedStyle.Space.x8)
+                        date
                     }
                 }
                 HStack(alignment: .top, spacing: SharedStyle.Space.x8) {
                     Text(preview)
                         .font(SharedStyle.Fonts.rowPreview)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: true)
+                        .lineLimit(SharedStyle.ChatList.messageLines, reservesSpace: true)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
-                    marks
-                        .padding(.top, SharedStyle.Space.x2)
+                    if !SharedStyle.ChatList.isLargeText {
+                        marks
+                            .padding(.top, SharedStyle.Space.x2)
+                    }
                 }
+            } foot: {
+                date
+                marks
             }
-            // one height with the chats' rows: the name at the top, two preview lines kept
-            .frame(maxHeight: .infinity, alignment: .top)
         }
         .padding(.horizontal, SharedStyle.Space.x16)
         .padding(.vertical, SharedStyle.ChatList.rowPadding)
@@ -106,12 +100,17 @@ struct Muc2HeadRow: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    @ViewBuilder private var avatar: some View {
-        if let jid = try? BareJID(head.room) {
-            PeerAvatarView(avatars: avatars, jid: jid, account: head.owner, iconSize: .chatList, letterSource: head.name, isRoom: true)
-        } else {
-            SharedAvatarView(iconType: .none, iconSize: .chatList)
+    @ViewBuilder private var date: some View {
+        if let date = entry.lastActivityDate {
+            Text(date.chatListDateString(referenceDate: today))
+                .font(SharedStyle.Fonts.rowDate)
+                .foregroundStyle(head.unread > 0 ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
+                .fixedSize()
         }
+    }
+
+    private var room: BareJID? {
+        try? BareJID(head.room)
     }
 
     private var preview: String {

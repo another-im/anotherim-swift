@@ -11,7 +11,8 @@ enum KitBarBackground {
 extension View {
     /// The screen's own top bar in place of the navigation bar (style guide 4г, open: kept own until decided):
     /// a leading button, the title (at the leading edge or centred), trailing buttons, and a strip under it for
-    /// banners (pins, a request, search). Its height follows the text size, never fixed, and `onHeight` hears
+    /// banners (pins, a request, search). The row grows with the text up to `kitTextCap`, the strip all the way;
+    /// `onHeight` hears
     /// the whole bar's, for a list drawn under it. The system's swipe back stays on, from anywhere (`KitBackSwipe`).
     func kitBar<Leading: View, Title: View, Trailing: View, Strip: View>(
         background: KitBarBackground = .bar,
@@ -78,6 +79,7 @@ struct KitBarView<Leading: View, Title: View, Trailing: View, Strip: View>: View
             .padding(.horizontal, SharedStyle.Space.x4)
             .padding(.vertical, SharedStyle.Space.x2)
             .frame(minHeight: SharedStyle.Size.hitTarget + SharedStyle.Space.x4)
+            .kitTextCap()
             strip()
         }
         .background(alignment: .bottom) {
@@ -182,6 +184,8 @@ struct KitBarButton: View {
     let label: String
     var tint: Color = SharedStyle.Colors.Elements.active
     var isOn = false
+    /// a hold on it does something else already
+    var hasHoldMenu = false
     let action: () -> Void
 
     var body: some View {
@@ -189,6 +193,7 @@ struct KitBarButton: View {
             KitBarGlyph(systemImage: systemImage, tint: tint, isOn: isOn)
         }
         .buttonStyle(.plain)
+        .kitLargeContent(isOn: !hasHoldMenu) { Label(label, systemImage: systemImage) }
         .accessibilityLabel(label)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
@@ -241,6 +246,7 @@ struct KitBarTextButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .kitLargeContent { Text(title) }
         .disabled(!isEnabled)
     }
 }

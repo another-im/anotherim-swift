@@ -11,7 +11,10 @@ final class GatewayNetworkTests: XCTestCase {
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
             case "search services":
-                return [["jid": "telegram.example.org", "identities": [["category": "gateway", "type": "telegram"]]]]
+                return [
+                    ["jid": "telegram.example.org", "identities": [["category": "gateway", "type": "telegram"]]],
+                    ["jid": "untyped.example.org", "identities": [["category": "gateway", "type": ""]]]
+                ]
 
             case "disco info":
                 return frame.args["jid"].stringValue == "bridge.example.net"
@@ -31,8 +34,17 @@ final class GatewayNetworkTests: XCTestCase {
         XCTAssertNil(itself, "the gateway's own chat wears none")
         let other = await domains.network(of: "bob@bridge.example.net", acc: account, api: api)
         XCTAssertEqual(other, .bridge, "a type with no mark is a bridge")
+        let untyped = await domains.network(of: "dan@untyped.example.org", acc: account, api: api)
+        XCTAssertEqual(untyped, .bridge, "a gateway that names no type is one all the same")
         let plain = await domains.network(of: "carol@example.net", acc: account, api: api)
         XCTAssertNil(plain)
+    }
+
+    /// a glyph missing from the catalogue would draw nothing
+    func testTheDrawnGlyphsAreInTheCatalogue() {
+        for name in ["matrix", "whatsapp", "signal", "discord", "messenger", "slack", "skype"] {
+            XCTAssertNotNil(UIImage(named: "network.\(name)")?.symbolConfiguration, name)
+        }
     }
 
     func testTheBridgesSpellingsAreOneNetwork() {

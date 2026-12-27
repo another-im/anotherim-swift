@@ -72,19 +72,21 @@ extension SharedModalSize {
 /// A contact's OMEMO keys (anotherim-js encryption-info.ts, the "OMEMO
 /// keys" window): the state card, saying how the next message goes out and
 /// why (`omemo chat_state`); "Only devices with modern encryption" while the
-/// chat is encrypted (views/modern-only.ts); "<name>'s keys" with the QR
-/// check beside it, the hint, and each key with its trust
-/// (`SharedOMEMOTrustList`); and our own devices that wait for a decision.
+/// chat is encrypted (views/modern-only.ts); "<name>'s keys": Verify
+/// first, then each key with its trust (`SharedOMEMOTrustList`), and the
+/// hint; and our own devices that wait for a decision.
 /// Encryption's own on/off switch is not here: it is the padlock's long press.
+/// Through a bridge only the card stands, with why: there are no keys.
 ///
 /// Read through the pair's shared `OMEMODevicesModel`, attached while on
 /// screen; closing changes nothing.
 struct OMEMOKeysScreen: View {
     @Environment(\.router) private var router
-    @Environment(\.sharedModal) private var modal
     @StateObject private var model: OMEMODevicesModel
     @StateObject private var own: OMEMODevicesModel
     @State private var name: String
+    @State private var verified: VerifyCodeReader?
+    @State private var network: ChatNetwork?
     private let env: AppEnvironment
 
     init(env: AppEnvironment, owner: BareJID, peer: BareJID) {
@@ -92,27 +94,46 @@ struct OMEMOKeysScreen: View {
         _model = StateObject(wrappedValue: OMEMODevicesModel.shared(env: env, owner: owner, peer: peer))
         _own = StateObject(wrappedValue: OMEMODevicesModel.shared(env: env, owner: owner, peer: owner))
         _name = State(initialValue: peer.localpart ?? peer.rawValue)
+        _network = State(initialValue: GatewayDomains.shared.knownNetwork(of: peer.rawValue, acc: owner.rawValue))
+    }
+
+    private var bridge: ChatNetwork? {
+        network.flatMap { $0.readsMessages ? $0 : nil }
     }
 
     var body: some View {
         List {
-            stateSection
-            modernOnlySection
-            keysSection
-            ownSection
+            if let bridge {
+                SharedSection {
+                    card(
+                        systemImage: "lock.open.fill", tint: SharedStyle.Colors.Status.notEncrypted,
+                        title: OMEMOChatWords.bridged, reason: OMEMOChatWords.bridge(bridge, at: model.peer.domain)
+                    )
+                }
+            } else {
+                stateSection
+                modernOnlySection
+                keysSection
+                ownSection
+            }
         }
         .listSectionSpacing(.compact)
         .background(SharedStyle.Colors.Background.light)
-        .sharedPageBar(title: String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: model.peer.rawValue)
+        .sharedPageBar(
+            title: bridge == nil ? String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys") : String(localized: .omemoSecurityTitle),
+            subtitle: model.peer.rawValue
+        )
         .task {
             await readName()
             await model.attach()
         }
         .task { await own.attach() }
+        .task { network = await env.avatars.network(of: model.peer, account: model.owner) ?? network }
         .onDisappear {
             model.detach()
             own.detach()
         }
+        .sharedSheet(item: $verified) { VerifySheet(subject: .contact($0, name: name)) }
         .alert(
             String(localized: .globalError),
             isPresented: Binding(
@@ -129,28 +150,35 @@ struct OMEMOKeysScreen: View {
     private var stateSection: some View {
         SharedSection {
             let state = model.chatState
-            HStack(alignment: .top, spacing: SharedStyle.Space.x12) {
-                let isPending = state?.isPending == true
-                let isOff = state?.enabled == false
-                Image(systemName: isPending ? "clock" : isOff ? "lock.open.fill" : "lock.fill")
-                    .font(SharedStyle.Fonts.glyph)
-                    .foregroundStyle(isPending ? SharedStyle.Colors.Text.sub : isOff ? SharedStyle.Colors.Status.orange : SharedStyle.Colors.Status.green)
-                    .frame(width: 24)
-                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                    Text(OMEMOChatWords.title(state))
-                        .font(SharedStyle.Fonts.callout.weight(.semibold))
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                    let reason = OMEMOChatWords.reason(state, name: name)
-                    if !reason.isEmpty {
-                        Text(reason)
-                            .font(SharedStyle.Fonts.subheadline)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
+            let isPending = state?.isPending == true
+            let isOff = state?.enabled == false
+            card(
+                systemImage: isPending ? "clock" : isOff ? "lock.open.fill" : "lock.fill",
+                tint: isPending ? SharedStyle.Colors.Text.sub : isOff ? SharedStyle.Colors.Status.orange : SharedStyle.Colors.Status.green,
+                title: OMEMOChatWords.title(state), reason: OMEMOChatWords.reason(state, name: name)
+            )
+        }
+    }
+
+    private func card(systemImage: String, tint: Color, title: String, reason: String) -> some View {
+        HStack(alignment: .top, spacing: SharedStyle.Space.x12) {
+            Image(systemName: systemImage)
+                .font(SharedStyle.Fonts.glyph)
+                .foregroundStyle(tint)
+                .frame(minWidth: 24)
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                Text(title)
+                    .font(SharedStyle.Fonts.callout.weight(.semibold))
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                if !reason.isEmpty {
+                    Text(reason)
+                        .font(SharedStyle.Fonts.subheadline)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
-            .padding(.vertical, SharedStyle.Space.x8)
-            .accessibilityElement(children: .combine)
         }
+        .padding(.vertical, SharedStyle.Space.x8)
+        .accessibilityElement(children: .combine)
     }
 
     /// The chat's OMEMO mode as one switch: on `modern`, off `auto`; greyed offline or while the mode is read; a
@@ -173,21 +201,15 @@ struct OMEMOKeysScreen: View {
 
     private var keysSection: some View {
         SharedSection {
+            KitActionRow(title: String(localized: "OwnVerify.verify", defaultValue: "Verify"), systemImage: "qrcode.viewfinder") {
+                verified = VerifyCodeReader(model: model)
+            }
+            .accessibilityIdentifier("omemo.keys.verify")
             SharedOMEMOTrustList(model: model) { message in
                 router.showStatusToast(.warning(title: message))
             }
         } header: {
-            HStack {
-                Text(String(localized: "Omemo.keys.theirs", defaultValue: "\(name)'s keys"))
-                Spacer()
-                Button(action: showVerify) {
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(SharedStyle.Fonts.glyph)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(String(localized: "Omemo.keys.verifyQR", defaultValue: "Verify keys with a QR code"))
-                .accessibilityIdentifier("omemo.keys.verify")
-            }
+            Text(String(localized: "Omemo.keys.theirs", defaultValue: "\(name)'s keys"))
         } footer: {
             Text(String(
                 localized: "Omemo.keys.hint",
@@ -229,13 +251,6 @@ struct OMEMOKeysScreen: View {
         } catch {
             let reason = XMPPError.from(error).message
             router.showStatusToast(.warning(title: String(localized: "Omemo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)")))
-        }
-    }
-
-    /// The QR check (verify-keys.ts), the next page of the keys' modal.
-    private func showVerify() {
-        router.showModal(in: modal) { [model] in
-            OMEMOVerifyKeysScreen(model: model)
         }
     }
 }

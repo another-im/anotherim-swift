@@ -5,7 +5,7 @@ import UIKit
 
 extension ChatMessageRow {
     /// The message's own menu (style guide 4в8), built only when it opens, in anotherim-js's order (chat-actions.ts):
-    /// the reactions; Reply, Forward…, Edit, Copy, Pin, Select; the files; the rare ones; Delete; our message's views
+    /// the reactions, a piece of their own over the message; Reply, Forward…, Edit, Copy, Pin, Select; the files; the rare ones; Delete; our message's views
     /// last. Each group only where it applies.
     var menuEntries: [KitMenuEntry] {
         if isOwn, message.isFailed, !message.retracted { return failedEntries }
@@ -13,8 +13,7 @@ extension ChatMessageRow {
         if canReact {
             let mine = Set($container.reactionKinds.filter(\.mine).map(\.emoji))
             let preferences = emoji ?? EmojiPreferences { nil }
-            entries.append(.custom("reactions", AnyView(ChatMenuReactions(mine: mine, preferences: preferences, onReact: onReact))))
-            entries.append(.separator("head"))
+            entries.append(.bar("reactions", AnyView(ChatMenuReactions(mine: mine, preferences: preferences, onReact: onReact))))
         }
         if canReply {
             entries.append(item("reply", String(localized: .chatMessageActionsReply), "arrowshape.turn.up.left", onReply))
@@ -194,8 +193,9 @@ extension ChatMessageRow {
 
 // MARK: - Custom lines
 
-/// The menu's first line: the quick reactions, ours marked, and "+", which opens every emoji under them in the menu
-/// itself, the actions making way (`ChatReactionPicker`), and gives the actions back; a pick closes the menu.
+/// The menu's bar over the message (`KitMenuBar`): the quick reactions, ours marked, and a triangle down, which opens
+/// every emoji under them in the bar itself, the actions making way (`ChatReactionPicker`), and turned up gives them
+/// back; a pick closes the menu.
 struct ChatMenuReactions: View {
     let mine: Set<String>
     let preferences: EmojiPreferences
@@ -203,15 +203,20 @@ struct ChatMenuReactions: View {
 
     @Environment(\.kitMenuDismiss) private var dismiss
     @Environment(\.kitMenuExpand) private var expand
+    @ScaledMetric(relativeTo: .title2) private var place = SharedStyle.Size.hitTarget
 
     var body: some View {
         VStack(spacing: 0) {
             quick
+                // seven across a phone: a larger emoji is cut
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .padding(.vertical, SharedStyle.Space.x4)
             if expand.isExpanded {
                 ChatReactionPicker(preferences: preferences, mine: mine, onPick: pick)
                     .transition(.opacity)
             }
         }
+        .frame(maxWidth: max(SharedStyle.Size.menuWidth, place * CGFloat(ChatReactionPicker.columns) + 2 * SharedStyle.Space.x8))
     }
 
     /// a pick, quick or from the full list, closes the menu and reacts as the row does (`viewModel.react`)
@@ -243,8 +248,9 @@ struct ChatMenuReactions: View {
             Button {
                 expand()
             } label: {
-                Image(systemName: expand.isExpanded ? "chevron.up" : "plus")
-                    .font(SharedStyle.Fonts.body.weight(.semibold))
+                Image(systemName: expand.isExpanded ? "arrowtriangle.up.circle.fill" : "arrowtriangle.down.circle.fill")
+                    .symbolRenderingMode(.hierarchical)
+                    .font(SharedStyle.Fonts.title2)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
                     .contentShape(Rectangle())
@@ -350,7 +356,7 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
         let cover = cover
         let place = place
         let menu = ChatBubbleHoldCover(
-            source: place.rect, trailing: trailing, pointer: pointer, entries: deferred, lifted: lifted(),
+            place: place, trailing: trailing, pointer: pointer, entries: deferred, lifted: lifted(),
             // hidden only once its copy is drawn, so no frame lacks both; a right click's menu draws no copy, and
             // the bubble stays
             onShown: { if cover.isOpen { place.hidesDrawing(true) } },
@@ -360,15 +366,17 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
                 cover.close()
             }
         )
+        KitScreenKeyboard.dismiss(in: place.window)
         cover.open(menu, environment: place.environment, in: place.window) {
             KitMenuButton<EmptyView>.run(picked)
         }
     }
 }
 
-/// the bubble where it stands, untouchable, and the own menu by it; gone by any way, it gives the bubble back
+/// the bubble where it stands, untouchable, and the own menu by it; gone by any way, it gives the bubble back. The
+/// keyboard going as it opens, the list slides down, and the copy goes with it
 private struct ChatBubbleHoldCover<Lifted: View>: View {
-    let source: CGRect
+    let place: KitWindowFrame
     let trailing: Bool
     let pointer: CGPoint?
     let entries: [KitMenuEntry]
@@ -378,6 +386,22 @@ private struct ChatBubbleHoldCover<Lifted: View>: View {
     /// a line acted: the bubble back at once, the copy fading over it
     let onLeave: () -> Void
     let onDismiss: () -> Void
+    @State private var source: CGRect
+
+    init(
+        place: KitWindowFrame, trailing: Bool, pointer: CGPoint?, entries: [KitMenuEntry], lifted: Lifted,
+        onShown: @escaping () -> Void, onLeave: @escaping () -> Void, onDismiss: @escaping () -> Void
+    ) {
+        self.place = place
+        self.trailing = trailing
+        self.pointer = pointer
+        self.entries = entries
+        self.lifted = lifted
+        self.onShown = onShown
+        self.onLeave = onLeave
+        self.onDismiss = onDismiss
+        _source = State(initialValue: place.rect)
+    }
 
     var body: some View {
         KitLiftOverlay(source: source, trailing: trailing, pointer: pointer, entries: entries, onDismiss: onDismiss, onLeave: onLeave) {
@@ -385,6 +409,13 @@ private struct ChatBubbleHoldCover<Lifted: View>: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .onAppear(perform: onShown)
+        }
+        .onAppear {
+            // the list is laid out without the keyboard a turn later
+            DispatchQueue.main.async {
+                guard place.window != nil, place.rect != source else { return }
+                withAnimation(SharedStyle.Motion.menu) { source = place.rect }
+            }
         }
         .onDisappear(perform: onDismiss)
     }

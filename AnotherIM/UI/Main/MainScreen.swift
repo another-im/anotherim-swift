@@ -17,7 +17,7 @@ import SwiftUI
 }
 
 /// The window. Below `wideWidth` -- a phone, a narrow Mac or iPad window --
-/// there is room for one pane: the tabs on the system's bar, a chat pushed
+/// there is room for one pane: the tabs on a floating bar, a chat pushed
 /// over them. A wide one is laid out as Telegram for macOS lays out its
 /// window: a rail of the tabs, the selected tab's
 /// list, the open chat, and the chat's info as a panel at the right.
@@ -48,6 +48,7 @@ struct MainScreen: View {
     @State private var searchRequests = 0
     /// The rail's or the tab bar's selected item clicked again so far, per tab, for its list (`listTopRequests`).
     @State private var listTopRequests: [MainTab: Int] = [:]
+    @State private var showsFolders = false
     @Environment(\.callBarShown) private var callBarShown
 
     init(appEnv: AppEnvironment) {
@@ -77,7 +78,8 @@ struct MainScreen: View {
                         chats: models.chats,
                         calls: models.calls,
                         topRoom: titlebarRoom,
-                        onReselect: reselect
+                        onReselect: reselect,
+                        chatsMenu: chatsMenu
                     )
                     .frame(width: Self.railWidth)
                     PaneSeparator()
@@ -90,14 +92,15 @@ struct MainScreen: View {
                         calls: models.calls,
                         settings: models.settings,
                         listTopRequests: listTopRequests,
-                        onReselect: reselect
+                        onReselect: reselect,
+                        chatsMenu: chatsMenu
                     )
                     .xmppLinks(.main)
                     .noticeTaps()
                     .privacySyncedToast()
                 }
-                // The tabs drawn as on a phone, their bar at the bottom of
-                // the column, not the iPad's bar over the window's top.
+                // The tabs drawn as on a phone, not as the iPad's bar over
+                // the window's top.
                 .environment(\.horizontalSizeClass, .compact)
                 .environment(\.listColumnBarBackground, isWide ? .color(SharedStyle.Colors.Background.light) : nil)
                 .frame(width: isWide ? Self.listWidth : width)
@@ -165,6 +168,9 @@ struct MainScreen: View {
                 },
                 stepChat: isWide ? stepChat : nil
             ))
+        }
+        .sharedSheet(isPresented: $showsFolders) {
+            ChatFoldersList(viewModel: models.chats)
         }
         // The list and the calls follow their events from the first draw
         // on: both badges count while another tab is up.
@@ -235,6 +241,14 @@ struct MainScreen: View {
 extension MainScreen {
     private func reselect(_ tab: MainTab) {
         listTopRequests[tab, default: 0] &+= 1
+    }
+
+    /// the Chats tab held: a folder picked brings the chats up with it
+    private func chatsMenu(_ folders: [ChatListFolder], active: String) -> [KitMenuEntry] {
+        ChatFolderMenu.entries(folders, active: active, unread: models.chats.unreadCount, onSelect: { id in
+            selectedTab = .chats
+            models.chats.openFolder(id)
+        }, onEdit: { showsFolders = true })
     }
 
     /// The chat `delta` rows from the one in the pane opened there, as a

@@ -25,9 +25,10 @@ final class ReactionPickerShotsTests: XCTestCase {
         try await shoot("\(platform)-menu-light", style: .light, opened: false)
         try await shoot("\(platform)-open-light", style: .light, opened: true)
         try await shoot("\(platform)-open-dark", style: .dark, opened: true)
+        try await shoot("\(platform)-open-largest", style: .light, opened: true, size: .accessibility5)
     }
 
-    private func shoot(_ name: String, style: UIUserInterfaceStyle, opened: Bool) async throws {
+    private func shoot(_ name: String, style: UIUserInterfaceStyle, opened: Bool, size text: DynamicTypeSize = .large) async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let message = TackyMessage(.object([
             "timestamp": 1_000_000, "is_outgoing": false, "jid": "lena@example.org", "from_jid": "lena@example.org", "id": "m1",
@@ -51,7 +52,7 @@ final class ReactionPickerShotsTests: XCTestCase {
         let overlay = KitLiftOverlay(
             source: source,
             pointer: SharedStyle.isMac ? CGPoint(x: 520, y: 210) : nil,
-            opened: opened ? KitMenuEntry.custom("reactions", AnyView(EmptyView())).id : nil,
+            opened: opened ? KitMenuEntry.bar("reactions", AnyView(EmptyView())).id : nil,
             entries: row.menuEntries,
             onDismiss: {},
             lifted: { row.bubble }
@@ -68,6 +69,7 @@ final class ReactionPickerShotsTests: XCTestCase {
         }
         .environmentObject(env)
         .environmentObject(env.avatars)
+        .environment(\.dynamicTypeSize, text)
         let host = UIHostingController(rootView: root)
         host.overrideUserInterfaceStyle = style
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))

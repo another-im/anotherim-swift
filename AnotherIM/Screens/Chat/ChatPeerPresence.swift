@@ -369,8 +369,8 @@ final class GatewayDomains {
     }
 
     /// The network a contact or a room lives on (ChatNetwork.swift): nil on
-    /// XMPP itself, for the gateway's own JID, and while the gateway or
-    /// the type it stands for is not known.
+    /// XMPP itself, for the gateway's own JID, and while the gateway is not
+    /// known; `.bridge` for one that names no type.
     func network(of jid: String, acc: String, api: TackyAPI) async -> ChatNetwork? {
         guard let place = Self.place(of: jid, acc: acc), place.hasLocalpart,
               let type = await type(of: place, acc: acc, api: api)
@@ -393,9 +393,14 @@ final class GatewayDomains {
         return Self.network(type)
     }
 
+    /// The network of the gateway at `domain`, nil within for none; the outer nil while not known.
+    func knownGateway(_ domain: String, acc: String) -> ChatNetwork?? {
+        guard let place = Self.place(of: domain, acc: acc), let type = known[place.key] else { return nil }
+        return .some(Self.network(type))
+    }
+
     private static func network(_ type: String?) -> ChatNetwork? {
-        guard let type, !type.isEmpty else { return nil }
-        return ChatNetwork(gatewayType: type)
+        type.map(ChatNetwork.init(gatewayType:))
     }
 
     private struct Place {

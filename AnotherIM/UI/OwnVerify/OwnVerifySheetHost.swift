@@ -6,11 +6,16 @@ struct OwnVerifySheetHost: ViewModifier {
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var verify: OwnVerify
     let isActive: Bool
+    @State private var draft = VerifyOwnDraft()
 
     func body(content: Content) -> some View {
         content.sharedSheet(item: Binding(get: { isActive ? verify.shown : nil }, set: { _ in })) { shown in
-            DeviceVerifySheet(verify: verify, opened: shown)
+            VerifySheet(subject: .ownDevice(verify, opened: shown, draft: draft))
                 .environmentObject(env)
+        }
+        // not as it closes: the sheet is still seen going
+        .onChange(of: verify.shown?.session.sid) { _, sid in
+            if sid != nil { draft = VerifyOwnDraft() }
         }
     }
 }

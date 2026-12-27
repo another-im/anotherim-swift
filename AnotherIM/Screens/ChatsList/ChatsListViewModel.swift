@@ -2,6 +2,7 @@
 // would make that state module-internal for the sake of a line count.
 // swiftlint:disable file_length
 
+import Combine
 import Foundation
 import SwiftUI
 @preconcurrency import UserNotifications
@@ -22,10 +23,13 @@ struct ChatListItem: Identifiable, Equatable, Sendable {
     let displayName: String
     /// the bare JID lowercased, as the block list holds it
     let blockKey: String
+    /// where the chat lives, as a folder's `domains` names it
+    let domain: String
 
     init(owner: BareJID, entry: ChatEntry) {
         self.owner = owner
         self.entry = entry
+        domain = ChatListTagFilter.domain(of: entry.jid)
         blockKey = (entry.secretPeer?.rawValue ?? entry.bareJID).lowercased()
         id = "\(owner.rawValue)|\(entry.jid)"
         peer = entry.secretPeer ?? (try? BareJID(chat: entry.jid))
@@ -76,7 +80,7 @@ final class ChatsListViewModel: ObservableObject {
     @Published var isSearchOpen = false
     /// The folders over the list (`tags list`, Telegram's folders): the
     /// three built-in ones, then the user's own, synced across devices.
-    @Published private(set) var folders: [ChatListFolder] = ChatListFolder.builtIn
+    @Published var folders: [ChatListFolder] = ChatListFolder.builtIn
     /// The folder drawn, this device's (`tags active`); a search ignores it.
     @Published private(set) var activeFolderID = ChatListFolder.allID
     /// Per folder, how many of its chats have something unread that alerts.
@@ -111,14 +115,14 @@ final class ChatsListViewModel: ObservableObject {
         case cleared(jid: String)
     }
 
-    private let appEnv: AppEnvironment
+    let appEnv: AppEnvironment
     /// Every row the backend gave, per account, unsorted and unfiltered:
     /// a row the list does not draw (`isListed`) is kept all the same.
-    private var allChats: [BareJID: [String: ChatListItem]] = [:]
+    private(set) var allChats: [BareJID: [String: ChatListItem]] = [:]
     /// published: a contact's row stays when blocked, only its mark changes
     @Published private var blockedJIDs: [BareJID: Set<String>] = [:]
     private var enabledOwners: Set<BareJID> = []
-    private var readyOwners: Set<BareJID> = []
+    private(set) var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
     private var reloadTasks: [BareJID: Task<Void, Never>] = [:]
@@ -143,6 +147,10 @@ final class ChatsListViewModel: ObservableObject {
     /// Each folder's filter as it came (`TagFilter.raw`), applied here to the
     /// rows (`ChatListTagFilter`): nothing is asked per burst.
     private var folderFilters: [String: ChatListTagFilter.Compiled] = [:]
+    /// The folders as the backend keeps them, for the bridges' tabs to stand among.
+    private var folderTags: [TackyTypes.Tag] = []
+    var bridges = ChatBridgeTabs()
+    private var gatewayChanges: AnyCancellable?
     /// The folders beside the shown one as the tab swipe drew them, until the rows change (`chatsShown`).
     private var neighborChats: [String: [BareJID: [ChatListItem]]] = [:]
     /// The chats whose read point moved since the last burst landed, as their
@@ -159,6 +167,10 @@ final class ChatsListViewModel: ObservableObject {
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
+        // a bridge linked or unlinked on its page; a turn later, as it is published before it is set
+        gatewayChanges = GatewayList.shared.$byAccount.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.bridgesLearned()
+        }
     }
 
     deinit {
@@ -736,8 +748,9 @@ private extension ChatsListViewModel {
                 // went down. A list read a moment ago (the launch's) is not
                 // read again, and one still out is shared (`chatListRead`).
                 // The block list comes as `blocking Changed` of itself.
-                if readyOwners.insert(owner).inserted, !hasFreshList(owner) {
-                    scheduleReload(for: owner, runtime: runtime, delay: .zero)
+                if readyOwners.insert(owner).inserted {
+                    askBridges(of: owner, again: true)
+                    if !hasFreshList(owner) { scheduleReload(for: owner, runtime: runtime, delay: .zero) }
                 }
 
             case .synchronizing:
@@ -944,6 +957,14 @@ private extension ChatsListViewModel {
     /// only when they changed.
     func applyFilter() {
         neighborChats.removeAll()
+        let rows = allChats.mapValues { rows in rows.values.filter { !isClosedByBlock($0) } }
+        let domains = rows.mapValues { Set($0.lazy.filter { ChatsListViewModel.isListed($0.entry) }.map(\.domain)) }
+        if bridges.domains != domains {
+            bridges.domains = domains
+            if bridges.settle() { keepBridges() }
+            if settleFolders(), !folders.contains(where: { $0.id == activeFolderID }) { leaveFolder() }
+            for owner in readyOwners { askBridges(of: owner) }
+        }
         let query = searchString
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
@@ -954,9 +975,8 @@ private extension ChatsListViewModel {
         let now = Date()
         var counts: [String: Int] = [:]
         var result: [BareJID: [ChatListItem]] = [:]
-        for (owner, rows) in allChats {
-            let items = rows.values
-                .filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) && !isClosedByBlock($0) }
+        for (owner, rows) in rows {
+            let items = rows.filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) }
             for item in items where ChatsListViewModel.alertsUnread(item.entry, at: now) {
                 for candidate in folders where ChatsListViewModel.folder(candidate.id, shows: item, filter: folderFilters[candidate.id], at: now) {
                     counts[candidate.id, default: 0] += 1
@@ -1004,6 +1024,15 @@ private extension ChatsListViewModel {
 // MARK: - Folders
 
 extension ChatsListViewModel {
+    /// More is known of the bridges: their tabs come or go.
+    func bridgesLearned() {
+        guard bridges.settle() else { return }
+        keepBridges()
+        guard settleFolders() else { return }
+        if !folders.contains(where: { $0.id == activeFolderID }) { leaveFolder() }
+        applyFilter()
+    }
+
     /// Another folder's rows by the same rules as the shown one's, for the tab swipe to draw beside the
     /// list; worked out once per folder until the rows change (`applyFilter` forgets them), not on each
     /// frame of the swipe.
@@ -1035,6 +1064,15 @@ extension ChatsListViewModel {
         Task { try? await api.tagsSelect(id) }
     }
 
+    /// The folders as the backend keeps them; a backend that answers none
+    /// (no tags module) leaves the built-in three.
+    func loadFolders() async {
+        await readBridges()
+        guard let api = try? appEnv.api(), let tags = try? await api.tagsList(), !tags.isEmpty else { return }
+        let active = (try? await api.tagsActive()) ?? activeFolderID
+        takeFolders(tags, active: active)
+    }
+
     /// The name and address of the chat a found message sits in, as its row would draw them.
     func chat(of hit: ChatListMessageHit) -> (entry: ChatEntry?, name: String) {
         let rows = allChats[hit.owner] ?? [:]
@@ -1047,27 +1085,37 @@ extension ChatsListViewModel {
 }
 
 private extension ChatsListViewModel {
-    /// The folders as the backend keeps them; a backend that answers none
-    /// (no tags module) leaves the built-in three.
-    func loadFolders() async {
-        guard let api = try? appEnv.api(), let tags = try? await api.tagsList(), !tags.isEmpty else { return }
-        let active = (try? await api.tagsActive()) ?? activeFolderID
-        takeFolders(tags, active: active)
-    }
-
     /// The folders and the active one, from `tags list` or `tags Changed`,
     /// each with its filter; a folder gone (removed on another device) falls back to All.
     func takeFolders(_ tags: [TackyTypes.Tag], active: String) {
-        let list = tags.isEmpty ? ChatListFolder.builtIn : tags.map(ChatListFolder.init)
-        if folders != list {
-            folders = list
-        }
-        let id = list.contains { $0.id == active } ? active : ChatListFolder.allID
+        folderTags = tags
+        settleFolders()
+        let id = folders.contains { $0.id == active } ? active : ChatListFolder.allID
         if activeFolderID != id {
             activeFolderID = id
         }
-        folderFilters = Dictionary(tags.filter { !$0.builtin }.map { ($0.id, ChatListTagFilter.Compiled($0.filter.raw)) }, uniquingKeysWith: { _, last in last })
         applyFilter()
+    }
+
+    /// The strip put together: the built-in folders, the bridges' tabs, the user's own. True when it changed.
+    @discardableResult
+    func settleFolders() -> Bool {
+        let builtIn = folderTags.isEmpty ? ChatListFolder.builtIn : folderTags.filter(\.builtin).map(ChatListFolder.init)
+        let own = folderTags.filter { !$0.builtin }
+        let tabs = bridges.tabs(besides: own)
+        let list = builtIn + tabs.map(\.folder) + own.map(ChatListFolder.init)
+        let filters = own.map { ($0.id, $0.filter.raw) } + tabs.map { ($0.folder.id, ["domains": [.string($0.domain)]]) }
+        folderFilters = Dictionary(filters.map { ($0.0, ChatListTagFilter.Compiled($0.1)) }, uniquingKeysWith: { _, last in last })
+        guard folders != list else { return false }
+        folders = list
+        return true
+    }
+
+    /// The open tab's bridge is gone: every chat, and not back to the tab by itself should it return.
+    func leaveFolder() {
+        activeFolderID = ChatListFolder.allID
+        guard let api = try? appEnv.api() else { return }
+        Task { try? await api.tagsSelect(ChatListFolder.allID) }
     }
 }
 

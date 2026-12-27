@@ -106,6 +106,7 @@ struct ChatScreen: View {
             onReaderPlaceChanged: { viewModel.readerPlace = $0 },
             onRowsShown: viewModel.rowsShown
         )
+        .tapsKeyboardAway($isInputFocused)
         .ignoresSafeArea(.container, edges: [.top, .bottom])
         .safeAreaInset(edge: .bottom, spacing: 0) {
             composer
@@ -237,12 +238,12 @@ struct ChatScreen: View {
                 isInputFocused = false
             }
         }
-        .sharedSheet(isPresented: $showsSecretVerify) {
+        .sharedSheet(isPresented: $showsSecretVerify, onDismiss: { viewModel.secret?.closeCheck() }, content: {
             if let secret = viewModel.secret {
-                SecretVerifySheet(secret: secret, name: viewModel.title)
+                VerifySheet(subject: .secretChat(secret, name: viewModel.title))
                     .environmentObject(env)
             }
-        }
+        })
         .sharedSheet(item: $historyMessage) { message in
             MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
                 .presentationDetents([.medium, .large])
@@ -650,6 +651,7 @@ private extension ChatScreen {
                     systemImage: padlock.systemImage,
                     label: padlock.label,
                     tint: padlock.tint ?? SharedStyle.Colors.Elements.active,
+                    hasHoldMenu: true,
                     action: showEncryptionDetails
                 )
                 .kitHoldMenu { encryptionChoice }
@@ -741,7 +743,7 @@ private extension ChatScreen {
         } else if let secret = viewModel.secret {
             line = viewModel.isBlocked
                 ? .contact(presence: viewModel.peerPresence.line, isTyping: false, isBlocked: true)
-                : .secret(SecretWords.header(secret.phase, failure: secret.failure))
+                : .secret(SecretWords.header(secret.phase, failure: secret.failure, name: viewModel.title, isAway: secret.isAway))
             line.secretLock = secret.takesWords
         } else if let room = viewModel.room {
             line = .room(subtitle: room.subtitle, short: room.shortSubtitle, typists: room.state.typingNicks(now: room.now))
@@ -1295,9 +1297,7 @@ private extension ChatScreen {
     func openAltRoom(_ room: RoomViewModel) {
         Task {
             guard let alt = await room.joinAltRoom() else { return }
-            router.showScreen(.push) { _ in
-                ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: viewModel.owner, peer: alt, isRoom: true))
-            }
+            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: viewModel.owner, peer: alt, isRoom: true))
         }
     }
 
@@ -1598,8 +1598,11 @@ private extension ChatScreen {
                 env.links.receive(text: "xmpp://\(viewModel.owner.rawValue)/\(address)")
                 return
             }
-            router.showScreen(.push) { _ in
-                ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid))
+            let page = { ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid)) }
+            if chatPane == nil {
+                router.showModal(chat: viewModel) { page() }
+            } else {
+                router.showScreen(.push) { _ in page() }
             }
         }
     }

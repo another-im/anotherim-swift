@@ -28,7 +28,7 @@ final class MacMessageMenuTests: XCTestCase {
 
     func testTheArrowsWalkTheLinesThatActRoundFromTheEnd() {
         let entries: [KitMenuEntry] = [
-            .custom("reactions", AnyView(EmptyView())),
+            .bar("reactions", AnyView(EmptyView())),
             .separator("head"),
             .item(KitMenuItem(id: "reply", title: "Reply")),
             .note("error", "failed"),

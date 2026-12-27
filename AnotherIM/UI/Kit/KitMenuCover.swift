@@ -24,7 +24,12 @@ final class KitMenuCover {
     func open(_ content: some View, environment: EnvironmentValues, in window: UIWindow?, onClosed: @escaping () -> Void) {
         guard cover == nil, let below = window ?? Self.keyWindow, let scene = below.windowScene else { return }
         let keys = KitMenuKeys()
-        let controller = KitMenuHost(rootView: AnyView(content.environment(\.self, environment).environment(keys)), keys: keys)
+        var environment = environment
+        if let full = environment.kitFullTypeSize {
+            environment.dynamicTypeSize = full
+            environment.kitFullTypeSize = nil
+        }
+        let controller = KitMenuHost(rootView: AnyView(content.environment(keys).environment(\.self, environment)), keys: keys)
         controller.view.backgroundColor = .clear
         let typing = KitScreenKeyboard.cover(of: below)
         controller.additionalSafeAreaInsets.bottom = typing
@@ -87,6 +92,12 @@ enum KitScreenKeyboard {
                 Self.screen = screen
             }
         }
+    }
+
+    /// puts the keyboard over `window` away, counted as gone from here on: the system tells its frame as it goes down
+    static func dismiss(in window: UIWindow?) {
+        guard let window, cover(of: window) > 0, window.endEditing(true) else { return }
+        frame = .zero
     }
 
     /// how much of `window` the keyboard covers above its own safe area's foot

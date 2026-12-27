@@ -5,7 +5,8 @@ import XCTest
 
 /// The app's main surfaces drawn into PNGs, for the eye: the chat list's rows, the settings' categories,
 /// Appearance with its accents, Privacy with an account's privacy pages, and the chat in two accents, light and
-/// dark. Only with UI_SHOTS_DIR set (TEST_RUNNER_UI_SHOTS_DIR for xcodebuild).
+/// dark. The text is the simulator's (simctl ui content_size), and named in the file when it is not the default.
+/// Only with UI_SHOTS_DIR set (TEST_RUNNER_UI_SHOTS_DIR for xcodebuild).
 @MainActor
 final class UIShotsTests: XCTestCase {
     private var dir = URL(fileURLWithPath: NSTemporaryDirectory())
@@ -20,21 +21,58 @@ final class UIShotsTests: XCTestCase {
         ProcessInfo.processInfo.environment["UI_SHOTS_DIR"] == nil ? XCTestSuite(name: "UIShotsTests (off)") : super.defaultTestSuite
     }
 
-    func testTheChatList() throws {
+    /// the list's rows in every state, the networks of the gateways known
+    func testTheChatList() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        let owner = try BareJID("me@example.org")
+        // an account of its own: the networks are remembered by account, and another test's say these domains have none
+        let owner = try BareJID("me@shots.example.org")
+        try await Self.learnNetworks(owner)
         let items = Self.chatRows().map { ChatListItem(owner: owner, entry: $0) }
-        for (name, style) in [("chatlist-light", UIUserInterfaceStyle.light), ("chatlist-dark", .dark)] {
-            let list = ScrollView {
+        let hits = items.filter { ["book@telegram.example.org?join", "news@telegram.example.org?join", "lena@matrix.example.org"].contains($0.entry.jid) }
+            .compactMap { item in item.entry.lastMessage.map { ChatListMessageHit(owner: owner, chatJID: item.entry.jid, message: $0) } }
+        XCTAssertEqual(hits.count, 3)
+        func list(_ items: [ChatListItem]) -> some View {
+            ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(items) { item in
-                        ChatListRow(avatars: env.avatars, model: ChatListRowModel(item: item, today: ChatsListScreen.startOfToday), onAction: { _ in })
+                        ChatListRow(
+                            avatars: env.avatars,
+                            model: ChatListRowModel(
+                                item: item, today: ChatsListScreen.startOfToday,
+                                isBlocked: item.entry.blocked, isOpen: item.entry.jid.hasPrefix("open")
+                            ),
+                            onAction: { _ in }
+                        )
                     }
+                    ForEach(hits) { hit in
+                        ChatListMessageHitRow(
+                            avatars: env.avatars, hit: hit, chatName: "Found", isRoom: hit.chatJID.hasSuffix("?join"),
+                            isChannel: hit.chatJID.hasPrefix("news"), query: "read", today: ChatsListScreen.startOfToday, onOpen: {}
+                        )
+                    }
+                    Muc2HeadRow(
+                        avatars: env.avatars,
+                        head: Muc2Head(
+                            owner: owner, room: "community@rooms.example.org", name: "Community", unread: 7, mentions: 1, mutedUnread: 0,
+                            newest: items[1], from: "general"
+                        ),
+                        today: ChatsListScreen.startOfToday, onOpen: {}
+                    )
                 }
             }
             .background(SharedStyle.Colors.Background.light)
             .environmentObject(env)
-            try shoot(name, list, style: style, height: 900)
+        }
+        // a window taller than a texture is drawn blank: the list in parts
+        let parts = stride(from: 0, to: items.count, by: 9).map { Array(items[$0 ..< min($0 + 9, items.count)]) }
+        let height: CGFloat = UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory ? 2700 : 1100
+        for (index, part) in parts.enumerated() {
+            for accent in [AppAccent.blue, .pink] {
+                for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+                    try shoot("chatlist-\(accent.rawValue)-\(suffix)-\(index + 1)", list(part).environment(\.appAccent, accent), style: style, height: height)
+                }
+            }
+            try shoot("chatlist-wide-\(index + 1)", list(part), style: .light, height: height, width: 700)
         }
     }
 
@@ -147,7 +185,9 @@ final class UIShotsTests: XCTestCase {
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name).png"))
+        let size = UIApplication.shared.preferredContentSizeCategory
+        let suffix = size == .large ? "" : "-\(size.rawValue.replacingOccurrences(of: "UICTContentSizeCategory", with: ""))"
+        try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name)\(suffix).png"))
     }
 
     private static func message(_ body: String, outgoing: Bool = false, encrypted: Bool = true, extra: [String: JSONValue] = [:]) -> JSONValue {
@@ -160,6 +200,22 @@ final class UIShotsTests: XCTestCase {
         return .object(fields)
     }
 
+    private nonisolated static let networks = ["telegram", "matrix", "whatsapp", "signal", "discord", "messenger", "slack", "skype", "irc", "sms", "smtp", "other"]
+
+    /// the gateways `<network>.example.org`, as the account's server lists them
+    private static func learnNetworks(_ owner: BareJID) async throws {
+        let (backend, transport) = try await makeBackend()
+        transport.answerRequests { frame in
+            guard "\(frame.module) \(frame.method)" == "search services" else { return ["identities": []] }
+            return .array(networks.map { ["jid": .string("\($0).example.org"), "identities": [["category": "gateway", "type": .string($0)]]] })
+        }
+        let api = TackyAPI(backend: backend)
+        for network in networks {
+            let known = await GatewayDomains.shared.network(of: "someone@\(network).example.org", acc: owner.rawValue, api: api)
+            XCTAssertEqual(known, ChatNetwork(gatewayType: network), "the rows would be drawn with no mark")
+        }
+    }
+
     static func chatRows() -> [ChatEntry] {
         let now = Date().timeIntervalSince1970 * 1_000_000
         func row(_ jid: String, _ name: String, _ last: JSONValue, _ more: [String: JSONValue] = [:]) -> ChatEntry {
@@ -167,15 +223,52 @@ final class UIShotsTests: XCTestCase {
             fields.merge(more) { _, new in new }
             return ChatEntry(.object(fields))
         }
-        return [
-            row("pavel@another.im", "Pavel", message("The build is green, the swipe between the tabs works and the rows keep one height now"),
-                ["unread": 3, "pinned": 1]),
-            // a room's default, mentions only: the count pale, the "@" not
-            row("team@conference.another.im?join", "another.im team", message("tomorrow at ten", extra: ["nick": "Ann"]),
-                ["groupchat": true, "kind": "muc", "unread": 12, "unread_mentions": 1, "muted": true, "notify": "mentions"]),
-            row("ann@example.org", "Ann", message("A message that went in the clear and is long enough to wrap onto the second line under the lock", encrypted: false)),
-            row("bob@example.org", "Bob", message("Ok", outgoing: true), ["draft": "And one more thing I wanted to say about the layout of the list", "last_message": .null]),
-            row("carol@example.org", "Carol", message("See you", outgoing: true), ["muted": true])
+        func room(_ jid: String, _ name: String, _ last: JSONValue, _ more: [String: JSONValue] = [:]) -> ChatEntry {
+            row("\(jid)?join", name, last, ["groupchat": true, "kind": "muc", "room_state": "joined"].merging(more) { _, new in new })
+        }
+        func sent(_ body: String, server: String, remote: String = "") -> JSONValue {
+            message(body, outgoing: true, extra: ["server_status": .string(server), "remote_status": .string(remote)])
+        }
+        let questions = [
+            row("mari@example.org/phone", "Mari Kask", .null, ["kind": "secret", "peer": "mari@example.org", "otr_state": "pending", "presence": "available"]),
+            room("design@rooms.example.org", "Design team", .null, ["invited": true, "room_state": ""]),
+            room("nameless@rooms.example.org", "", .null, ["invited": true, "room_state": ""]),
+            row("anna.w@example.net", "Anna Weber", message("", extra: ["content": ["type": "subscription_request"]]), ["name_source": "carried", "unread": 1])
         ]
+        let states = [
+            row("pavel@another.im", "Pavel", sent("sending", server: "pending"), ["presence": "available"]),
+            row("mira@another.im", "Mira", sent("sent", server: "sent"), ["presence": "chat"]),
+            row("oleg@another.im", "Oleg", sent("delivered", server: "sent", remote: "delivered"), ["presence": "away"]),
+            row("lena@matrix.example.org", "Lena", sent("read", server: "sent", remote: "read"), ["presence": "xa"]),
+            row("reed@telegram.example.org", "Reed", sent("failed", server: "failed"), ["presence": "dnd"]),
+            row("igor@example.org", "Igor", .null, ["draft": "And one more thing I wanted to say about the layout of the list"]),
+            row("ann@example.org", "Ann", message("A message that went in the clear and is long enough to wrap onto the second line", encrypted: false)),
+            row("spam@example.org", "Blocked", message("You have won"), ["blocked": true, "presence": "available"]),
+            row("nina@example.org", "Nina", message("Call me"), ["marked_unread": true])
+        ]
+        // a room's default is mentions only: the count pale, the "@" not
+        let rooms = [
+            room("team@conference.another.im", "another.im team", message("tomorrow at ten", extra: ["nick": "Ann"]), ["unread": 12, "unread_mentions": 1, "muted": true, "notify": "mentions"]),
+            room("edited@conference.another.im", "Edited", message("the build", extra: ["nick": "Ann"]), ["unread": 5, "unread_mentions": 3, "unread_again": 1, "notify": "all"]),
+            room("book@telegram.example.org", "Book club", message("who has read it?", extra: ["nick": "Mira"]), ["unread": 18, "muted": true, "notify": "none"]),
+            room("news@telegram.example.org", "News of the city", message("The bridge is closed until Monday"), ["channel": true, "unread": 4]),
+            room("releases@rooms.example.org", "Releases", message("1.9 is out"), ["channel": true]),
+            room("joining@rooms.example.org", "Joining", message("hello"), ["room_state": "joining"]),
+            room("off@rooms.example.org", "Disconnected", message("hello"), ["room_state": "disconnected"]),
+            room("error@rooms.example.org", "Refused", message("hello"), ["room_state": "error"])
+        ]
+        let rest = [
+            row("me@example.org", "", message("milk, bread"), ["self": true, "pinned": 1, "presence": "available"]),
+            row("pinned@example.org", "Pinned and online", message("on a tinted ground"), ["pinned": 1, "presence": "available"]),
+            room("pinned@rooms.example.org", "Pinned group", message("on a tinted ground"), ["pinned": 1]),
+            row("open@telegram.example.org", "Open in the wide window", sent("read", server: "sent", remote: "read"), ["presence": "available"]),
+            row("mira@another.im/phone", "Mira", .null, ["kind": "secret", "peer": "mira@another.im", "otr_state": "encrypted", "presence": "available"]),
+            row("mira@telegram.example.org/phone", "Mira on Telegram, OTR", .null, ["kind": "secret", "peer": "mira@telegram.example.org", "otr_state": "encrypted"]),
+            row("911+e2e-7@telegram.example.org", "Reed, Telegram secret", message("the norm is eaten"), ["kind": "mtproto"]),
+            row("stranger@telegram.example.org", "A stranger behind a gateway", message("hello"), ["name_source": "carried"]),
+            row("long@telegram.example.org", "Constantin Zabolotsky-Vetrov of the long name", message("The documents are sent"))
+        ]
+        let others = networks.dropFirst(2).map { row("someone@\($0).example.org", $0, message("through \($0)")) }
+        return states + questions + rooms + rest + others
     }
 }

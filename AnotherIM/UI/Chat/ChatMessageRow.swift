@@ -50,7 +50,7 @@ struct ChatMessageRow: View {
     var canModerate = false
     /// `message delete`: off this device, offered beside a retraction
     var canDeleteForMe = false
-    /// the full reactions' clock and skin tone, for the menu's "+"; a menu without them remembers nothing
+    /// the full reactions' clock and skin tone, for the menu's triangle; a menu without them remembers nothing
     var emoji: EmojiPreferences?
     /// a reactor's name for the reactions' hover and menu (ChatViewModel.reactorName)
     var reactorName: (String) -> String = { $0 }
@@ -443,17 +443,12 @@ private extension ChatMessageRow {
         return "…"
     }
 
-    /// the marks at the bubble's trailing edge for ours and its leading edge for theirs, the reactions at the other
     var foot: some View {
-        HStack(spacing: SharedStyle.Space.x4) {
-            if isOwn {
-                reactions
-                Spacer(minLength: 0)
-                if !isSticker { meta }
-            } else {
-                if !isSticker { meta }
-                Spacer(minLength: 0)
-                reactions
+        ChatBubbleFoot {
+            reactions
+            if !isSticker {
+                meta
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(.init(top: 0, leading: SharedStyle.Bubble.side, bottom: SharedStyle.Bubble.bottom, trailing: SharedStyle.Bubble.side))

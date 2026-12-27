@@ -25,6 +25,8 @@ struct KitHoldAnchor: UIViewRepresentable {
     }
 
     private func update(_ view: KitHoldAnchorView, context: Context) {
+        // read by name, or a new text size or scheme does not bring the view back here
+        _ = (context.environment.dynamicTypeSize, context.environment.colorScheme)
         frame.place(view, environment: context.environment)
         view.hold.isEnabled = isEnabled && !KitHoldAnchorView.isMac
         view.hold.onHold = onHold
@@ -137,7 +139,9 @@ final class KitHoldRecognizer: UILongPressGestureRecognizer, UIGestureRecognizer
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let anchor, anchor.window != nil, let hit = touch.view, let container else { return false }
         guard anchor.bounds.contains(touch.location(in: anchor)) else { return false }
-        return anchor.isDescendant(of: hit) || hit.isDescendant(of: container)
+        if hit.isDescendant(of: container) { return true }
+        // a bar floating over the list is found on what the list itself stands in
+        return anchor.isDescendant(of: hit) && anchor.kitScrolledIn.map(hit.isDescendant(of:)) != false
     }
 
     /// a hold menu inside this one's view (a reaction under a bubble) opens rather than this one
@@ -224,5 +228,9 @@ extension UIView {
     /// what a view laid under a SwiftUI view is drawn in: its list cell, else the view beside it
     var kitDrawnIn: UIView? {
         sequence(first: self, next: \.superview).first { $0 is UICollectionViewCell } ?? superview
+    }
+
+    var kitScrolledIn: UIScrollView? {
+        sequence(first: self, next: \.superview).lazy.compactMap { $0 as? UIScrollView }.first
     }
 }

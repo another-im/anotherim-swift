@@ -26,15 +26,16 @@ struct VoiceRecordButton: View {
             .frame(width: column, height: column)
             .background {
                 if recorder.isRecording {
-                    Circle().fill(SharedStyle.Colors.Status.red)
+                    Circle().fill(SharedStyle.Colors.Elements.activeFill)
                 }
             }
             .scaleEffect(recorder.phase == .recording(locked: false) ? 1.2 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.8), value: recorder.phase)
             .contentShape(Rectangle())
-            .overlay(alignment: .top) {
+            .overlay(alignment: .bottomTrailing) {
                 if recorder.phase == .recording(locked: false) {
-                    lockHint
+                    handsFreeTile
+                        .padding(.bottom, column + SharedStyle.Space.x12)
                 }
             }
             // Kept while a note records: taken away mid-hold, the touch would
@@ -83,7 +84,7 @@ struct VoiceRecordButton: View {
     }
 
     private var foreground: Color {
-        if recorder.isRecording { return SharedStyle.Colors.Text.white }
+        if recorder.isRecording { return SharedStyle.Colors.Text.primaryButton }
         return isEnabled ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive
     }
 
@@ -97,18 +98,22 @@ struct VoiceRecordButton: View {
         return String(localized: "Chat.voice.record", defaultValue: "Record a voice message")
     }
 
-    /// Over the held button: the padlock it slides up to, rising with the finger.
-    private var lockHint: some View {
+    /// Over the held button: where it slides up to for the hands to be free, rising with the finger.
+    private var handsFreeTile: some View {
         VStack(spacing: SharedStyle.Space.x2) {
-            Image(systemName: "lock")
             Image(systemName: "chevron.up")
+            Text(String(localized: "Chat.voice.handsFree", defaultValue: "Hands-free"))
         }
-        .font(SharedStyle.Fonts.caption)
-        .foregroundStyle(SharedStyle.Colors.Text.sub)
+        .font(SharedStyle.Fonts.caption.weight(.semibold))
+        .foregroundStyle(SharedStyle.Colors.Text.main)
         .padding(SharedStyle.Space.x8)
-        .kitGlass(in: Capsule())
-        .offset(y: -56 - recorder.lift * 16)
-        .opacity(0.6 + recorder.lift * 0.4)
+        .fixedSize()
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
+                .strokeBorder(SharedStyle.Colors.Shape.separator, lineWidth: SharedStyle.Size.hairline)
+        }
+        .offset(y: -recorder.lift * 16)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -128,6 +133,7 @@ struct VoiceRecordingBar: View {
                 Text(Self.elapsed(since: recorder.startedAt, now: context.date))
                     .font(SharedStyle.Fonts.callout)
                     .monospacedDigit()
+                    .fixedSize()
                     .foregroundStyle(SharedStyle.Colors.Text.main)
             }
             Text(

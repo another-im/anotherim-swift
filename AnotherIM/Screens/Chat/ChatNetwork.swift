@@ -24,6 +24,9 @@ enum ChatNetwork: String, Equatable, Sendable {
         }
     }
 
+    /// its gateway reads what passes through it; matrix has an encryption of its own, which the app cannot tell yet
+    var readsMessages: Bool { self != .matrix }
+
     /// The network's colour (anotherim-js views/network-marks.ts).
     var color: Color {
         let hex: UInt32 = switch self {
@@ -44,14 +47,30 @@ enum ChatNetwork: String, Equatable, Sendable {
         )
     }
 
-    /// A system glyph where one says the network; the bridge's otherwise.
-    var symbol: String {
+    /// The colour of its symbol with no disc under it: Matrix's and Slack's are too dark to be seen on the dark
+    /// theme's ground, and take the words' colour there.
+    var ink: Color {
+        guard self == .matrix || self == .slack else { return color }
+        let (light, dark) = (UIColor(color), UIColor(SharedStyle.Colors.Text.main))
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark.resolvedColor(with: $0) : light })
+    }
+
+    /// its glyph: a system one where one says the network, else anotherim-js's own drawing (views/network-marks.ts)
+    /// as a symbol; two arrows for a network we have no name for
+    var image: Image {
         switch self {
-        case .telegram: "paperplane.fill"
-        case .phone: "phone.fill"
-        case .email: "envelope.fill"
-        case .irc: "number"
-        case .matrix, .whatsapp, .signal, .discord, .facebook, .slack, .skype, .bridge: "arrow.left.arrow.right"
+        case .telegram: Image(systemName: "paperplane.fill")
+        case .phone: Image(systemName: "phone.fill")
+        case .email: Image(systemName: "envelope.fill")
+        case .irc: Image(systemName: "number")
+        case .matrix: Image("network.matrix")
+        case .whatsapp: Image("network.whatsapp")
+        case .signal: Image("network.signal")
+        case .discord: Image("network.discord")
+        case .facebook: Image("network.messenger")
+        case .slack: Image("network.slack")
+        case .skype: Image("network.skype")
+        case .bridge: Image(systemName: "arrow.left.arrow.right")
         }
     }
 

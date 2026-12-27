@@ -8,6 +8,7 @@ struct ChatListMessageHitRow: View {
     let hit: ChatListMessageHit
     let chatName: String
     let isRoom: Bool
+    var isChannel = false
     let query: String
     let today: Date
     let onOpen: () -> Void
@@ -15,26 +16,23 @@ struct ChatListMessageHitRow: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: SharedStyle.Space.x12) {
-                avatar
-                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                ChatListAvatar(avatars: avatars, peer: peer, account: hit.owner, name: chatName, seed: hit.chatJID, isRoom: isRoom, isChannel: isChannel)
+                ChatListColumn {
                     HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
-                        Text(chatName)
-                            .font(SharedStyle.Fonts.rowTitle)
-                            .foregroundStyle(SharedStyle.Colors.Text.main)
-                            .lineLimit(1)
-                        Spacer(minLength: SharedStyle.Space.x8)
-                        Text(dateFromMicroseconds(hit.message.timestamp).chatListDateString(referenceDate: today))
-                            .font(SharedStyle.Fonts.rowDate)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .fixedSize()
+                        ChatListName(avatars: avatars, name: chatName, peer: peer, account: hit.owner, isRoom: isRoom, isChannel: isChannel)
+                        if !SharedStyle.ChatList.isLargeText {
+                            Spacer(minLength: SharedStyle.Space.x8)
+                            date
+                        }
                     }
                     Text(Self.highlighted(ChatMessagePreview.text(for: hit.message, groupchat: isRoom, limit: 140), query: query))
                         .font(SharedStyle.Fonts.rowPreview)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: true)
+                        .lineLimit(SharedStyle.ChatList.messageLines, reservesSpace: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                } foot: {
+                    date
                 }
-                .frame(maxHeight: .infinity, alignment: .top)
             }
             .padding(.horizontal, SharedStyle.Space.x16)
             .padding(.vertical, SharedStyle.ChatList.rowPadding)
@@ -46,12 +44,15 @@ struct ChatListMessageHitRow: View {
         .buttonStyle(KitRowButtonStyle())
     }
 
-    @ViewBuilder private var avatar: some View {
-        if let peer = try? BareJID(ChatEntry.stripJoin(hit.chatJID)) {
-            KitAvatar(avatars: avatars, jid: peer, account: hit.owner, size: .chatList, name: chatName, isRoom: isRoom)
-        } else {
-            KitGlyphAvatar(systemImage: "bubble.left", seed: hit.chatJID, size: .chatList)
-        }
+    private var date: some View {
+        Text(dateFromMicroseconds(hit.message.timestamp).chatListDateString(referenceDate: today))
+            .font(SharedStyle.Fonts.rowDate)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+            .fixedSize()
+    }
+
+    private var peer: BareJID? {
+        try? BareJID(ChatEntry.stripJoin(hit.chatJID))
     }
 
     /// the text with every place the query occurs, any case, in the primary colour and bold

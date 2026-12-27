@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// The four tabs. On a phone and in a narrow window, the system's tab bar (the user, 2026-11-10: the drawn one
-/// "looks ugly"); in the wide window the rail picks the tab and the list column shows it. Each tab is built the
+/// The four tabs. On a phone and in a narrow window, a floating capsule (`MainTabBar`) over the system's tab view,
+/// its own bar hidden; in the wide window the rail picks the tab and the list column shows it. Each tab is built the
 /// first time it is shown and kept, so its list stays where it was left; the selected tab tapped again sends
 /// its own list to the top (style guide 4в2). The models are `MainScreen`'s, which also follows their events.
 struct MainTabScreen: View {
@@ -15,9 +15,15 @@ struct MainTabScreen: View {
     /// the badges alone are watched here: each list redraws itself
     @State private var unread = 0
     @State private var missed = 0
+    /// the strip's folders and the open one, for the Chats tab's menu
+    @State private var folders: [ChatListFolder] = []
+    @State private var activeFolder = ChatListFolder.allID
+    /// how much of the narrow window's foot the floating bar takes
+    @State private var barRoom: CGFloat = 0
     /// the selected tab tapped again so far, per tab: each list hears its own alone
     var listTopRequests: [MainTab: Int] = [:]
     var onReselect: (MainTab) -> Void = { _ in }
+    var chatsMenu: ([ChatListFolder], String) -> [KitMenuEntry] = { _, _ in [] }
 
     /// the wide window's tabs shown so far, kept after
     @State private var shown: Set<MainTab> = []
@@ -28,6 +34,8 @@ struct MainTabScreen: View {
         } else {
             tabBar
                 .onReceive(chats.$totalUnreadCount) { unread = Int(clamping: $0) }
+                .onReceive(chats.$folders.removeDuplicates()) { folders = $0 }
+                .onReceive(chats.$activeFolderID.removeDuplicates()) { activeFolder = $0 }
                 .onReceive(calls.$totalUnseenMissedCount) { missed = Int(clamping: $0) }
         }
     }
@@ -47,34 +55,25 @@ struct MainTabScreen: View {
         }
     }
 
-    /// Telegram's order, Liquid Glass on iOS 26, the classic bar before it; badges and VoiceOver the system's.
     private var tabBar: some View {
-        TabView(selection: Binding(
-            get: { selectedTab },
-            set: { tab in
+        TabView(selection: $selectedTab) {
+            ForEach(MainTab.bar, id: \.self) { tab in
+                Tab(value: tab) {
+                    screen(for: tab)
+                        .safeAreaPadding(.bottom, barRoom)
+                        .toolbarVisibility(.hidden, for: .tabBar)
+                }
+            }
+        }
+        .mainTabBar(MainTabBar(
+            selectedTab: selectedTab,
+            badges: [.chats: unread, .calls: missed],
+            chatsMenu: { chatsMenu(folders, activeFolder) },
+            onSelect: { tab in
                 if tab == selectedTab { onReselect(tab) }
                 selectedTab = tab
             }
-        )) {
-            Tab(MainTab.contacts.title, systemImage: MainTab.contacts.icon, value: MainTab.contacts) {
-                screen(for: .contacts)
-            }
-
-            Tab(MainTab.calls.title, systemImage: MainTab.calls.icon, value: MainTab.calls) {
-                screen(for: .calls)
-            }
-            .badge(missed)
-
-            Tab(MainTab.chats.title, systemImage: MainTab.chats.icon, value: MainTab.chats) {
-                screen(for: .chats)
-            }
-            .badge(unread)
-
-            Tab(MainTab.settings.title, systemImage: MainTab.settings.icon, value: MainTab.settings) {
-                screen(for: .settings)
-            }
-        }
-        .tint(SharedStyle.Colors.Elements.active)
+        ), room: $barRoom)
     }
 
     private func screen(for tab: MainTab) -> some View {
@@ -95,7 +94,7 @@ struct MainTabScreen: View {
             ChatsListScreen(viewModel: chats, onNewChat: { selectedTab = .contacts })
 
         case .settings:
-            SettingsScreen(viewModel: settings, presentation: .tab)
+            SettingsScreen(viewModel: settings, presentation: .tab, chats: chats)
         }
     }
 }
@@ -110,10 +109,12 @@ struct MainRail: View {
     /// left free at the top for the Mac's traffic lights
     var topRoom: CGFloat = 0
     var onReselect: (MainTab) -> Void = { _ in }
+    var chatsMenu: ([ChatListFolder], String) -> [KitMenuEntry] = { _, _ in [] }
 
     var body: some View {
         VStack(spacing: SharedStyle.Space.x4) {
             item(tab: .chats, badge: Int(clamping: chats.totalUnreadCount))
+                .kitHoldMenu(staysPut: true) { chatsMenu(chats.folders, chats.activeFolderID) }
             Divider()
                 .padding(.horizontal, SharedStyle.Space.x8)
                 .padding(.vertical, SharedStyle.Space.x4)
@@ -166,15 +167,15 @@ struct MainRail: View {
     }
 }
 
-private extension View {
-    /// a rail item's count beside its icon's top corner, out past it rather than over it
-    func railBadge(_ count: Int) -> some View {
+extension View {
+    /// a tab's count beside its icon's top corner, out past it rather than over it
+    func railBadge(_ count: Int, fill: Color = SharedStyle.Colors.Elements.activeFill) -> some View {
         overlay(alignment: .topTrailing) {
             if count > 0 {
                 Color.clear
                     .frame(width: 0, height: 0)
                     .overlay(alignment: .leading) {
-                        KitCountBadge(count: UInt64(count))
+                        KitCountBadge(count: UInt64(count), fill: fill)
                             .fixedSize()
                     }
             }
@@ -187,6 +188,9 @@ enum MainTab: Hashable, CaseIterable {
     case calls
     case contacts
     case settings
+
+    /// the narrow window's tabs, in the bar's order
+    static let bar: [MainTab] = [.chats, .contacts, .calls, .settings]
 
     var title: String {
         switch self {

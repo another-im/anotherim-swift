@@ -3,12 +3,11 @@ import SwiftUI
 
 /// A group's OMEMO keys (web's encryption-info.ts `#renderRoom`) on the kit: encrypted, off, or why it cannot be
 /// (members-only and non-anonymous are needed), with Only devices with modern encryption while it is encrypted; who
-/// stopped the last send that failed; then every member's keys, each member's own section with the QR check. Every
+/// stopped the last send that failed; then every member's keys, each member's own section with Verify. Every
 /// member's keys are heard while the page is open, not only those whose sections are drawn (plan item 32). The
 /// switch is the padlock's long press, as for a contact.
 struct RoomEncryptionScreen: View {
     @Environment(\.router) private var router
-    @Environment(\.sharedModal) private var modal
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
 
@@ -17,6 +16,20 @@ struct RoomEncryptionScreen: View {
     @State private var order: [String] = []
     /// every member's keys heard while the window is open, not only while their card is on screen
     @State private var listened: [String: OMEMODevicesModel] = [:]
+    /// here, not in the member's section: that goes when they leave
+    @State private var verified: VerifiedMember?
+
+    struct VerifiedMember: Identifiable {
+        let reader: VerifyCodeReader
+        let name: String
+
+        var id: ObjectIdentifier { reader.id }
+    }
+
+    init(room: RoomViewModel, verified: VerifiedMember? = nil) {
+        self.room = room
+        _verified = State(initialValue: verified)
+    }
 
     var body: some View {
         KitForm {
@@ -27,7 +40,11 @@ struct RoomEncryptionScreen: View {
         .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .kitPageChrome(String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: room.title)
+        .kitPageChrome(
+            bridge == nil ? String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys") : String(localized: .omemoSecurityTitle),
+            subtitle: room.title
+        )
+        .sharedSheet(item: $verified) { VerifySheet(subject: .contact($0.reader, name: $0.name)) }
         .task {
             listen(to: order)
             await room.start()
@@ -52,7 +69,27 @@ struct RoomEncryptionScreen: View {
         room.state.omemo
     }
 
-    private var statusSection: some View {
+    /// the bridge the group goes through, as a contact's page names it (`OMEMOKeysScreen`)
+    private var bridge: ChatNetwork? {
+        guard status?.eligible != true else { return nil }
+        return GatewayDomains.shared.knownNetwork(of: room.roomJID, acc: room.owner.rawValue).flatMap { $0.readsMessages ? $0 : nil }
+    }
+
+    @ViewBuilder private var statusSection: some View {
+        if let bridge {
+            Section {
+                KitRow(title: OMEMOChatWords.bridged, subtitle: OMEMOChatWords.bridge(bridge, at: room.room.domain)) {
+                    KitIconTile(systemImage: "lock.open", tint: SharedStyle.Colors.Status.notEncrypted)
+                } trailing: {
+                    EmptyView()
+                }
+            }
+        } else {
+            keysStatusSection
+        }
+    }
+
+    private var keysStatusSection: some View {
         Section {
             let isPending = status?.isPending == true
             let isOn = status?.enabled ?? true
@@ -119,9 +156,7 @@ struct RoomEncryptionScreen: View {
                     owner: room.owner,
                     member: member,
                     name: room.displayName(ofJID: member.jid),
-                    onVerify: { model in
-                        router.showModal(in: modal) { OMEMOVerifyKeysScreen(model: model) }
-                    },
+                    onVerify: { verified = VerifiedMember(reader: VerifyCodeReader(model: $0), name: room.displayName(ofJID: member.jid)) },
                     onError: { router.showStatusToast(.warning(title: $0)) }
                 )
             }
@@ -174,8 +209,8 @@ struct RoomEncryptionScreen: View {
     }
 }
 
-/// One member's keys: their name and address with the QR check in the heading, the counts and why they need
-/// attention, then their own keys, through the member's shared model.
+/// One member's keys: their name and address in the heading, the counts and why they need attention, Verify,
+/// then their own keys, through the member's shared model.
 private struct RoomMemberKeysSection: View {
     @StateObject private var model: OMEMODevicesModel
     let member: TackyTypes.OmemoMemberKeys
@@ -211,17 +246,14 @@ private struct RoomMemberKeysSection: View {
                         .foregroundStyle(SharedStyle.Colors.Status.orange)
                 }
             }
+            KitActionRow(title: String(localized: "OwnVerify.verify", defaultValue: "Verify"), systemImage: "qrcode.viewfinder") {
+                onVerify(model)
+            }
             SharedOMEMOTrustList(model: model, onError: onError)
         } header: {
-            HStack(spacing: SharedStyle.Space.x8) {
-                KitSectionTitle(text: name == member.jid ? name : "\(name) · \(member.jid)")
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                KitBarButton(systemImage: "qrcode.viewfinder", label: String(localized: "Omemo.keys.verifyQR", defaultValue: "Verify keys with a QR code")) {
-                    onVerify(model)
-                }
-            }
+            KitSectionTitle(text: name == member.jid ? name : "\(name) · \(member.jid)")
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
     }
 

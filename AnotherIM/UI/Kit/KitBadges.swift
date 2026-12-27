@@ -4,6 +4,7 @@ import SwiftUI
 struct KitCountBadge: View {
     let count: UInt64
     var isMuted = false
+    var fill = SharedStyle.Colors.Elements.activeFill
 
     var body: some View {
         Text(count > 999 ? "999+" : String(count))
@@ -12,8 +13,25 @@ struct KitCountBadge: View {
             .foregroundStyle(.white)
             .padding(SharedStyle.Label.badge)
             .frame(minWidth: SharedStyle.Fonts.element(SharedStyle.Size.badge), minHeight: SharedStyle.Fonts.element(SharedStyle.Size.badge))
-            .background(isMuted ? SharedStyle.Colors.Elements.inactive : SharedStyle.Colors.Elements.activeFill, in: Capsule())
+            .background(isMuted ? SharedStyle.Colors.Elements.inactive : fill, in: Capsule())
             .accessibilityLabel(String(localized: "Kit.badge.unread", defaultValue: "\(count) unread"))
+    }
+}
+
+/// One sign on a count's ground, as big as a count of one digit at every text size.
+private struct KitMarkBadge: View {
+    let mark: Text
+    let isMuted: Bool
+
+    var body: some View {
+        KitCountBadge(count: 0)
+            .hidden()
+            .overlay {
+                mark
+                    .font(SharedStyle.Fonts.badge)
+                    .foregroundStyle(.white)
+            }
+            .background(isMuted ? SharedStyle.Colors.Elements.inactive : SharedStyle.Colors.Elements.activeFill, in: Capsule())
     }
 }
 
@@ -22,11 +40,7 @@ struct KitMentionBadge: View {
     var isMuted = false
 
     var body: some View {
-        Text(verbatim: "@")
-            .font(SharedStyle.Fonts.badge)
-            .foregroundStyle(.white)
-            .frame(width: SharedStyle.Fonts.element(SharedStyle.Size.badge), height: SharedStyle.Fonts.element(SharedStyle.Size.badge))
-            .background(isMuted ? SharedStyle.Colors.Elements.inactive : SharedStyle.Colors.Elements.activeFill, in: Circle())
+        KitMarkBadge(mark: Text(verbatim: "@"), isMuted: isMuted)
             .accessibilityLabel(String(localized: "Kit.badge.mention", defaultValue: "Mentioned"))
     }
 }
@@ -36,11 +50,7 @@ struct KitEditedBadge: View {
     var isMuted = false
 
     var body: some View {
-        Image(systemName: "pencil")
-            .font(SharedStyle.Fonts.badge)
-            .foregroundStyle(.white)
-            .frame(width: SharedStyle.Fonts.element(SharedStyle.Size.badge), height: SharedStyle.Fonts.element(SharedStyle.Size.badge))
-            .background(isMuted ? SharedStyle.Colors.Elements.inactive : SharedStyle.Colors.Elements.activeFill, in: Circle())
+        KitMarkBadge(mark: Text(Image(systemName: "pencil")), isMuted: isMuted)
             .accessibilityLabel(String(localized: "Kit.badge.edited", defaultValue: "A read message was edited"))
     }
 }
@@ -53,12 +63,30 @@ struct KitPresenceDot: View {
 
     var body: some View {
         let side = SharedStyle.Fonts.element(SharedStyle.Size.presenceDot)
-        Circle()
-            .fill(SharedStyle.Colors.Status.presence(show))
-            .frame(width: side, height: side)
+        SharedPresenceDot(show: show, size: side)
             .padding(SharedStyle.Space.x2)
             .background(ring, in: Circle())
-            .accessibilityHidden(true)
+    }
+}
+
+/// A group's or a channel's mark over an avatar's corner, where a person has the presence dot, ringed as the dot is.
+struct KitGroupBadge: View {
+    var isChannel = false
+    var ring: Color = Color(.systemBackground)
+
+    var body: some View {
+        let side = SharedStyle.Fonts.element(SharedStyle.Size.badge)
+        Image(systemName: isChannel ? "megaphone.fill" : "person.2.fill")
+            .font(SharedStyle.Fonts.shapeGlyph(side * 0.5, weight: .medium))
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .frame(width: side, height: side)
+            .background(Color(.systemGray5), in: Circle())
+            .padding(SharedStyle.Space.x2)
+            .background(ring, in: Circle())
+            .accessibilityElement()
+            .accessibilityLabel(isChannel
+                ? String(localized: "ChatsList.channel", defaultValue: "Channel")
+                : String(localized: "ChatsList.group", defaultValue: "Group"))
     }
 }
 

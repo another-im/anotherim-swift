@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The bubble's marks in one line: the time, edited, pinned, the timer, the padlock and the ticks (style guide 4а).
+/// The bubble's marks: the time, edited, pinned, the timer, the padlock and the ticks (style guide 4а); in one line
+/// while they fit.
 struct ChatBubbleMeta: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -17,7 +18,7 @@ struct ChatBubbleMeta: View {
     }
 
     var body: some View {
-        HStack(spacing: SharedStyle.Space.x4) {
+        ChatBubbleLines(alignment: .trailing) {
             Text(ChatDateFormatting.timeOfDayFormatter.string(from: message.date))
                 .foregroundStyle(tint.opacity(0.7))
             // a live location's moves are corrections of its row, not edits
@@ -48,8 +49,7 @@ struct ChatBubbleMeta: View {
             }
         }
         .font(SharedStyle.Fonts.messageMeta)
-        .lineLimit(1)
-        .fixedSize()
+        .multilineTextAlignment(.trailing)
     }
 }
 
@@ -79,7 +79,7 @@ struct ChatReactionKind: Equatable {
 }
 
 /// The reactions on the bubble's foot: each kind its emoji and count, ours tinted, a tap toggling ours; three
-/// kinds stand side by side and the rest fold into "+N", whose tap lists them all. Who gave a kind shows on
+/// kinds stand side by side where they fit and the rest fold into "+N", whose tap lists them all. Who gave a kind shows on
 /// hover where there is a pointer, and in its menu on a long press.
 struct ChatReactions: View {
     static let shownKinds = 3
@@ -94,7 +94,7 @@ struct ChatReactions: View {
     var body: some View {
         let shown = kinds.prefix(kinds.count > Self.shownKinds ? Self.shownKinds - 1 : Self.shownKinds)
         let folded = kinds.dropFirst(shown.count)
-        HStack(spacing: SharedStyle.Space.x4) {
+        ChatBubbleLines(alignment: .leading) {
             ForEach(Array(shown), id: \.emoji) { kind in
                 Button {
                     if canReact { onReact(kind.emoji) }

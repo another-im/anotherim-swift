@@ -2,10 +2,9 @@ import Combine
 import SwiftfulRouting
 import SwiftUI
 
-/// The chat list on the kit: the own bar with the title, the new chat menu and the folders as capsules under it,
-/// the search hidden over the list until it is pulled down (in the wide window it stands in the bar), the rows,
-/// the messages a search found. One subscriber, the list's model; every row is fed values and drawn again only
-/// when they change.
+/// The chat list on the kit: the own bar with the search and the new chat menu in its line and the folders under it
+/// (in the wide window a title in the line, the search and the folders under it), the rows, the messages a search
+/// found. One subscriber, the list's model; every row is fed values and drawn again only when they change.
 struct ChatsListScreen: View {
     @EnvironmentObject var env: AppEnvironment
     @Environment(\.router) var router
@@ -20,16 +19,14 @@ struct ChatsListScreen: View {
     @State var showsMuc2Join = false
     @State var showsInvite = false
     @State var blockQuestion: BlockQuestion?
+    @State var folderSheet: ChatFolderSheet?
+    @State var deletedFolder: ChatListFolder?
     /// the row whose swipe is open on its buttons, and on which side: one at a time
     @State var swipedRow: KitSwipe.Open?
     /// the open folder tapped again so far
     @State private var folderTopRequests = 0
     /// the list stands at its start, for the Chats tab tapped again (`ChatListRetap`)
     @State private var isAtTop = true
-    /// how far the phone's pulled search moves the list down, for the tab drawn beside it in a swipe
-    @State private var revealShift: CGFloat = 0
-    /// the phone's list sent to its start, by its own scroll (`KitRevealScroll`)
-    @State private var revealTopRequests = 0
     /// a tab the list slides to as a swipe would take it there
     @State private var pageGo: KitPageGo<String>?
     /// the row held for its menu
@@ -49,7 +46,7 @@ struct ChatsListScreen: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            scroll {
+            ScrollView {
                 listStack {
                     listContent
                 }
@@ -77,12 +74,18 @@ struct ChatsListScreen: View {
         .background(SharedStyle.Colors.Background.light)
         .kitBar(
             background: isWideWindow ? .color(SharedStyle.Colors.Background.light) : .bar,
-            titleLeads: isWideWindow,
+            titleLeads: true,
             title: {
-                KitBarTitle(title: String(localized: .chatsListTitle), subtitle: subtitle)
+                if isWideWindow {
+                    KitBarTitle(title: String(localized: .chatsListTitle))
+                } else {
+                    searchField
+                }
             },
             trailing: {
-                newChatMenu
+                if isWideWindow || !viewModel.isSearchOpen {
+                    newChatMenu
+                }
             },
             strip: {
                 strip
@@ -105,6 +108,11 @@ struct ChatsListScreen: View {
             InviteContactSheet(env: env)
         }
         .blockQuestion($blockQuestion)
+        .sharedSheet(item: $folderSheet) { sheet in
+            sheet.screen(viewModel)
+                .environmentObject(env.avatars)
+        }
+        .folderDeletion($deletedFolder, viewModel: viewModel)
         .onAppear(perform: handRowsToMuc2)
         .onChange(of: viewModel.chats) { _, _ in handRowsToMuc2() }
         .onReceive(Self.dayChanges) { _ in
@@ -115,7 +123,7 @@ struct ChatsListScreen: View {
 
     // MARK: - Bar
 
-    private var subtitle: String? {
+    private var status: String? {
         if viewModel.loadError != nil {
             return String(localized: .chatsListErrorRefreshFailed)
         }
@@ -126,22 +134,6 @@ struct ChatsListScreen: View {
     private func handRowsToMuc2() {
         for (owner, items) in viewModel.chats {
             env.muc2.setRows(items.map(\.entry), owner: owner)
-        }
-    }
-
-    /// on the phone the search is hidden over the list until it is pulled down (owner's decision 7); in the wide
-    /// window it stands in the bar
-    @ViewBuilder
-    private func scroll(@ViewBuilder _ content: @escaping () -> some View) -> some View {
-        if isWideWindow {
-            ScrollView(content: content)
-        } else {
-            KitRevealScroll(keeps: viewModel.isSearchOpen || !viewModel.searchString.isEmpty, revealRequests: searchRequests, topRequests: revealTopRequests, shift: $revealShift) {
-                searchField
-                    .background(SharedStyle.Colors.Background.light)
-            } content: {
-                content()
-            }
         }
     }
 
@@ -157,41 +149,21 @@ struct ChatsListScreen: View {
     }
 
     private var searchField: some View {
-        KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString, focusRequests: searchRequests, isActive: $viewModel.isSearchOpen)
-            .padding(.horizontal, SharedStyle.Space.x16)
-            .padding(.vertical, SharedStyle.Space.x6)
+        // the status stands in the prompt's place: a line of its own would move the list
+        KitSearchField(
+            prompt: (viewModel.isSearchOpen ? nil : status) ?? String(localized: .globalSearch),
+            text: $viewModel.searchString,
+            focusRequests: searchRequests,
+            isActive: $viewModel.isSearchOpen
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: .globalSearch))
     }
 
     /// the folders under the bar are swiped through on the list (style guide 4в0), while there is a list to sort
     /// and no search over it
     private var swipesTabs: Bool {
         viewModel.hasAnyChats && viewModel.searchString.isEmpty && viewModel.folders.count > 1
-    }
-
-    private var strip: some View {
-        VStack(spacing: 0) {
-            ChatListStorageStrip(notices: env.storageNotices)
-            OwnVerifyStrip(verify: env.ownVerify)
-            if isWideWindow {
-                searchField
-            }
-            if viewModel.hasAnyChats, viewModel.searchString.isEmpty {
-                KitTabs(
-                    tabs: viewModel.folders.map { folder in
-                        KitTabs.Tab(
-                            id: folder.id,
-                            title: folder.title,
-                            unread: folder.id == ChatListFolder.allID ? 0 : UInt64(viewModel.folderUnreadCounts[folder.id] ?? 0)
-                        )
-                    },
-                    selection: Binding(
-                        get: { viewModel.activeFolderID },
-                        set: { id in selectSwipedTab(id) }
-                    ),
-                    onReselect: { _ in folderTopRequests += 1 }
-                )
-            }
-        }
     }
 
     private var newChatMenu: some View {
@@ -283,6 +255,7 @@ struct ChatsListScreen: View {
                         hit: hit,
                         chatName: chat.name,
                         isRoom: isRoom,
+                        isChannel: chat.entry?.isChannel ?? false,
                         query: viewModel.searchString,
                         today: today,
                         onOpen: { open(hit, entry: chat.entry, name: chat.name, isRoom: isRoom) }
@@ -353,6 +326,48 @@ struct ChatsListScreen: View {
 }
 
 extension ChatsListScreen {
+    /// the wide window's notices stand over its search and folders, the phone's under its folders
+    private var strip: some View {
+        VStack(spacing: 0) {
+            if isWideWindow {
+                notices
+                searchField
+                    .padding(.horizontal, SharedStyle.Space.x16)
+                    .padding(.vertical, SharedStyle.Space.x6)
+                folders
+            } else {
+                folders
+                notices
+            }
+        }
+    }
+
+    @ViewBuilder private var notices: some View {
+        ChatListStorageStrip(notices: env.storageNotices)
+        OwnVerifyStrip(verify: env.ownVerify)
+    }
+
+    @ViewBuilder private var folders: some View {
+        if viewModel.hasAnyChats, viewModel.searchString.isEmpty {
+            KitTabs(
+                tabs: viewModel.folders.map { folder in
+                    KitTabs.Tab(
+                        id: folder.id,
+                        title: folder.title,
+                        unread: UInt64(viewModel.unreadCount(of: folder))
+                    )
+                },
+                selection: Binding(
+                    get: { viewModel.activeFolderID },
+                    set: { id in selectSwipedTab(id) }
+                ),
+                isUnderlined: !isWideWindow,
+                onReselect: { _ in folderTopRequests += 1 },
+                menu: folderMenu
+            )
+        }
+    }
+
     /// the Chats tab tapped again: an open search closed as its Cancel closes it, and the list to its start; else
     /// the list to its start, and from there to the first tab (style guide 4в2)
     private func retap(_ proxy: ScrollViewProxy) {
@@ -382,14 +397,9 @@ extension ChatsListScreen {
         }
     }
 
-    /// on the phone the list's own scroll goes to its start: the mark here is drawn moved down under an open search
     private func toTop(_ proxy: ScrollViewProxy) {
         swipedRow = nil
-        if isWideWindow {
-            withAnimation(SharedStyle.Motion.bar) { proxy.scrollTo(Self.topID, anchor: .top) }
-        } else {
-            revealTopRequests += 1
-        }
+        withAnimation(SharedStyle.Motion.bar) { proxy.scrollTo(Self.topID, anchor: .top) }
     }
 
     /// the tab a swipe or a capsule settled on: drawn at once, any open row shut
@@ -465,7 +475,6 @@ extension ChatsListScreen {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, revealShift)
             }
         }
         .background(SharedStyle.Colors.Background.light)

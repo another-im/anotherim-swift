@@ -1,6 +1,534 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Folder.accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accounts"
+          }
+        }
+      }
+    },
+    "Folder.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add chats…"
+          }
+        }
+      }
+    },
+    "Folder.add.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add chats"
+          }
+        }
+      }
+    },
+    "Folder.caption.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account"
+          }
+        }
+      }
+    },
+    "Folder.caption.group" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contact group"
+          }
+        }
+      }
+    },
+    "Folder.chats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chats"
+          }
+        }
+      }
+    },
+    "Folder.delete.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "Folder.delete.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its chats stay where they are"
+          }
+        }
+      }
+    },
+    "Folder.delete.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@?"
+          }
+        }
+      }
+    },
+    "Folder.domain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Domain"
+          }
+        }
+      }
+    },
+    "Folder.domain.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        }
+      }
+    },
+    "Folder.domains" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Domains"
+          }
+        }
+      }
+    },
+    "Folder.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "Folder.edit.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit folder"
+          }
+        }
+      }
+    },
+    "Folder.error.gone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This folder was deleted on another device"
+          }
+        }
+      }
+    },
+    "Folder.error.tooLong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your folders name too many chats. Take some out and try again"
+          }
+        }
+      }
+    },
+    "Folder.groups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contact groups"
+          }
+        }
+      }
+    },
+    "Folder.home.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced to %@ only"
+          }
+        }
+      }
+    },
+    "Folder.home.device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On this device only: a folder of more than one account is not synced"
+          }
+        }
+      }
+    },
+    "Folder.kind.bots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bots"
+          }
+        }
+      }
+    },
+    "Folder.kind.channels" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channels"
+          }
+        }
+      }
+    },
+    "Folder.kind.groups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Groups"
+          }
+        }
+      }
+    },
+    "Folder.kind.people" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People"
+          }
+        }
+      }
+    },
+    "Folder.kind.rooms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rooms"
+          }
+        }
+      }
+    },
+    "Folder.kind.secret" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secret chats"
+          }
+        }
+      }
+    },
+    "Folder.kinds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinds of chat"
+          }
+        }
+      }
+    },
+    "Folder.leaveOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave out chats…"
+          }
+        }
+      }
+    },
+    "Folder.leaveOut.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave out chats"
+          }
+        }
+      }
+    },
+    "Folder.leftOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left out"
+          }
+        }
+      }
+    },
+    "Folder.list.edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
+          }
+        }
+      }
+    },
+    "Folder.list.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folders are the same on all your devices, their order is this device’s own"
+          }
+        }
+      }
+    },
+    "Folder.list.note.accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A folder of one account is on that account’s devices, a folder of several on this device only. The order is this device’s own"
+          }
+        }
+      }
+    },
+    "Folder.list.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folders"
+          }
+        }
+      }
+    },
+    "Folder.menu.delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete folder…"
+          }
+        }
+      }
+    },
+    "Folder.menu.edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit folder…"
+          }
+        }
+      }
+    },
+    "Folder.menu.list" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit folders…"
+          }
+        }
+      }
+    },
+    "Folder.menu.new" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New folder…"
+          }
+        }
+      }
+    },
+    "Folder.muted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muted chats"
+          }
+        }
+      }
+    },
+    "Folder.name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        }
+      }
+    },
+    "Folder.name.placeholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Work, Family, Games…"
+          }
+        }
+      }
+    },
+    "Folder.new.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New folder"
+          }
+        }
+      }
+    },
+    "Folder.noRule" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No rule: every chat of every account"
+          }
+        }
+      }
+    },
+    "Folder.offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline contacts"
+          }
+        }
+      }
+    },
+    "Folder.older" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Older filters"
+          }
+        }
+      }
+    },
+    "Folder.precedence" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left out wins, then the chats added by name. Any other has to fit the kind, account, group and domain you picked"
+          }
+        }
+      }
+    },
+    "Folder.read" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read chats"
+          }
+        }
+      }
+    },
+    "Folder.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "Folder.shown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown"
+          }
+        }
+      }
+    },
     "SecretChat.accept" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -232,6 +760,17 @@
         }
       }
     },
+    "SecretChat.gate.nothing" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nothing can be sent until it is started again"
+          }
+        }
+      }
+    },
     "SecretChat.gate.waiting" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -265,6 +804,17 @@
         }
       }
     },
+    "SecretChat.header.endedBy" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ended by %@"
+          }
+        }
+      }
+    },
     "SecretChat.header.noAnswer" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -272,6 +822,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Did not answer"
+          }
+        }
+      }
+    },
+    "SecretChat.header.offline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Offline"
           }
         }
       }
@@ -518,6 +1079,17 @@
         }
       }
     },
+    "SecretChat.strip.offline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ went offline. Your messages may not arrive"
+          }
+        }
+      }
+    },
     "SecretChat.strip.running" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -623,7 +1195,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ wants to compare a secret you both know. Type it exactly as you agreed"
+            "value" : "Type the secret you both know, exactly as you agreed"
           }
         }
       }
@@ -733,7 +1305,18 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Ask what only %@ can answer, or agree on a secret elsewhere. Neither sees the other’s answer"
+            "value" : "Ask what only %@ can answer"
+          }
+        }
+      }
+    },
+    "SecretChat.verify.agreed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or a secret you agreed on. Answers stay hidden"
           }
         }
       }
@@ -778,17 +1361,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Shared secret"
-          }
-        }
-      }
-    },
-    "SecretChat.verify.title" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Verify %@"
           }
         }
       }
@@ -1936,6 +2508,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Release to send, slide up to lock, slide away to cancel"
+          }
+        }
+      }
+    },
+    "Chat.voice.handsFree" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Hands-free"
           }
         }
       }
@@ -8115,6 +8698,17 @@
         }
       }
     },
+    "ChatsList.channel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channel"
+          }
+        }
+      }
+    },
     "ChatsList.group" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8518,17 +9112,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Message sent"
-          }
-        }
-      }
-    },
-    "ChatsList.Status.Encryption.plaintext" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unencrypted message"
           }
         }
       }
@@ -15823,29 +16406,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scanning it on their device marks this device trusted there"
-          }
-        }
-      }
-    },
-    "Omemo.verify.paste" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The code as text"
-          }
-        }
-      }
-    },
-    "Omemo.verify.verify" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verify"
+            "value" : "Once they scan it, they trust this device"
           }
         }
       }
@@ -15857,28 +16418,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scan theirs"
-          }
-        }
-      }
-    },
-    "Omemo.verify.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verify keys"
-          }
-        }
-      }
-    },
-    "Omemo.verify.denied" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Camera access is off for another.im. Allow it in Settings, or paste the code below"
           }
         }
       }
@@ -15912,6 +16451,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No key of theirs matches that code"
+          }
+        }
+      }
+    },
+    "Omemo.verify.unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read that code. Ask them to show theirs"
+          }
+        }
+      }
+    },
+    "Omemo.verify.partly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some keys were not verified"
+          }
+        }
+      }
+    },
+    "Omemo.verify.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t verify"
           }
         }
       }
@@ -16001,17 +16573,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@'s keys"
-          }
-        }
-      }
-    },
-    "Omemo.keys.verifyQR" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verify keys with a QR code"
           }
         }
       }
@@ -16265,6 +16826,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ room"
+          }
+        }
+      }
+    },
+    "Network.badge.channel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ channel"
           }
         }
       }
@@ -21311,17 +21883,6 @@
         }
       }
     },
-    "OwnVerify.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verify device"
-          }
-        }
-      }
-    },
     "OwnVerify.close" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21329,17 +21890,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close"
-          }
-        }
-      }
-    },
-    "OwnVerify.device.note" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only verify a device that is in your hands. Verified devices share history and settings"
           }
         }
       }
@@ -21416,7 +21966,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compare the emoji on both devices"
+            "value" : "Compare the emoji with the device in your hands"
           }
         }
       }
@@ -21427,7 +21977,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scan this code on the other device"
+            "value" : "Scan this with the device in your hands"
           }
         }
       }
@@ -21439,17 +21989,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This device’s code"
-          }
-        }
-      }
-    },
-    "OwnVerify.scan" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scan the other device’s code"
           }
         }
       }
@@ -21476,13 +22015,35 @@
         }
       }
     },
+    "OwnVerify.finish" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
     "OwnVerify.fingerprint.note" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compare the fingerprints on both devices"
+            "value" : "Compare both keys with the device in your hands"
+          }
+        }
+      }
+    },
+    "OwnVerify.consequence" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verified devices share history and settings"
           }
         }
       }
@@ -21625,7 +22186,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This code is from another verification"
+            "value" : "This code is from another verification. Use the one shown now"
           }
         }
       }
@@ -21636,7 +22197,51 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The code’s key is not this device’s"
+            "value" : "The code has another key. Check that it is the right device"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.otherAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code is from another account. Use the one on your other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read that code. Use the one on your other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.ended" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This verification ended. Close it and start again"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t verify. Try again"
           }
         }
       }
@@ -22264,6 +22869,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Could not send the report: %@"
+          }
+        }
+      }
+    },
+    "Omemo.bridge.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not end-to-end encrypted"
+          }
+        }
+      }
+    },
+    "Omemo.bridge.reason" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The %1$@ gateway at %2$@ reads your messages to pass them on"
+          }
+        }
+      }
+    },
+    "Omemo.bridge.reason.unnamed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The gateway at %@ reads your messages to pass them on"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.reason.gateway" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Its gateway reads the messages to pass them on"
           }
         }
       }

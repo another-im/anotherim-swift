@@ -127,6 +127,41 @@ final class ChatShotsTests: XCTestCase {
         ))
     }
 
+    /// the whole secret chat once they ended it, and while their device is offline
+    func testTheSecretChatTheyLeft() async throws {
+        let (chat, me) = ("lena@example.org/Phone", owner.rawValue)
+        let entry = ChatEntry(["jid": .string(chat), "peer": "lena@example.org", "name": "Lena", "kind": "secret", "otr_state": "encrypted", "otr_trust": "smp", "subscription": "both"])
+        let messages = JSONValue.array([(3, false, "Норма получена?"), (2, true, "Норма съедена"), (1, false, "Молодец")].map { ago, isOurs, body in
+            [
+                "timestamp": .number(Self.now - Double(ago) * 60_000_000), "jid": .string(chat), "id": .string("m\(ago)"),
+                "from_jid": .string(isOurs ? me : chat), "is_outgoing": .bool(isOurs), "server_status": "sent", "content": ["type": "text", "body": .string(body)]
+            ]
+        })
+        for (left, said) in [("ended", "finished"), ("offline", "encrypted")] {
+            for (look, style, size) in [("light", UIUserInterfaceStyle.light, DynamicTypeSize.large), ("dark", .dark, .large), ("largest", .light, .accessibility5)] {
+                let transport = FakeTransport()
+                transport.answerRequests { frame in
+                    switch "\(frame.module) \(frame.method)" {
+                    case "account list": [.string(me)]
+                    case "message history": messages
+                    case "presence resources": [:]
+                    case "otr state": ["state": .string(said), "trust": "smp", "fingerprint": "AAAA", "by": "peer", "fingerprint_changed": false, "smp": "none"]
+                    default: .null
+                    }
+                }
+                let env = AppEnvironment.makeForTesting(transport: transport)
+                try await env.xmppRuntime().start()
+                transport.emit("conn", "State", ["acc": .string(me), "state": "connected"])
+                let model = try XCTUnwrap(ChatViewModel(appEnv: env, owner: owner, privateChat: entry))
+                let root = RouterView { _ in ChatScreen(viewModel: model).dynamicTypeSize(size) }
+                    .environmentObject(env)
+                    .environmentObject(env.avatars)
+                    .modifier(TextScaleBody())
+                try await draw(AnyView(root), "secret-they-\(left)-\(look)", style: style) {}
+            }
+        }
+    }
+
     // MARK: - Rows
 
     private static let now = Date().timeIntervalSince1970 * 1_000_000 - 3_600_000_000

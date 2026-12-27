@@ -71,21 +71,26 @@ struct SecretChatEmpty: View {
     }
 }
 
-/// under the header while encrypted, one line at a time: a verification going on, what went wrong, else that nobody
-/// has verified yet; none once verified. a changed key has the whole gate
+/// under the header, one line at a time: that they ended it or went offline; while encrypted, a verification going on,
+/// what went wrong, else that nobody has verified yet; none once verified. a changed key has the whole gate
 struct SecretChatStrip: View {
     @ObservedObject var secret: SecretSession
     let name: String
     let act: (SecretChatAct) -> Void
 
     static func isShown(_ secret: SecretSession) -> Bool {
-        secret.takesWords && (secret.check != .none || secret.failure != nil || secret.phase == .encrypted(.untrusted))
+        secret.phase == .finished(byPeer: true)
+            || secret.takesWords && (secret.isAway || secret.check != .none || secret.failure != nil || secret.phase == .encrypted(.untrusted))
     }
 
     var body: some View {
         if Self.isShown(secret) {
             KitStrip {
                 switch secret.check {
+                case _ where !secret.takesWords: words(SecretWords.endedBy(name))
+
+                case _ where secret.isAway: words(SecretWords.away(name))
+
                 case .asked(let question): line(SecretWords.asks(question, name: name), button: SecretWords.answer) { act(.verify) }
 
                 case .running:
@@ -120,7 +125,7 @@ struct SecretChatStrip: View {
         Text(text)
             .font(SharedStyle.Fonts.subheadline)
             .foregroundStyle(SharedStyle.Colors.Text.main)
-            .lineLimit(3)
+            .lineLimit(4)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

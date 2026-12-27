@@ -48,6 +48,8 @@ final class SecretSession: ObservableObject {
     /// the fingerprints were compared and match, until it is closed, a question begins or the key changes
     @Published private(set) var isMatched = false
     @Published private(set) var failure: Failure?
+    /// their device went offline: an app that was closed says nothing in the chat itself. the session may live on
+    @Published private(set) var isAway = false
 
     let owner: BareJID
     /// the peer's full jid
@@ -58,10 +60,15 @@ final class SecretSession: ObservableObject {
     private var stops = 0
     /// moved by every `<State>`: a read that went out before it says what was there before
     private var generation: UInt64 = 0
+    /// the contact lets us see their presence
+    private let seesThem: Bool
+    /// the device was online since we connected
+    private var wasOnline = false
 
     init(owner: BareJID, entry: ChatEntry, api: @escaping @MainActor () -> TackyAPI?) {
         self.owner = owner
         chat = entry.jid
+        seesThem = ["to", "both"].contains(entry.subscription)
         self.api = api
         let said = entry.raw["otr_state"]
         state = TackyTypes.OtrStateReply(fromWire: [
@@ -109,6 +116,8 @@ final class SecretSession: ObservableObject {
         }
         eventsTask = task
         await read()
+        let isConnected = await runtime.state(for: owner) == .ready
+        await readPresence(isKnown: seesThem && isConnected)
     }
 
     /// `start` in a task of its own, which a `stop` that comes before it runs calls off
@@ -131,6 +140,7 @@ final class SecretSession: ObservableObject {
         guard event.account == owner else { return false }
         switch event.kind {
         case .connectionState(.ready): return true
+        case .presenceChanged(let jid): return jid.isEmpty || JIDText.bare(jid).lowercased() == JIDText.bare(chat).lowercased()
         case .otrState(let jid, _), .otrSmp(let jid, _, _), .otrError(let jid, _): return jid == chat
         default: return false
         }
@@ -157,6 +167,15 @@ final class SecretSession: ObservableObject {
         case .storageUnlocked, .connectionState:
             await read()
 
+        case .presenceChanged(let jid):
+            if jid.isEmpty {
+                // our own connection is gone, and what we knew of them with it
+                wasOnline = false
+                isAway = false
+            } else {
+                await readPresence(isKnown: wasOnline)
+            }
+
         default:
             break
         }
@@ -166,6 +185,19 @@ final class SecretSession: ObservableObject {
         let asked = generation
         guard let api = api(), let state = try? await api.otrState(owner.rawValue, jid: chat), asked == generation else { return }
         took(state)
+    }
+
+    /// `isKnown`: a device that is not there was, or would have been told of
+    private func readPresence(isKnown: Bool) async {
+        guard let device = JIDText.resource(chat), let api = api(),
+              let online = try? await api.presenceResources(owner.rawValue, jid: JIDText.bare(chat))
+        else { return }
+        if online[device]?.isOnline == true {
+            wasOnline = true
+            isAway = false
+        } else if isKnown {
+            isAway = true
+        }
     }
 
     private func took(_ state: TackyTypes.OtrStateReply) {

@@ -81,7 +81,7 @@ struct ChatListName: View {
             marks.append(Mark(id: "network", symbol: network.symbol, font: SharedStyle.Fonts.footnote, color: network.ink, label: label(network)))
         }
         if isSecret {
-            marks.append(Mark(id: "secret", symbol: "lock.fill", font: SharedStyle.Fonts.caption2, color: SharedStyle.Colors.Status.green, label: SecretWords.title))
+            marks.append(Mark(id: "secret", symbol: "lock.fill", font: SharedStyle.Fonts.caption2, color: SharedStyle.Colors.Status.secret, label: SecretWords.title))
         }
         return marks
     }

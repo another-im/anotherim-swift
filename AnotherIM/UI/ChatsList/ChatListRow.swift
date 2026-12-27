@@ -425,7 +425,7 @@ extension ChatListRow {
     /// off orange, not (yet) in grey
     private var nameColor: Color {
         if model.isOpen { return .white }
-        if entry.isSecret { return SharedStyle.Colors.Status.green }
+        if entry.isSecret { return SharedStyle.Colors.Status.secret }
         guard entry.isRoom else { return SharedStyle.Colors.Text.main }
         switch entry.roomState {
         case "error": return SharedStyle.Colors.Status.red

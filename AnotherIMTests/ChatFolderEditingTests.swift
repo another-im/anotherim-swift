@@ -53,8 +53,8 @@ final class ChatFolderEditingTests: XCTestCase {
         list.remove(id, now: now)
         XCTAssertEqual(list.records.map(\.id), ["w1"])
         XCTAssertEqual(list.removed[id], 1_790_000_000_000_002)
-        XCTAssertEqual(list.value(for: "ann@example.org", over: before), list.published)
-        XCTAssertNil(before.value(for: "ann@example.org", over: before))
+        XCTAssertTrue(list.isAhead(of: before))
+        XCTAssertFalse(before.isAhead(of: before))
         XCTAssertEqual(before.merged(with: list, now: now).records.map(\.id), ["w1"], "gone from a copy that still has it")
         XCTAssertNil(list.save(id: id, name: "Work", filter: [:], now: now), "deleted meanwhile")
     }
@@ -339,17 +339,6 @@ final class ChatFolderNetworksTests: XCTestCase {
         let known = await GatewayDomains.shared.network(of: "7@met.folders.example", acc: account, api: api)
         XCTAssertEqual(known, .telegram)
         XCTAssertEqual(try networks(["7@met.folders.example?join"], gateways: []).listed(with: ChatFolderRules(), on: .shown), ["met.folders.example"])
-    }
-
-    func testADomainIsOfTheAccountsItIsMetOn() throws {
-        let networks = try networks(["ann@people.example", "bob@work.people.example"], gateways: [
-            gateway("tg.folders.example", "telegram", registered: true), gateway("signal.folders.example", "signal", registered: false)
-        ])
-        for domain in ["people.example", "*.people.example", "tg.folders.example", "folders.example"] {
-            XCTAssertEqual(networks.accounts(on: domain), [account], domain)
-        }
-        XCTAssertEqual(networks.accounts(on: "signal.folders.example"), [], "not linked")
-        XCTAssertEqual(networks.accounts(on: "nowhere.example"), [])
     }
 
     func testATypedDomainIsCompletedFromThoseThatExist() throws {

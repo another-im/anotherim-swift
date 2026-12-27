@@ -188,28 +188,6 @@
         }
       }
     },
-    "Folder.home.account" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synced to %@ only"
-          }
-        }
-      }
-    },
-    "Folder.home.device" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On this device only: a folder of more than one account is not synced"
-          }
-        }
-      }
-    },
     "Folder.kind.bots" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -338,17 +316,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Folders are the same on all your devices, their order is this device’s own"
-          }
-        }
-      }
-    },
-    "Folder.list.note.accounts" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A folder of one account is on that account’s devices, a folder of several on this device only. The order is this device’s own"
           }
         }
       }

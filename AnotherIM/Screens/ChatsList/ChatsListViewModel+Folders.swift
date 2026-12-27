@@ -30,10 +30,8 @@ extension ChatsListViewModel {
             guard let saved = list.save(id: id, name: name, filter: filter) else { throw TackyWorkspacesError.gone }
             return saved
         }
-        // under a new id when it changed accounts
-        let isInFront = id == nil || activeFolderID == id
         await loadFolders()
-        if saved != id, isInFront { selectFolder(saved) }
+        if id == nil { selectFolder(saved) }
     }
 
     func deleteFolder(_ id: String) async throws {
@@ -68,15 +66,11 @@ extension ChatsListViewModel {
         }
     }
 
-    /// the contact groups of the accounts' chats and contacts, each with the accounts it is on
-    var folderGroups: [String: Set<String>] {
-        var groups: [String: Set<String>] = [:]
-        for (account, items) in allChats {
-            for group in items.values.flatMap({ $0.entry.raw["groups"].stringArray }) where !group.isEmpty {
-                groups[group, default: []].insert(account.rawValue)
-            }
-        }
-        return groups
+    /// the contact groups of every account's chats and contacts
+    var folderGroups: [String] {
+        Set(allChats.values.flatMap { $0.values.flatMap { $0.entry.raw["groups"].stringArray } })
+            .filter { !$0.isEmpty }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     /// every account's chats, by name (anotherim-js's candidates: listed, no private chats of a room)

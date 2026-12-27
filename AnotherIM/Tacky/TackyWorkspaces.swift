@@ -12,14 +12,6 @@ struct TackyWorkspaces: Equatable, Sendable {
         var ts: Double
         fileprivate var raw: [String: JSONValue]
 
-        var home: Home {
-            TackyWorkspaces.home(of: filter)
-        }
-
-        fileprivate func belongs(to account: String) -> Bool {
-            home == .everywhere || home == .account(account.lowercased())
-        }
-
         fileprivate var auto: String {
             filter["auto"].stringValue.trimmingCharacters(in: .whitespaces)
         }
@@ -32,31 +24,6 @@ struct TackyWorkspaces: Equatable, Sendable {
         fileprivate var value: JSONValue {
             .object(raw.merging(["id": .string(id), "name": .string(name), "filter": filter, "ts": .number(ts)]) { $1 })
         }
-    }
-
-    /// the stores a folder is written to; this device's copy holds every one
-    enum Home: Equatable {
-        case everywhere
-        case account(String)
-        case device
-    }
-
-    /// The accounts a filter speaks of, for a chat it leaves out too; none: it is about every account.
-    static func accounts(of filter: JSONValue) -> Set<String> {
-        var names = filter["accounts"].stringArray + filter["room_categories"].arrayValue.map(\.["acc"].stringValue)
-        for picks in [filter["chat_accounts"], filter["exclude_accounts"], filter["picked_on"]["chats"], filter["picked_on"]["exclude"]] {
-            names += picks.objectValue.values.flatMap(\.stringArray)
-        }
-        return Set(names.map { $0.lowercased() }.filter { !$0.isEmpty })
-    }
-
-    /// An account's store never learns of another account: a folder of several, or one that leaves an account out, is in none.
-    static func home(of filter: JSONValue) -> Home {
-        guard filter["skip_accounts"].isNull || filter["skip_accounts"].arrayValue.isEmpty else { return .device }
-        let pinned = filter["pins"].arrayValue.map { $0["acc"].stringValue.lowercased() }.filter { !$0.isEmpty }
-        let named = accounts(of: filter).union(pinned)
-        guard let one = named.first else { return .everywhere }
-        return named.count == 1 ? .account(one) : .device
     }
 
     static let defaultAuto = "default"
@@ -157,66 +124,30 @@ struct TackyWorkspaces: Equatable, Sendable {
         return out
     }
 
-    /// What an account's store is to hold in place of its copy, this list having that copy merged in; nil when it lacks
-    /// nothing. Another account's folder is not added, but one there already stays as it is: anotherim-js would put it
-    /// back, and the two would write for ever.
-    func value(for account: String, over copy: TackyWorkspaces) -> String? {
-        let own = records.filter { $0.belongs(to: account) }
-        let known = Set(records.map(\.id))
-        let lacks = own.contains { record in
+    /// whether a copy misses a folder, a newer version of one or a removal that is known here
+    func isAhead(of copy: TackyWorkspaces) -> Bool {
+        records.contains { record in
             guard let theirs = copy.records.first(where: { $0.id == record.id }) else { return true }
             return theirs.ts < record.ts
-        }
-        guard lacks || copy.records.contains(where: { !known.contains($0.id) }) else { return nil }
-        var out = copy
-        let ownIDs = Set(own.map(\.id))
-        out.records = own + copy.records.filter { known.contains($0.id) && !ownIDs.contains($0.id) }
-        out.removed = removed
-        out.gone = gone.filter { key, _ in copy.gone[key] != nil || key.split(separator: " ").dropFirst().first?.lowercased() == account.lowercased() }
-        return out.published
+        } || copy.records.contains { theirs in !records.contains { $0.id == theirs.id } }
     }
 
     // MARK: - Changes
 
-    /// A new folder without an id, else the one it names; answers its id, nil when it is gone meanwhile. One that is
-    /// another account's now, or this device's, goes on under a new id: under the old one it would stay in the stores it left.
+    /// a new folder without an id, else the one it names; answers its id, nil when it is gone meanwhile
     mutating func save(id: String?, name: String, filter: JSONValue, now: Date = Date()) -> String? {
         let ts = fresh(now)
         guard let id else {
-            let id = newID()
+            let id = "t" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8).lowercased()
+            guard !records.contains(where: { $0.id == id }) else { return save(id: nil, name: name, filter: filter, now: now) }
             records.append(Record(id: id, name: name, filter: filter, ts: ts, raw: [:]))
             return id
         }
         guard let index = records.firstIndex(where: { $0.id == id }) else { return nil }
-        let home = Self.home(of: filter)
-        guard home == .everywhere || home == records[index].home else {
-            var raw = records[index].raw
-            raw["pins_base"] = nil
-            var filter = filter.objectValue
-            filter["auto"] = nil
-            remove(id, now: now)
-            let new = Record(id: newID(), name: name, filter: .object(filter), ts: fresh(now), raw: raw)
-            records.insert(new, at: index)
-            return new.id
-        }
         records[index].name = name
         records[index].filter = filter
         records[index].ts = ts
         return id
-    }
-
-    private func newID() -> String {
-        while true {
-            let id = "t" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8).lowercased()
-            if !records.contains(where: { $0.id == id }) { return id }
-        }
-    }
-
-    /// Forget the folders of an account signed out, those its own copy holds and gives back: nothing is removed there.
-    mutating func forget(_ account: String, holding copy: TackyWorkspaces) {
-        records.removeAll { record in
-            record.home == .account(account.lowercased()) && copy.records.contains { $0.id == record.id && $0.ts >= record.ts }
-        }
     }
 
     mutating func remove(_ id: String, now: Date = Date()) {
@@ -264,7 +195,7 @@ extension TackyAPI {
         sync.takeReadFolders(TackyWorkspaces(text))
     }
 
-    /// Change the folders: kept here at once, then sent to the accounts they are of in step; the others get them once they are.
+    /// Change the folders: kept here at once, then sent to every account in step; the others get them once they are.
     func changeFolders<Answer: Sendable>(_ change: @Sendable (inout TackyWorkspaces) throws -> Answer) async throws -> Answer {
         try await readFolders()
         let (answer, kept) = try sync.changeFolders { list in
@@ -289,9 +220,11 @@ extension TackyAPI {
     }
 
     private func shareFolders() async {
+        let list = sync.folders
         for acc in sync.inStep {
-            guard let value = sync.foldersToSend(acc) else { continue }
-            try? await syncSet(acc, key: Self.workspacesKey, value: value)
+            let copy = sync.value(acc, Self.workspacesKey).flatMap { TackyWorkspaces($0.value) } ?? TackyWorkspaces()
+            guard list.isAhead(of: copy) else { continue }
+            try? await syncSet(acc, key: Self.workspacesKey, value: list.published)
         }
     }
 }

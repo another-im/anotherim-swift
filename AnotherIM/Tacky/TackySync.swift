@@ -45,8 +45,6 @@ final class TackySyncCache: Sendable {
         /// This device's copy of the folders; `nil` until it made or changed one.
         var folders: TackyWorkspaces?
         var hasReadFolders = false
-        /// The accounts signed in here; `nil` until they were listed.
-        var accounts: Set<String>?
         /// Accounts read again after a `sync <Synced>`: before it a value written whole may undo another device's.
         var inStep: Set<String> = []
     }
@@ -138,33 +136,16 @@ final class TackySyncCache: Sendable {
         }
     }
 
-    /// The account went: everything of it. Answers this device's copy of the folders when it held some of the account's.
-    @discardableResult
-    func forget(_ acc: String) -> String? {
+    /// The account went: everything of it.
+    func forget(_ acc: String) {
         state.withLock { state in
-            let before = state.folders
-            if let copy = Self.folders(state, of: acc) { state.folders?.forget(acc, holding: copy) }
-            state.accounts?.remove(acc.lowercased())
             state.data[acc] = nil
             state.loaded.remove(acc)
             state.changedAt[acc] = nil
             state.reads[acc] = nil
             state.secret[acc] = nil
             state.inStep.remove(acc)
-            return state.folders == before ? nil : state.folders?.kept
         }
-    }
-
-    var accounts: Set<String>? {
-        state.withLock { $0.accounts }
-    }
-
-    func takeAccounts(_ accounts: [String]) {
-        state.withLock { $0.accounts = Set(accounts.map { $0.lowercased() }) }
-    }
-
-    func noteAccount(_ acc: String) {
-        state.withLock { _ = $0.accounts?.insert(acc.lowercased()) }
     }
 
     /// Everything: the backend was restarted or its store destroyed.
@@ -187,18 +168,8 @@ final class TackySyncCache: Sendable {
 
     private static func folders(_ state: State) -> TackyWorkspaces {
         state.data.keys.sorted()
-            .compactMap { folders(state, of: $0) }
+            .compactMap { state.data[$0]?[TackyAPI.workspacesKey].flatMap { TackyWorkspaces($0.value) } }
             .reduce(state.folders ?? TackyWorkspaces()) { $0.merged(with: $1) }
-    }
-
-    /// the copy in one account's store
-    private static func folders(_ state: State, of acc: String) -> TackyWorkspaces? {
-        state.data[acc]?[TackyAPI.workspacesKey].flatMap { TackyWorkspaces($0.value) }
-    }
-
-    /// What the account's store lacks of the folders, as its value whole; `nil` when nothing.
-    func foldersToSend(_ acc: String) -> String? {
-        state.withLock { Self.folders($0).value(for: acc, over: Self.folders($0, of: acc) ?? TackyWorkspaces()) }
     }
 
     var hasReadFolders: Bool {
@@ -519,21 +490,16 @@ extension TackyAPI {
         TackyTypes.Tag(builtin: true, filter: TackyTypes.TagFilter(fromWire: .object(["kind": .string("muc")])), id: "groupchats", name: "Groups")
     ]
 
-    /// The built-in three, then the user's own (`workspaces`, in the store of each account they are of) in this
+    /// The built-in three, then the user's own (`workspaces`, the same value in every account's store) in this
     /// device's order.
     func tagsList() async throws -> [TackyTypes.Tag] {
         try? await readFolders()
-        return Self.builtinTags + Self.workspaceTags(sync.folders, on: sync.accounts)
+        return Self.builtinTags + Self.workspaceTags(sync.folders)
     }
 
-    /// Without the folders of accounts none of which is signed in here.
-    static func workspaceTags(_ list: TackyWorkspaces, on accounts: Set<String>? = nil) -> [TackyTypes.Tag] {
+    static func workspaceTags(_ list: TackyWorkspaces) -> [TackyTypes.Tag] {
         list.records
             .filter { record in !record.isPlainDefault && !builtinTags.contains { $0.id == record.id } }
-            .filter { record in
-                let named = TackyWorkspaces.accounts(of: record.filter)
-                return named.isEmpty || accounts.map { !$0.isDisjoint(with: named) } ?? true
-            }
             .map { TackyTypes.Tag(builtin: false, filter: TackyTypes.TagFilter(fromWire: $0.filter), id: $0.id, name: $0.name) }
     }
 

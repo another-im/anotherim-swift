@@ -63,10 +63,11 @@ struct ChatFolderRules: Equatable {
         filter.objectValue.allSatisfy { !TackyWorkspaces.ruleKeys.contains($0.key) }
     }
 
-    /// the domain of a folder with no other rule than that one
+    /// the domain of a folder with no other rule than that one and its accounts
     var onlyDomain: String? {
-        guard shown.count == 1, case .domain(let domain)? = shown.first else { return nil }
-        let rules = filter.objectValue.filter { TackyWorkspaces.ruleKeys.contains($0.key) && !$0.value.isNull }
+        let named = shown.filter { if case .account = $0 { false } else { true } }
+        guard named.count == 1, case .domain(let domain)? = named.first else { return nil }
+        let rules = filter.objectValue.filter { $0.key != "accounts" && TackyWorkspaces.ruleKeys.contains($0.key) && !$0.value.isNull }
         return rules.count == 1 ? domain : nil
     }
 

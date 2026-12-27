@@ -127,6 +127,17 @@ final class ChatBridgeTabsTests: XCTestCase {
         XCTAssertEqual(titles(model).suffix(3), ["WhatsApp · whatsapp.\(name)", "tg", "WhatsApp"])
     }
 
+    func testAnOwnFolderOfTheBridgeAndItsAccountStandsForItToo() async throws {
+        let name = "bound.example"
+        let folders = #"{"workspaces":[{"id":"a","name":"tg","ts":1,"filter":{"domains":["telegram.bound.example"],"accounts":["me@bound.example"]}},"#
+            + #"{"id":"b","name":"WhatsApp","ts":1,"filter":{"domains":["whatsapp.bound.example"],"accounts":["me@bound.example"],"types":["people"]}}]}"#
+        let (model, _) = try await model(name, rows: [row("7@telegram.\(name)"), row("9@whatsapp.\(name)")], services: [
+            service("telegram.\(name)", "telegram"), service("whatsapp.\(name)", "whatsapp")
+        ], folders: folders)
+        await waitUntil { await MainActor.run { model.folders.count == 6 } }
+        XCTAssertEqual(titles(model).suffix(3), ["WhatsApp · whatsapp.\(name)", "tg", "WhatsApp"])
+    }
+
     func testABridgeOnAnotherServerIsConnectedOnceAChatGoesThroughIt() async throws {
         let name = "foreign.example"
         let (model, _) = try await model(name, rows: [row("7@tg.elsewhere.example"), row("bob@people.example")], services: [], gatewaysElsewhere: ["tg.elsewhere.example": "telegram"])

@@ -6,7 +6,7 @@ enum SecretChatAct {
 }
 
 /// in the composer's place while a secret chat takes no words: their request with its answers, our wait with Cancel,
-/// how it ended with one large Start again, or that their device is offline
+/// or how it ended with one large Start again
 struct SecretChatGate: View {
     @ObservedObject var secret: SecretSession
     let name: String
@@ -55,7 +55,6 @@ struct SecretChatGate: View {
                 EmptyView()
             }
         }
-        .frame(maxWidth: .infinity)
         .padding(.horizontal, SharedStyle.Space.x8)
         .padding(.vertical, SharedStyle.Space.x4)
         .animation(SharedStyle.Motion.fade, value: secret.phase)
@@ -126,7 +125,7 @@ struct SecretChatStrip: View {
         Text(text)
             .font(SharedStyle.Fonts.subheadline)
             .foregroundStyle(SharedStyle.Colors.Text.main)
-            .lineLimit(3)
+            .lineLimit(4)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

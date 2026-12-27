@@ -98,9 +98,6 @@ final class SecretSession: ObservableObject {
         return false
     }
 
-    /// a device that is offline gets nothing, and the server keeps nothing for it
-    var canWrite: Bool { takesWords && !isAway }
-
     func start(runtime: XMPPRuntime) async {
         guard eventsTask == nil else { return }
         let owner = owner

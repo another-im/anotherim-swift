@@ -23,7 +23,6 @@ final class SecretWordsTests: XCTestCase {
 
     func testTheGateSaysWhyNothingIsWritten() {
         XCTAssertEqual(SecretWords.gate(.finished(byPeer: true), failure: .unreadable, name: "Ann"), "Nothing can be sent until it is started again")
-        XCTAssertEqual(SecretWords.gate(.encrypted(.smp), failure: nil, name: "Ann"), "Nothing can be sent until Ann is back online")
         XCTAssertEqual(SecretWords.gate(.plaintext, failure: nil, name: "Ann"), "The secret chat has ended")
         XCTAssertEqual(SecretWords.gate(.finished(byPeer: false), failure: .noAnswer, name: "Ann"), "Ann did not answer. Their app may be closed")
         XCTAssertEqual(SecretWords.gate(.awaiting, failure: .noAnswer, name: "Ann"), "Waiting for Ann…")

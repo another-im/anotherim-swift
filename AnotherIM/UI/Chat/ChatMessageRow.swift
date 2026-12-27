@@ -443,12 +443,13 @@ private extension ChatMessageRow {
         return "…"
     }
 
-    /// the reactions, then the time and the marks at the bubble's trailing edge, ours and theirs
     var foot: some View {
-        HStack(spacing: SharedStyle.Space.x4) {
+        ChatBubbleFoot {
             reactions
-            Spacer(minLength: 0)
-            if !isSticker { meta }
+            if !isSticker {
+                meta
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .padding(.init(top: 0, leading: SharedStyle.Bubble.side, bottom: SharedStyle.Bubble.bottom, trailing: SharedStyle.Bubble.side))
     }

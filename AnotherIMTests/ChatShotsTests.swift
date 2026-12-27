@@ -334,3 +334,75 @@ final class ChatShotsTests: XCTestCase {
         try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name).png"))
     }
 }
+
+extension ChatShotsTests {
+    /// a bubble's foot where it is short of room: reactions beside the time, "edited", the lock and the ticks, at each text size
+    func testTheFeet() async throws {
+        for (name, size) in [("normal", DynamicTypeSize.large), ("xxxl", .xxxLarge), ("ax1", .accessibility1), ("ax3", .accessibility3), ("ax5", .accessibility5)] {
+            for (kind, isRoom) in [("chat", false), ("room", true)] {
+                let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+                let rows = Self.feet(isRoom: isRoom)
+                let step = size > .xxxLarge ? 2 : 4
+                for first in stride(from: 0, to: rows.count, by: step) {
+                    let view = VStack(spacing: 0) {
+                        ForEach(first ..< min(first + step, rows.count), id: \.self) { self.footRow(rows[$0], env, isRoom: isRoom) }
+                        Spacer(minLength: 0)
+                    }
+                    .background(SharedStyle.Colors.ChatBackground.base)
+                    .dynamicTypeSize(size)
+                    .environmentObject(env)
+                    .environmentObject(env.avatars)
+                    try await draw(AnyView(view), "feet-\(kind)-\(name)-\(first / step)", style: .light) {}
+                }
+            }
+        }
+    }
+
+    private static func feet(isRoom: Bool) -> [TackyMessage] {
+        let one: JSONValue = ["❤️": ["reactors": ["a"], "mine": true]]
+        let four: JSONValue = ["❤️": ["reactors": ["a", "b"], "mine": true], "👍": ["reactors": ["a"]], "🤣": ["reactors": ["c"]], "😮": ["reactors": ["d"]]]
+        let photo: JSONValue = [
+            "url": "https://example.org/garden.jpg", "type": "image", "name": "garden.jpg", "mime": "image/jpeg",
+            "thumb": .string(pngURI(.systemTeal, .systemOrange)), "width": 640, "height": 480
+        ]
+        let norm: JSONValue = ["type": "text", "body": "Норма сдана, стул молчит"]
+        let edit = JSONValue.number(now + 60_000_000)
+        var rows: [[String: JSONValue]] = [
+            ["content": ["type": "text", "body": "Да"]],
+            ["content": norm, "reactions": one],
+            ["content": norm, "reactions": one, "edited": true, "edited_ts": edit],
+            ["content": norm, "reactions": four, "edited": true, "edited_ts": edit],
+            ["is_outgoing": true, "content": norm, "reactions": one, "edited": true, "edited_ts": edit, "remote_status": "read"],
+            ["is_outgoing": true, "content": ["type": "text", "body": "Да"], "reactions": four],
+            ["content": norm, "reactions": one, "reply_id": "m4", "reply_to_ts": .number(now), "reply_body": "Лозунг принят", "reply_author_jid": "lena@example.org"]
+        ]
+        if !isRoom {
+            rows.append(["content": ["type": "media", "caption": "Новый стул", "attachments": [photo]], "reactions": one, "edited": true, "edited_ts": edit])
+        }
+        return rows.enumerated().map { index, fields in
+            var row = fields
+            let isOurs = row["is_outgoing"] == .bool(true)
+            row["timestamp"] = .number(now + Double(index) * 1_000_000)
+            row["jid"] = isRoom ? "garden@conference.example.org?join" : "lena@example.org"
+            row["id"] = .string("f\(index)")
+            row["is_outgoing"] = .bool(isOurs)
+            row["nick"] = isRoom ? "owl" : ""
+            row["from_jid"] = isRoom ? "garden@conference.example.org/owl" : isOurs ? "me@example.org" : "lena@example.org"
+            row["server_status"] = "sent"
+            row["encryption"] = "omemo"
+            return TackyMessage(.object(row))
+        }
+    }
+
+    private func footRow(_ message: TackyMessage, _ env: AppEnvironment, isRoom: Bool) -> AnyView {
+        guard let container = ChatScreenLayout.buildItems([message], isGroupChat: isRoom).compactMap({ item -> ChatMessageContainerItem? in
+            if case .message(let container) = item { return container } else { return nil }
+        }).first else { return AnyView(EmptyView()) }
+        return AnyView(ChatMessageRow(
+            avatars: env.avatars, owner: owner, chat: peer, container: container,
+            canRetry: false, canReply: false, canReact: true, canEdit: false, canRetract: false, canForward: false,
+            allowsPlaintextFallback: false, replyAuthor: "Lena", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
+            onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}, isGroupChat: isRoom
+        ))
+    }
+}

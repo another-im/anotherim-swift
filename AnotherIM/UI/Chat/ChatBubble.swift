@@ -66,6 +66,98 @@ struct ChatBubbleColumn: Layout {
     }
 }
 
+/// The bubble's foot: the reactions, then the time and the marks at the trailing edge, on one line while they fit, else
+/// the marks under the reactions; either part may be missing.
+struct ChatBubbleFoot: Layout {
+    private let gap = SharedStyle.Space.x4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
+        let natural = subviews.map { $0.sizeThatFits(.unspecified) }
+        let line = lineWidth(natural)
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: line, height: 0)).width
+        if line <= width {
+            return CGSize(width: width, height: natural.map(\.height).max() ?? 0)
+        }
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        return CGSize(width: width, height: heights.reduce(0, +) + gap * CGFloat(max(heights.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
+        let natural = subviews.map { $0.sizeThatFits(.unspecified) }
+        guard lineWidth(natural) > bounds.width else {
+            var left = bounds.minX
+            for (subview, size) in zip(subviews, natural) {
+                let isLast = subview == subviews.last
+                subview.place(at: CGPoint(x: left, y: bounds.midY), anchor: .leading, proposal: isLast ? ProposedViewSize(width: bounds.maxX - left, height: nil) : .unspecified)
+                left += size.width + 2 * gap
+            }
+            return
+        }
+        var top = bounds.minY
+        for subview in subviews {
+            let inner = ProposedViewSize(width: bounds.width, height: nil)
+            subview.place(at: CGPoint(x: bounds.minX, y: top), anchor: .topLeading, proposal: inner)
+            top += subview.sizeThatFits(inner).height + gap
+        }
+    }
+
+    private func lineWidth(_ natural: [CGSize]) -> CGFloat {
+        natural.reduce(0) { $0 + $1.width + gap }
+    }
+}
+
+/// Pieces one after another at their own widths, going to the next line where one ends; a piece wider than a whole line
+/// is given the line.
+struct ChatBubbleLines: Layout {
+    let alignment: HorizontalAlignment
+    private let gap = SharedStyle.Space.x4
+
+    private struct Line {
+        var pieces: [(index: Int, size: CGSize)] = []
+        var size = CGSize.zero
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
+        let lines = lines(within: proposal.width ?? .infinity, subviews)
+        return CGSize(
+            width: lines.map(\.size.width).max() ?? 0,
+            height: lines.reduce(0) { $0 + $1.size.height } + gap * CGFloat(max(lines.count - 1, 0))
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
+        var top = bounds.minY
+        for line in lines(within: bounds.width, subviews) {
+            var left = alignment == .trailing ? bounds.maxX - line.size.width : bounds.minX
+            for (index, size) in line.pieces {
+                subviews[index].place(at: CGPoint(x: left, y: top + line.size.height / 2), anchor: .leading, proposal: ProposedViewSize(size))
+                left += size.width + gap
+            }
+            top += line.size.height + gap
+        }
+    }
+
+    private func lines(within width: CGFloat, _ subviews: Subviews) -> [Line] {
+        // the bounds come back rounded to the screen's pixels
+        let limit = width + 0.5
+        var lines: [Line] = []
+        for index in subviews.indices {
+            var size = subviews[index].sizeThatFits(.unspecified)
+            if size.width > limit { size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+            var line = lines.popLast() ?? Line()
+            if !line.pieces.isEmpty, line.size.width + gap + size.width > limit {
+                lines.append(line)
+                line = Line()
+            }
+            line.size.width += size.width + (line.pieces.isEmpty ? 0 : gap)
+            line.size.height = max(line.size.height, size.height)
+            line.pieces.append((index, size))
+            lines.append(line)
+        }
+        return lines
+    }
+}
+
 /// The bubble's column: at most the guide's share of the width the row leaves it (the list's width, not the
 /// screen's: a resized window), at its own side.
 struct ChatBubbleWidth: Layout {

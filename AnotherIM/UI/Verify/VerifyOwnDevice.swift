@@ -15,16 +15,18 @@ struct VerifyOwnDevice: View {
     @StateObject private var work: VerifyWork
     @State private var pasted = ""
     @State private var scans = false
+    @State private var pastes: Bool
 
     private var shown: OwnVerifySession { verify.shown ?? opened }
     private var session: TackyTypes.VerifySession { shown.session }
     private var ways: [VerifyWay<Way>] { Self.ways(session) }
     private var way: Way { ways.contains { $0.id == picked } ? picked : .fingerprint }
 
-    init(verify: OwnVerify, opened: OwnVerifySession, way: Way = .emoji, work: @autoclosure @escaping () -> VerifyWork = VerifyWork()) {
+    init(verify: OwnVerify, opened: OwnVerifySession, way: Way = .emoji, pastes: Bool = false, work: @autoclosure @escaping () -> VerifyWork = VerifyWork()) {
         self.verify = verify
         self.opened = opened
         _picked = State(initialValue: way)
+        _pastes = State(initialValue: pastes)
         _work = StateObject(wrappedValue: work())
     }
 
@@ -33,7 +35,7 @@ struct VerifyOwnDevice: View {
             VerifyFrame(
                 head: head,
                 ways: ways,
-                way: Binding(get: { way }, set: { picked = $0 }),
+                way: Binding(get: { way }, set: { pick($0) }),
                 outcome: Self.outcome(session),
                 error: work.error,
                 isWorking: work.isBusy,
@@ -62,15 +64,25 @@ struct VerifyOwnDevice: View {
         }
     }
 
+    private func pick(_ way: Way) {
+        picked = way
+        pastes = false
+    }
+
     private var head: VerifyHead {
         VerifyHead(
             name: shown.deviceName,
             detail: env.accounts.count > 1 ? "#\(session.device) · \(shown.account.rawValue)" : "#\(session.device)",
-            why: String(
-                localized: "OwnVerify.device.note",
-                defaultValue: "Only verify a device that is in your hands. Verified devices share history and settings"
-            )
+            line: line
         )
+    }
+
+    private var line: String? {
+        switch way {
+        case .emoji: session.state == "waiting" ? nil : String(localized: "OwnVerify.emoji.note", defaultValue: "Compare the emoji with the device in your hands")
+        case .code: VerifyCodeImage.image(session.uri) == nil ? nil : String(localized: "OwnVerify.code.note", defaultValue: "Scan this with the device in your hands")
+        case .fingerprint: String(localized: "OwnVerify.fingerprint.note", defaultValue: "Compare both keys with the device in your hands")
+        }
     }
 
     /// a device that cannot compare emoji (`manual`) has the code and the fingerprints
@@ -93,7 +105,7 @@ struct VerifyOwnDevice: View {
 
     @ViewBuilder private var emojiSection: some View {
         if session.state != "waiting" {
-            KitSection(note: String(localized: "OwnVerify.emoji.note", defaultValue: "Compare the emoji on both devices")) {
+            KitSection {
                 VerifyEmojiGrid(emoji: session.emoji, names: session.names)
             }
         }
@@ -102,12 +114,12 @@ struct VerifyOwnDevice: View {
 
     @ViewBuilder private var codeSection: some View {
         if let image = VerifyCodeImage.image(session.uri) {
-            KitSection(note: String(localized: "OwnVerify.code.note", defaultValue: "Scan this code on the other device")) {
-                VerifyCodeImage(image: image, label: String(localized: "OwnVerify.code.label", defaultValue: "This device’s code"))
-            }
+            KitSection { VerifyCodeImage(image: image) }
         }
-        KitSection {
-            VerifyPasteRow(text: $pasted, isWorking: work.isBusy) { scan(pasted) }
+        if pastes {
+            KitSection {
+                VerifyPasteRow(text: $pasted, isWorking: work.isBusy) { scan(pasted) }
+            }
         }
     }
 
@@ -116,10 +128,7 @@ struct VerifyOwnDevice: View {
             OMEMOFingerprintView(fingerprint: OMEMOFingerprint.normalized(session.ownFingerprint))
                 .accessibilityValue(OMEMOFingerprint.spaced(session.ownFingerprint))
         }
-        KitSection(
-            title: shown.deviceName,
-            note: String(localized: "OwnVerify.fingerprint.note", defaultValue: "Compare the fingerprints on both devices")
-        ) {
+        KitSection(title: shown.deviceName) {
             OMEMOFingerprintView(fingerprint: OMEMOFingerprint.normalized(session.fingerprint))
                 .accessibilityValue(OMEMOFingerprint.spaced(session.fingerprint))
         }
@@ -149,9 +158,9 @@ struct VerifyOwnDevice: View {
 
         default:
             if way == .code {
-                return [VerifyAction(title: String(localized: "OwnVerify.scan", defaultValue: "Scan the other device’s code"), systemImage: "qrcode.viewfinder") {
+                return [VerifyAction(title: String(localized: "OwnVerify.scan.title", defaultValue: "Scan the code"), systemImage: "qrcode.viewfinder") {
                     scans = true
-                }]
+                }] + VerifyPasteRow.opening($pastes)
             }
             if session.state == "waiting" { return [] }
             let match = VerifyAction(title: String(localized: "OwnVerify.match", defaultValue: "They match")) {

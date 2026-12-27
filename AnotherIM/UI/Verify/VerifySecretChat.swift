@@ -47,7 +47,7 @@ struct VerifySecretChat: View {
     var body: some View {
         NavigationStack {
             VerifyFrame(
-                head: VerifyHead(name: name, detail: SecretWords.title, why: isUnverified ? SecretWords.whoIsThere(name) : nil),
+                head: VerifyHead(name: name, detail: SecretWords.title, line: line),
                 ways: isEncrypted ? Self.ways : [],
                 way: $way,
                 outcome: outcome,
@@ -77,6 +77,26 @@ struct VerifySecretChat: View {
             VerifyWay(id: .question, title: String(localized: "SecretChat.verify.question", defaultValue: "Question")),
             VerifyWay(id: .fingerprints, title: String(localized: "SecretChat.verify.fingerprints", defaultValue: "Fingerprints"))
         ]
+    }
+
+    private var line: String? {
+        guard isEncrypted else { return nil }
+        if way == .fingerprints {
+            return secret.state.fingerprint.isEmpty
+                ? nil
+                : String(localized: "SecretChat.verify.compare", defaultValue: "Compare both with what \(name) sees, in a call or in person")
+        }
+        switch check {
+        case .running: return nil
+
+        case .asked(let question):
+            return question.isEmpty
+                ? String(localized: "SecretChat.verify.asks.secret", defaultValue: "Type the secret you both know, exactly as you agreed")
+                : String(localized: "SecretChat.verify.asks", defaultValue: "\(name) asks")
+
+        case .none, .succeeded, .failed, .aborted:
+            return String(localized: "SecretChat.verify.note", defaultValue: "Ask what only \(name) can answer")
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -126,9 +146,7 @@ struct VerifySecretChat: View {
     }
 
     private var asking: some View {
-        KitSection(note: String(
-            localized: "SecretChat.verify.note", defaultValue: "Ask what only \(name) can answer, or agree on a secret elsewhere. Neither sees the other’s answer"
-        )) {
+        KitSection {
             field(String(localized: "SecretChat.verify.question.field", defaultValue: "Question (optional)"), $question, id: "question")
             field(
                 question.isEmpty
@@ -141,12 +159,7 @@ struct VerifySecretChat: View {
     }
 
     private func asked(_ question: String) -> some View {
-        KitSection(
-            title: question.isEmpty ? nil : String(localized: "SecretChat.verify.asks", defaultValue: "\(name) asks"),
-            note: question.isEmpty
-                ? String(localized: "SecretChat.verify.asks.secret", defaultValue: "\(name) wants to compare a secret you both know. Type it exactly as you agreed")
-                : nil
-        ) {
+        KitSection {
             if !question.isEmpty {
                 Text(question)
                     .font(SharedStyle.Fonts.body)
@@ -177,10 +190,7 @@ struct VerifySecretChat: View {
                 Section { KitFormError(text: SecretWords.keyChanged(name)) }
             }
             KitSection(title: name) { SharedOMEMOKeyGroups(fingerprint: key) }
-            KitSection(
-                title: String(localized: "Omemo.devices.thisDevice", defaultValue: "This device"),
-                note: String(localized: "SecretChat.verify.compare", defaultValue: "Compare both with what \(name) sees, in a call or in person")
-            ) {
+            KitSection(title: String(localized: "Omemo.devices.thisDevice", defaultValue: "This device")) {
                 SharedOMEMOKeyGroups(fingerprint: ownKey)
             }
         }

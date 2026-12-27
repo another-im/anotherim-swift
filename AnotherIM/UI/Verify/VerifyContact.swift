@@ -16,23 +16,29 @@ struct VerifyContact: View {
     private let name: String
     @State private var pasted = ""
     @State private var scans = false
+    @State private var pastes: Bool
 
-    init(reader: VerifyCodeReader, name: String) {
+    init(reader: VerifyCodeReader, name: String, pastes: Bool = false) {
         model = reader.model
         self.reader = reader
         self.name = name
+        _pastes = State(initialValue: pastes)
     }
 
     var body: some View {
         NavigationStack {
             VerifyFrame(
-                head: VerifyHead(name: name, detail: model.peer.rawValue, why: SecretWords.whoIsThere(name)),
+                head: VerifyHead(
+                    name: name,
+                    detail: model.peer.rawValue,
+                    line: ownCode == nil ? nil : String(localized: "Omemo.verify.show", defaultValue: "Show this to them")
+                ),
                 way: .constant(Way.code),
                 outcome: reader.result?.outcome,
                 isWorking: reader.isBusy,
                 actions: actions,
                 onClose: { dismiss() },
-                content: { ownCode }
+                content: { content }
             )
             .navigationDestination(isPresented: $scans) {
                 VerifyScanPage { code in
@@ -43,22 +49,25 @@ struct VerifyContact: View {
         }
     }
 
-    @ViewBuilder private var ownCode: some View {
-        KitSection(
-            title: String(localized: "Omemo.verify.show", defaultValue: "Show this to them"),
-            note: String(localized: "Omemo.verify.showNote", defaultValue: "Scanning it on their device marks this device trusted there")
-        ) {
-            if model.ownDeviceID != 0, !model.ownFingerprint.isEmpty,
-               let image = VerifyCodeImage.image(OMEMOKeyCode.uri(jid: model.owner.rawValue, device: model.ownDeviceID, fingerprint: model.ownFingerprint)) {
-                VerifyCodeImage(image: image, label: String(localized: "Omemo.verify.show", defaultValue: "Show this to them"))
+    private var ownCode: UIImage? {
+        guard model.ownDeviceID != 0, !model.ownFingerprint.isEmpty else { return nil }
+        return VerifyCodeImage.image(OMEMOKeyCode.uri(jid: model.owner.rawValue, device: model.ownDeviceID, fingerprint: model.ownFingerprint))
+    }
+
+    @ViewBuilder private var content: some View {
+        KitSection {
+            if let ownCode {
+                VerifyCodeImage(image: ownCode)
             } else {
                 Text(String(localized: "Omemo.devices.ownPending", defaultValue: "Gets its key once the account connects"))
                     .font(SharedStyle.Fonts.body)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
-        KitSection {
-            VerifyPasteRow(text: $pasted, isWorking: reader.isBusy, usesOnReturn: true) { read(pasted) }
+        if pastes {
+            KitSection {
+                VerifyPasteRow(text: $pasted, isWorking: reader.isBusy, usesOnReturn: true) { read(pasted) }
+            }
         }
     }
 
@@ -72,6 +81,7 @@ struct VerifyContact: View {
 
         case nil:
             [VerifyAction(title: String(localized: "Omemo.verify.scan", defaultValue: "Scan theirs"), systemImage: "qrcode.viewfinder") { scans = true }]
+                + VerifyPasteRow.opening($pastes)
         }
     }
 

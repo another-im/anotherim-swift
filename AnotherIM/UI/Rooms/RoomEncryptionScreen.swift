@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A group's OMEMO keys (web's encryption-info.ts `#renderRoom`) on the kit: encrypted, off, or why it cannot be
 /// (members-only and non-anonymous are needed), with Only devices with modern encryption while it is encrypted; who
-/// stopped the last send that failed; then every member's keys, each member's own section with the QR check. Every
+/// stopped the last send that failed; then every member's keys, each member's own section with Verify. Every
 /// member's keys are heard while the page is open, not only those whose sections are drawn (plan item 32). The
 /// switch is the padlock's long press, as for a contact.
 struct RoomEncryptionScreen: View {
@@ -186,8 +186,8 @@ struct RoomEncryptionScreen: View {
     }
 }
 
-/// One member's keys: their name and address with the QR check in the heading, the counts and why they need
-/// attention, then their own keys, through the member's shared model.
+/// One member's keys: their name and address in the heading, the counts and why they need attention, Verify,
+/// then their own keys, through the member's shared model.
 private struct RoomMemberKeysSection: View {
     @StateObject private var model: OMEMODevicesModel
     let member: TackyTypes.OmemoMemberKeys
@@ -223,17 +223,14 @@ private struct RoomMemberKeysSection: View {
                         .foregroundStyle(SharedStyle.Colors.Status.orange)
                 }
             }
+            KitActionRow(title: String(localized: "OwnVerify.verify", defaultValue: "Verify"), systemImage: "qrcode.viewfinder") {
+                onVerify(model)
+            }
             SharedOMEMOTrustList(model: model, onError: onError)
         } header: {
-            HStack(spacing: SharedStyle.Space.x8) {
-                KitSectionTitle(text: name == member.jid ? name : "\(name) · \(member.jid)")
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                KitBarButton(systemImage: "qrcode.viewfinder", label: String(localized: "Omemo.keys.verifyQR", defaultValue: "Verify keys with a QR code")) {
-                    onVerify(model)
-                }
-            }
+            KitSectionTitle(text: name == member.jid ? name : "\(name) · \(member.jid)")
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
     }
 

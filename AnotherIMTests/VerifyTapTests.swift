@@ -9,16 +9,14 @@ final class VerifyTapTests: XCTestCase {
     private let account = "me@example.org"
     private let key = String(repeating: "aabbccdd", count: 8)
 
-    /// SwiftUI's buttons are no views: they are found as VoiceOver finds them
     override func setUp() async throws {
-        let symbol = try XCTUnwrap(dlsym(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), "_AXSSetAutomationEnabled"))
-        unsafeBitCast(symbol, to: (@convention(c) (Int32) -> Void).self)(1)
+        try verifySpeaks()
     }
 
     func testAContactsCode() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let model = OMEMODevicesModel(env: env, owner: try BareJID(account), peer: try BareJID("ann@example.org"))
-        let window = try await press("Use", in: VerifyContact(reader: VerifyCodeReader(model: model), name: "Ann"))
+        let window = try await press("Use", in: VerifyContact(reader: VerifyCodeReader(model: model), name: "Ann", pastes: true))
         defer { window.isHidden = true }
         await verifySettles { window.spoken("Try again") != nil }
         XCTAssertNil(window.spoken("Scan theirs"))
@@ -36,7 +34,7 @@ final class VerifyTapTests: XCTestCase {
         }
         let verify = OwnVerify(api: { TackyAPI(backend: backend) })
         try await verify.start(try BareJID(account), device: 7)
-        let window = try await press("Use", in: VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: .code))
+        let window = try await press("Use", in: VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: .code, pastes: true))
         defer { window.isHidden = true }
         await verifySettles { window.spoken("Try again") != nil }
     }
@@ -61,6 +59,29 @@ final class VerifyTapTests: XCTestCase {
             await verifySettles { window.spoken("Try again") != nil }
             try await Task.sleep(for: .seconds(1))
             XCTAssertEqual(secret.check, .failed, "\(title): the result is closed with the sheet, not with its content")
+        }
+    }
+
+    /// they match: at the foot of a tall window; after both keys where they do not fit over it
+    func testTheAnswersToAComparisonAreNeverOverIt() async throws {
+        let (backend, transport) = try await makeBackend()
+        let (account, key) = (account, key)
+        transport.answerRequests { _ in
+            [
+                "sid": "s1", "device": 7, "role": "initiator", "state": "ready", "label": "Laptop", "fingerprint": .string(key),
+                "own_fingerprint": .string(key), "own_device": 1, "emoji": [], "names": [], "uri": .string("xmpp:\(account)?verify;sid=s1;key=\(key)")
+            ]
+        }
+        let verify = OwnVerify(api: { TackyAPI(backend: backend) })
+        try await verify.start(try BareJID(account), device: 7)
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        for (height, isHeld) in [(852.0, true), (480.0, false)] {
+            let window = verifyWindow(VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: .fingerprint).environmentObject(env))
+            defer { window.isHidden = true }
+            window.frame.size.height = height
+            try await Task.sleep(for: .seconds(1))
+            let button = window.spoken("They match")
+            XCTAssertEqual(button.map { $0.accessibilityFrame.maxY <= height } ?? false, isHeld, "\(height)")
         }
     }
 
@@ -92,7 +113,13 @@ private extension UIView {
     var fields: [UITextField] { (self as? UITextField).map { [$0] } ?? subviews.flatMap(\.fields) }
 }
 
-private extension NSObject {
+/// SwiftUI's buttons are no views: they are found as VoiceOver finds them
+func verifySpeaks() throws {
+    let symbol = try XCTUnwrap(dlsym(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), "_AXSSetAutomationEnabled"))
+    unsafeBitCast(symbol, to: (@convention(c) (Int32) -> Void).self)(1)
+}
+
+extension NSObject {
     /// the button that says `label`; the sheet's title may say the same
     @MainActor
     func spoken(_ label: String) -> NSObject? {

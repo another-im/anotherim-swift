@@ -105,7 +105,7 @@ final class ChatMessageMenuTests: XCTestCase {
     func testOwnWordsInARoom() throws {
         let spec = Case(isOwn: true, isRoom: true, canEdit: true, canRetract: true, seen: read)
         XCTAssertEqual(try ids(spec), [
-            "custom.reactions", "-", "reply", "forward", "edit", "copy", "pin", "select", "-", "xml", "-", "delete", "-", "custom.views"
+            "bar.reactions", "reply", "forward", "edit", "copy", "pin", "select", "-", "xml", "-", "delete", "-", "custom.views"
         ])
         XCTAssertEqual(try count(spec), 8)
     }
@@ -115,7 +115,7 @@ final class ChatMessageMenuTests: XCTestCase {
     func testAPeersPictureInAOneToOneChat() throws {
         let spec = Case(body: "", media: [picture], pins: ChatPinMenu(canPin: true, canShare: true), canReport: true, files: pictureActs)
         XCTAssertEqual(try ids(spec), [
-            "custom.reactions", "-", "reply", "forward", "copy.image", "pin", "select", "-", "file.save", "file.share",
+            "bar.reactions", "reply", "forward", "copy.image", "pin", "select", "-", "file.save", "file.share",
             "-", "file.remove", "xml", "report", "-", "delete"
         ])
         XCTAssertEqual(try count(spec), 11)
@@ -130,7 +130,7 @@ final class ChatMessageMenuTests: XCTestCase {
     /// our message with a link: Copy text and Copy link, the first address as written
     func testOwnWordsWithALink() throws {
         let spec = Case(isOwn: true, body: "смотри example.org/menu и https://another.im", canEdit: true, canRetract: true)
-        XCTAssertEqual(try ids(spec), ["custom.reactions", "-", "reply", "forward", "edit", "copy", "copy.link", "pin", "select", "-", "xml", "-", "delete"])
+        XCTAssertEqual(try ids(spec), ["bar.reactions", "reply", "forward", "edit", "copy", "copy.link", "pin", "select", "-", "xml", "-", "delete"])
         XCTAssertEqual(try count(spec), 9)
         XCTAssertEqual(ChatMessageCopy(message(spec)).link, "example.org/menu")
     }
@@ -140,7 +140,7 @@ final class ChatMessageMenuTests: XCTestCase {
     func testAPeersWordsInARoom() throws {
         let spec = Case(isRoom: true, canReport: true, hiding: .offer(nick: "ann"))
         XCTAssertEqual(try ids(spec), [
-            "custom.reactions", "-", "reply", "forward", "copy", "pin", "select", "-", "xml", "report", "-", "hide", "-", "delete"
+            "bar.reactions", "reply", "forward", "copy", "pin", "select", "-", "xml", "report", "-", "hide", "-", "delete"
         ])
         XCTAssertEqual(try count(spec), 9)
         let peer = try row(spec)

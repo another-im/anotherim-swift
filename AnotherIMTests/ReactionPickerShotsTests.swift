@@ -51,7 +51,7 @@ final class ReactionPickerShotsTests: XCTestCase {
         let overlay = KitLiftOverlay(
             source: source,
             pointer: SharedStyle.isMac ? CGPoint(x: 520, y: 210) : nil,
-            opened: opened ? KitMenuEntry.custom("reactions", AnyView(EmptyView())).id : nil,
+            opened: opened ? KitMenuEntry.bar("reactions", AnyView(EmptyView())).id : nil,
             entries: row.menuEntries,
             onDismiss: {},
             lifted: { row.bubble }

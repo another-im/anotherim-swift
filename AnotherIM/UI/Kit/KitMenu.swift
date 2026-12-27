@@ -384,7 +384,8 @@ struct KitSystemMenu: View {
 
 /// Where a lifted row and its menu stand: the menu under the row while it fits, else over it, else the row
 /// is moved up until the menu fits under it; a row and menu taller than the room stand from its top, the menu under
-/// the whole row, and scroll together.
+/// the whole row, and scroll together. A list's row past the room's foot (`keepsLow`) goes up only until it is inside,
+/// the menu over it.
 enum KitMenuPlacement {
     struct Result: Equatable {
         /// how far the lifted row moves up (negative) or down to make room
@@ -392,7 +393,9 @@ enum KitMenuPlacement {
         var panelOrigin: CGPoint
     }
 
-    static func place(source: CGRect, panel: CGSize, in bounds: CGRect, trailing: Bool, gap: CGFloat = SharedStyle.Space.x8) -> Result {
+    static func place(
+        source: CGRect, panel: CGSize, in bounds: CGRect, trailing: Bool, keepsLow: Bool = false, gap: CGFloat = SharedStyle.Space.x8
+    ) -> Result {
         let x: CGFloat = {
             let wanted = trailing ? source.maxX - panel.width : source.minX
             return min(max(wanted, bounds.minX + gap), bounds.maxX - gap - panel.width)
@@ -401,8 +404,10 @@ enum KitMenuPlacement {
             let shift = max(0, bounds.minY - source.minY)
             return Result(sourceShift: shift, panelOrigin: CGPoint(x: x, y: source.maxY + shift + gap))
         }
-        if source.minY - gap - panel.height >= bounds.minY, source.maxY <= bounds.maxY {
-            return Result(sourceShift: 0, panelOrigin: CGPoint(x: x, y: source.minY - gap - panel.height))
+        let past = max(0, source.maxY - bounds.maxY)
+        let over = source.minY - past - gap - panel.height
+        if over >= bounds.minY, past == 0 || keepsLow {
+            return Result(sourceShift: -past, panelOrigin: CGPoint(x: x, y: over))
         }
         let top = max(bounds.minY, bounds.maxY - panel.height - gap - source.height)
         return Result(sourceShift: top - source.minY, panelOrigin: CGPoint(x: x, y: top + source.height + gap))
@@ -446,6 +451,8 @@ final class KitMenuPlacementBox {
 struct KitLiftOverlay<Lifted: View>: View {
     let source: CGRect
     var trailing = false
+    /// a list's row at the screen's foot stays there (`KitMenuPlacement`)
+    var keepsLowSource = false
     /// the right click's place in the window
     var pointer: CGPoint?
     /// a custom line open over the whole panel from the start (`KitMenuPanel.opened`)
@@ -484,7 +491,7 @@ struct KitLiftOverlay<Lifted: View>: View {
                 )
                 let free = current.kept(pointer.map {
                     KitMenuPlacement.place(pointer: CGPoint(x: $0.x - space.minX, y: $0.y - space.minY), panel: panelSize, in: bounds)
-                } ?? KitMenuPlacement.place(source: source, panel: panelSize, in: bounds, trailing: trailing), sized: panelSize != .zero)
+                } ?? KitMenuPlacement.place(source: source, panel: panelSize, in: bounds, trailing: trailing, keepsLow: keepsLowSource), sized: panelSize != .zero)
                 let place = locked.map {
                     KitMenuPlacement.Result(
                         sourceShift: $0.sourceShift,

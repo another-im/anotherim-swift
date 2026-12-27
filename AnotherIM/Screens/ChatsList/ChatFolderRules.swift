@@ -26,6 +26,9 @@ struct ChatFolderRules: Equatable {
     private(set) var shown: [Item] = []
     private(set) var leftOut: [Item] = []
     private var picks: [Side: [String: [String]]] = [:]
+    /// the accounts of the networks, domains and groups picked here, and which of the shown ones are there by them alone
+    private var owners: [Item: [String]] = [:]
+    private var brought: Set<String> = []
     var leavesMuted = false
     var leavesRead = false
     var leavesOffline = false
@@ -87,14 +90,46 @@ struct ChatFolderRules: Equatable {
         return account.isEmpty || picked.contains(account)
     }
 
-    /// Put a thing on a side, or take it off; put on one it leaves the other.
-    mutating func set(_ item: Item, on side: Side, account: String = "", to isOn: Bool) {
+    /// Put a thing on a side, or take it off; put on one it leaves the other. A shown one that is some accounts' alone
+    /// (`owners`) brings them along, and takes them away again.
+    mutating func set(_ item: Item, on side: Side, account: String = "", owners: [String] = [], to isOn: Bool) {
         if isOn {
             put(item, on: side, account: account)
             take(item, off: side == .shown ? .leftOut : .shown, account: account)
+            if side == .shown {
+                if !owners.isEmpty { self.owners[item] = owners }
+                bring(owners)
+            }
         } else {
             take(item, off: side, account: account)
         }
+        if case .account(let name) = item { brought.remove(name) }
+        if !shown.contains(item), self.owners.removeValue(forKey: item) != nil { release() }
+    }
+
+    private var shownAccounts: [String] {
+        shown.compactMap { if case .account(let name) = $0 { name } else { nil } }
+    }
+
+    private var chatAccounts: [String] {
+        (picks[.shown] ?? [:]).sorted { $0.key < $1.key }.flatMap(\.value)
+    }
+
+    /// a folder of some accounts shows no chat of another, one chosen by name neither: its account comes too
+    private mutating func bring(_ owners: [String]) {
+        guard !(owners.isEmpty && shownAccounts.isEmpty) else { return }
+        for name in owners + chatAccounts where !shown.contains(.account(name)) {
+            shown.append(.account(name))
+            brought.insert(name)
+        }
+    }
+
+    private mutating func release() {
+        let needed = Set(owners.values.flatMap { $0 })
+        let isPlain = needed.isEmpty && brought.isSuperset(of: shownAccounts)
+        let left = brought.subtracting(needed).subtracting(isPlain ? [] : chatAccounts)
+        shown.removeAll { if case .account(let name) = $0 { left.contains(name) } else { false } }
+        brought.subtract(left)
     }
 
     private mutating func put(_ item: Item, on side: Side, account: String) {

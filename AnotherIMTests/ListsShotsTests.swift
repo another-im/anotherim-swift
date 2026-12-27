@@ -308,6 +308,37 @@ extension ListsShotsTests {
         }
     }
 
+    /// two accounts: a folder synced to one, a folder on this device only, the list's note
+    func testTheFoldersOfTwoAccounts() async throws {
+        let other = "work@company.example"
+        let store = FakeSyncStore([TackyAPI.workspacesKey: #"""
+        {"workspaces":[{"id":"a","name":"Telegram","ts":1,"filter":{"domains":["telegram.example.org"],"accounts":["me@example.org"]}},\#
+        {"id":"b","name":"Close ones","ts":1,"filter":{"chats":["ann@example.org","boss@company.example"],"chat_accounts":{\#
+        "ann@example.org":["me@example.org"],"boss@company.example":["work@company.example"]}}}]}
+        """#])
+        let account = account
+        let ann = JSONValue.array([["jid": "ann@example.org", "name": "Ann", "last_activity": 9], ["jid": "7@telegram.example.org", "name": "Pavel", "last_activity": 8]])
+        let boss = JSONValue.array([["jid": "boss@company.example", "name": "The boss", "last_activity": 7]])
+        let env = try await environment { frame in
+            if let reply = store.reply(frame) { return reply }
+            return switch "\(frame.module) \(frame.method)" {
+            case "account list": [.string(account), .string(other)]
+            case "account get": ["jid": frame.args["acc"], "enabled": true]
+            case "chatlist get": frame.args["acc"].stringValue == other ? boss : ann
+            default: nil
+            }
+        }
+        let model = ChatsListViewModel(appEnv: env)
+        await model.activate()
+        transport.emit("sync", "Synced", ["acc": .string(account)])
+        await waitUntil { await MainActor.run { model.folderAccounts.count == 2 && model.ownFolders.count == 2 } }
+        try shoot("folder-scope-list", env: env) { ChatFoldersList(viewModel: model) }
+        for (name, id) in [("account", "a"), ("device", "b")] {
+            let folder = try XCTUnwrap(model.ownFolders.first { $0.id == id })
+            try shoot("folder-scope-\(name)", env: env) { ChatFolderEditor(viewModel: model, folder: folder) }
+        }
+    }
+
     /// the Chats tab of the bar, or of the wide window's rail, held by its own recognizer: the window and the menu's over it
     private func shootTheChatsTabHeld(_ name: String, env: AppEnvironment, wide: Bool, style: UIUserInterfaceStyle, size: DynamicTypeSize) async throws {
         let shell = Shell(env: env)

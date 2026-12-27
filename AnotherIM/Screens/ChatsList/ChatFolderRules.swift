@@ -115,7 +115,7 @@ struct ChatFolderRules: Equatable {
         if !shown.contains(item), self.owners.removeValue(forKey: item) != nil { release() }
     }
 
-    private var shownAccounts: [String] {
+    var shownAccounts: [String] {
         shown.compactMap { if case .account(let name) = $0 { name } else { nil } }
     }
 

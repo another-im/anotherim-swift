@@ -55,11 +55,19 @@ struct ChatBridgeTabs {
         return known.map(Standing.bridge) ?? .noBridge
     }
 
-    /// The tabs by name, those with no name of their own last; none for a bridge an own folder shows alone already.
+    /// The tabs by name, those with no name of their own last; none for a bridge the own folders show alone already,
+    /// on every account it is met on.
     func tabs(besides own: [TackyTypes.Tag]) -> [Tab] {
-        let shown = Set(own.compactMap { ChatFolderRules($0.filter.raw).onlyDomain })
-        let listed = Set(domains.values.flatMap { $0 })
-        let bridges = networks.filter { listed.contains($0.key) && !shown.contains($0.key) }
+        let shown = own.map { ChatFolderRules($0.filter.raw) }.compactMap { rules in
+            rules.onlyDomain.map { (domain: $0, accounts: rules.shownAccounts) }
+        }
+        let bridges = networks.filter { domain, _ in
+            domains.contains { account, names in
+                names.contains(domain) && !shown.contains {
+                    $0.domain == domain && ($0.accounts.isEmpty || $0.accounts.contains(account.rawValue.lowercased()))
+                }
+            }
+        }
         func name(_ domain: String, _ network: ChatNetwork) -> String {
             network == .bridge ? domain : network.name
         }

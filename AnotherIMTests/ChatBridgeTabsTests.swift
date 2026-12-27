@@ -21,7 +21,7 @@ final class ChatBridgeTabsTests: XCTestCase {
 
     private func model(
         _ name: String, rows: [JSONValue], services: [JSONValue], unlinked: Set<String> = [], folders: String = "", settings: [String: String] = [:],
-        gatewaysElsewhere: [String: String] = [:], online: Bool = true
+        gatewaysElsewhere: [String: String] = [:], online: Bool = true, others: [String: [JSONValue]] = [:]
     ) async throws -> (ChatsListViewModel, FakeTransport) {
         server = name
         let account = account
@@ -31,10 +31,10 @@ final class ChatBridgeTabsTests: XCTestCase {
             if let answer = store.reply(frame) { return answer }
             let elsewhere = gatewaysElsewhere[frame.args["jid"].stringValue]
             switch "\(frame.module) \(frame.method)" {
-            case "account list": return [.string(account)]
-            case "account get": return ["jid": .string(account), "enabled": true]
+            case "account list": return .array([.string(account)] + others.keys.sorted().map(JSONValue.string))
+            case "account get": return ["jid": frame.args["acc"], "enabled": true]
             case "blocking list": return []
-            case "chatlist get": return .array(rows)
+            case "chatlist get": return .array(others[frame.args["acc"].stringValue] ?? rows)
             case "search services": return .array(services)
             case "gateway registration": return ["registered": .bool(!unlinked.contains(frame.args["jid"].stringValue))]
             case "setting get": return .string(settings[frame.args["key"].stringValue] ?? "")
@@ -46,7 +46,9 @@ final class ChatBridgeTabsTests: XCTestCase {
         try await env.xmppRuntime().start()
         let model = ChatsListViewModel(appEnv: env)
         await model.activate()
-        if online { transport.emit("conn", "State", ["acc": .string(account), "state": "connected"]) }
+        for owner in online ? [account] + others.keys : [] {
+            transport.emit("conn", "State", ["acc": .string(owner), "state": "connected"])
+        }
         return (model, transport)
     }
 
@@ -136,6 +138,35 @@ final class ChatBridgeTabsTests: XCTestCase {
         ], folders: folders)
         await waitUntil { await MainActor.run { model.folders.count == 6 } }
         XCTAssertEqual(titles(model).suffix(3), ["WhatsApp · whatsapp.\(name)", "tg", "WhatsApp"])
+    }
+
+    func testAFolderOfOneAccountLeavesTheTabToTheOthersChats() async throws {
+        let name = "shared.example"
+        func folder(_ id: String, _ account: String) -> String {
+            #"{"id":"\#(id)","name":"tg \#(id)","ts":1,"filter":{"domains":["telegram.shared.example"],"accounts":["\#(account)@shared.example"]}}"#
+        }
+        let services = [service("telegram.\(name)", "telegram")]
+        let others = ["work@\(name)": [row("8@telegram.\(name)")]]
+        let one = #"{"workspaces":[\#(folder("a", "me"))]}"#
+        let (model, _) = try await model(name, rows: [row("7@telegram.\(name)")], services: services, folders: one, others: others)
+        await waitUntil { await MainActor.run { model.folders.count == 5 } }
+        XCTAssertEqual(titles(model).suffix(2), ["Telegram", "tg a"])
+
+        let both = #"{"workspaces":[\#(folder("a", "me")),\#(folder("b", "work"))]}"#
+        let (second, _) = try await self.model(name, rows: [row("7@telegram.\(name)")], services: services, folders: both, others: others)
+        await waitUntil { await MainActor.run { second.folders.count == 5 } }
+        XCTAssertEqual(titles(second).suffix(2), ["tg a", "tg b"])
+    }
+
+    func testAFolderHiddenAsItsAccountIsSignedOutDoesNotStandForTheTab() async throws {
+        let name = "left.example"
+        let folders = #"{"workspaces":[{"id":"a","name":"Telegram","ts":1,"filter":{"domains":["telegram.left.example"],"accounts":["gone@left.example"]}}]}"#
+        let (model, _) = try await model(name, rows: [row("7@telegram.\(name)")], services: [service("telegram.\(name)", "telegram")], folders: folders)
+        await waitUntil { await MainActor.run { model.folders.count == 4 } }
+        XCTAssertEqual(titles(model).last, "Telegram", "by the network's name alone: the hidden one takes none")
+        XCTAssertTrue(model.ownFolders.isEmpty)
+        model.selectFolder("bridge.\(telegram)")
+        XCTAssertEqual(jids(model), ["7@\(telegram)"])
     }
 
     func testABridgeOnAnotherServerIsConnectedOnceAChatGoesThroughIt() async throws {

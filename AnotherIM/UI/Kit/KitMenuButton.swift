@@ -99,11 +99,15 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
         #if targetEnvironment(macCatalyst)
             // the anchor, holding nothing, tells a bubble's right click round it that this view keeps its own
             content.contextMenu { KitSystemMenu(entries: entries()) }
-                .background(KitHoldAnchor(frame: place, isEnabled: false, onHold: {}))
+                .background(KitHoldAnchor(frame: place, isEnabled: false, onHold: {}).accessibilityHidden(true))
         #else
             content
                 .kitHoldPress(press)
-                .background(KitHoldAnchor(frame: place, onHold: open, onPress: { press = $0 ? KitHoldPress.scale(width: place.rect.width) : 1 }))
+                // hidden: a label given to the held view would be the anchor's too, and said twice
+                .background(
+                    KitHoldAnchor(frame: place, onHold: open, onPress: { press = $0 ? KitHoldPress.scale(width: place.rect.width) : 1 })
+                        .accessibilityHidden(true)
+                )
                 .onDisappear { cover.close() }
                 .accessibilityActions {
                     ForEach(KitHoldMenu.leaves(entries())) { item in

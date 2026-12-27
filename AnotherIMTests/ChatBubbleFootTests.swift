@@ -46,6 +46,20 @@ final class ChatBubbleFootTests: XCTestCase {
         }
     }
 
+    /// VoiceOver says a reaction once
+    func testAReactionIsSpokenOnce() async throws {
+        try verifySpeaks()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = try UIHostingController(rootView: bubble(own: false, reactions: 1, .large))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(1))
+        let spoken = window.spoken().filter { $0.contains("❤️ 1") }
+        XCTAssertEqual(spoken.count, 1, "\(window.spoken())")
+        XCTAssertEqual(spoken.first?.components(separatedBy: "❤️ 1").count, 2, "\(spoken)")
+    }
+
     private func bubble(own: Bool, reactions: Int, _ text: DynamicTypeSize) throws -> some View {
         let given = ["❤️", "👍", "🤣"].prefix(reactions).map { ($0, JSONValue(dictionaryLiteral: ("reactors", ["a"]))) }
         let message = TackyMessage([
@@ -70,5 +84,14 @@ final class ChatBubbleFootTests: XCTestCase {
 
     private func size(_ view: some View, _ width: CGFloat) -> CGSize {
         UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: .infinity))
+    }
+}
+
+private extension NSObject {
+    /// every label under it
+    @MainActor
+    func spoken() -> [String] {
+        let inside = (accessibilityElements ?? []).compactMap { $0 as? NSObject } + ((self as? UIView)?.subviews ?? [])
+        return [accessibilityLabel].compactMap(\.self) + inside.flatMap { $0.spoken() }
     }
 }

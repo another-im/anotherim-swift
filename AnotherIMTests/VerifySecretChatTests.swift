@@ -70,7 +70,7 @@ final class VerifySecretChatTests: XCTestCase {
         let (backend, transport) = try await makeBackend()
         transport.answerRequests { _ in "" }
         let secret = try await secret(api: TackyAPI(backend: backend))
-        let sheet = VerifySecretChat(secret: secret, name: "Ann", way: .fingerprints)
+        let sheet = VerifySecretChat(secret: secret, name: "Ann", draft: VerifySecretDraft(way: .fingerprints))
         XCTAssertEqual(sheet.actions.map(\.title), ["They match"])
         sheet.actions[0].run()
         await waitUntil { transport.calls("otr", "verify").count == 1 }
@@ -110,7 +110,7 @@ final class VerifySecretChatTests: XCTestCase {
         let (backend, transport) = try await makeBackend()
         transport.answerRequests { _ in "" }
         let secret = try await secret(api: TackyAPI(backend: backend))
-        let sheet = VerifySecretChat(secret: secret, name: "Ann", way: .fingerprints)
+        let sheet = VerifySecretChat(secret: secret, name: "Ann", draft: VerifySecretDraft(way: .fingerprints))
         sheet.actions[0].run()
         await verifySettles { secret.isMatched }
         XCTAssertNil(sheet.outcome, "not before libtacky trusts it")
@@ -160,7 +160,7 @@ final class VerifySecretChatTests: XCTestCase {
             await secret.handle(said(["trust": trust]))
             XCTAssertNotNil(sheet.outcome)
             XCTAssertEqual(sheet.actions.map(\.title), phase == "succeeded" ? ["Mark as not verified"] : ["Try again"])
-            let fingerprints = VerifySecretChat(secret: secret, name: "Ann", way: .fingerprints)
+            let fingerprints = VerifySecretChat(secret: secret, name: "Ann", draft: VerifySecretDraft(way: .fingerprints))
             XCTAssertNil(fingerprints.outcome, "the keys are there to compare")
             XCTAssertEqual(fingerprints.actions.map(\.title), phase == "succeeded" ? ["Mark as not verified"] : ["They match"])
 
@@ -172,7 +172,7 @@ final class VerifySecretChatTests: XCTestCase {
 
     func testAQuestionFailedOnAHeldKeyIsStillTold() async throws {
         let secret = try await secret(["fingerprint_changed": true])
-        let sheet = VerifySecretChat(secret: secret, name: "Ann", way: .question)
+        let sheet = VerifySecretChat(secret: secret, name: "Ann", draft: VerifySecretDraft(way: .question))
         await secret.handle(smp("failed"))
         await secret.handle(said(["fingerprint_changed": true]))
         XCTAssertEqual(sheet.outcome?.kind, .failed)
@@ -186,8 +186,9 @@ final class VerifySecretChatTests: XCTestCase {
         let (backend, transport) = try await makeBackend()
         transport.answerRequests { _ in "" }
         let secret = try await secret(api: TackyAPI(backend: backend))
-        let work = VerifyWork()
-        let sheet = VerifySecretChat(secret: secret, name: "Ann", answer: " duck ", work: work)
+        let draft = VerifySecretDraft(answer: " duck ")
+        let work = draft.work
+        let sheet = VerifySecretChat(secret: secret, name: "Ann", draft: draft)
         XCTAssertEqual(sheet.actions.first?.isEnabled, true)
         sheet.actions[0].run()
         XCTAssertTrue(work.isBusy)

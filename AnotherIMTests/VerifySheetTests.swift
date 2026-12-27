@@ -26,13 +26,13 @@ final class VerifySheetTests: XCTestCase {
     private func ownSheet(
         _ session: JSONValue,
         way: VerifyOwnDevice.Way = .emoji,
-        work: VerifyWork = VerifyWork()
+        draft: VerifyOwnDraft? = nil
     ) async throws -> (VerifyOwnDevice, FakeTransport) {
         let (backend, transport) = try await makeBackend()
         transport.answerRequests { _ in session }
         let verify = OwnVerify(api: { TackyAPI(backend: backend) })
         try await verify.start(try BareJID(Self.account), device: 7)
-        return (VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: way, work: work), transport)
+        return (VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: draft ?? VerifyOwnDraft(way: way)), transport)
     }
 
     /// an answer that waits for the test, to see what is refused meanwhile
@@ -45,13 +45,15 @@ final class VerifySheetTests: XCTestCase {
 
     func testAnOwnDevicesWaysAndTheirAnswers() async throws {
         for way in [VerifyOwnDevice.Way.emoji, .fingerprint] {
-            let (sheet, transport) = try await ownSheet(own("ready"), way: way)
+            let draft = VerifyOwnDraft(way: way)
+            let (sheet, transport) = try await ownSheet(own("ready"), draft: draft)
             XCTAssertEqual(sheet.actions.map(\.title), ["They match", "They don’t match"])
             sheet.actions[0].run()
             await waitUntil { transport.last("verify", "confirm") != nil }
             XCTAssertEqual(transport.last("verify", "confirm")?.args, ["acc": .string(Self.account), "sid": "s1"])
             XCTAssertNil(transport.last("verify", "cancel"))
 
+            await verifySettles { !draft.work.isBusy }
             sheet.actions[1].run()
             await waitUntil { transport.last("verify", "cancel") != nil }
             XCTAssertEqual(transport.last("verify", "cancel")?.args, ["acc": .string(Self.account), "sid": "s1", "reason": "mismatch"])
@@ -102,8 +104,9 @@ final class VerifySheetTests: XCTestCase {
     }
 
     func testAnAnswerWaitsForTheOneBefore() async throws {
-        let work = VerifyWork()
-        let (sheet, transport) = try await ownSheet(own("ready"), work: work)
+        let draft = VerifyOwnDraft()
+        let work = draft.work
+        let (sheet, transport) = try await ownSheet(own("ready"), draft: draft)
         hold(transport, "scan")
         sheet.scan("verify:theirs")
         await waitUntil { transport.last("verify", "scan") != nil }
@@ -117,15 +120,14 @@ final class VerifySheetTests: XCTestCase {
         XCTAssertNil(transport.last("verify", "confirm"))
     }
 
-    func testReturnSendsOnlyAContactsPastedCode() {
-        XCTAssertFalse(VerifyPasteRow(text: .constant(""), isWorking: false) {}.usesOnReturn, "the own device's has Use alone")
+    func testReturnSendsOnlyAContactsPastedCode() async {
+        XCTAssertFalse(VerifyPasteRow(paste: .constant(VerifyPaste()), isWorking: false) {}.usesOnReturn, "the own device's has Use alone")
         for (usesOnReturn, count) in [(false, 0), (true, 1)] {
             var used = 0
-            let window = verifyWindow(VerifyPasteRow(text: .constant("verify:theirs"), isWorking: false, usesOnReturn: usesOnReturn) { used += 1 })
-            let field = window.firstField
-            XCTAssertNotNil(field)
-            field?.sendActions(for: .editingDidEndOnExit)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            let window = verifyWindow(VerifyPasteRow(paste: .constant(.opened("verify:theirs")), isWorking: false, usesOnReturn: usesOnReturn) { used += 1 })
+            await verifySettles { window.firstField != nil }
+            window.firstField?.sendActions(for: .editingDidEndOnExit)
+            try? await Task.sleep(for: .milliseconds(100))
             XCTAssertEqual(used, count)
             window.isHidden = true
         }

@@ -23,7 +23,7 @@ final class VerifyKeyboardTests: XCTestCase {
         transport.answerRequests { _ in session }
         let verify = OwnVerify(api: { TackyAPI(backend: backend) })
         try await verify.start(try BareJID(account), device: 7)
-        try await checkFields(1, VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: .code), opening: "Paste the code")
+        try await checkFields(1, VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: VerifyOwnDraft(way: .code)), opening: "Paste the code")
     }
 
     func testAContactsCode() async throws {

@@ -3,7 +3,7 @@ import SwiftUI
 /// who is verified: another device of the account, a contact or a room's member by their keys, the other end of a
 /// secret chat
 enum VerifySubject {
-    case ownDevice(OwnVerify, opened: OwnVerifySession)
+    case ownDevice(OwnVerify, opened: OwnVerifySession, draft: VerifyOwnDraft)
     case contact(VerifyCodeReader, name: String)
     case secretChat(SecretSession, name: String)
 }
@@ -15,7 +15,7 @@ struct VerifySheet: View {
 
     var body: some View {
         switch subject {
-        case let .ownDevice(verify, opened): VerifyOwnDevice(verify: verify, opened: opened)
+        case let .ownDevice(verify, opened, draft): VerifyOwnDevice(verify: verify, opened: opened, draft: draft)
         case let .contact(reader, name): VerifyContact(reader: reader, name: name)
         case let .secretChat(secret, name): VerifySecretChat(secret: secret, name: name)
         }
@@ -78,32 +78,42 @@ final class VerifyWork: ObservableObject {
     }
 }
 
+/// the other side's code as text: its field, behind a button, and what is in it
+struct VerifyPaste: Equatable {
+    var text = ""
+    private(set) var isOpen = false
+    /// just opened: the field takes the keyboard, once
+    var takesKeyboard = false
+
+    static func opened(_ text: String = "") -> VerifyPaste {
+        VerifyPaste(text: text, isOpen: true, takesKeyboard: true)
+    }
+}
+
 extension EnvironmentValues {
     /// the field typed in, for the frame to keep it in sight
     @Entry var verifyTyped: Binding<String?> = .constant(nil)
 }
 
 extension View {
-    /// a text field of the sheet, in the row with this id; `isOpened` by a button, it is typed in at once
-    func verifyField(_ id: String, isOpened: Bool = false) -> some View {
-        modifier(VerifyField(id: id, isOpened: isOpened))
+    /// a text field of the sheet, in the row with this id
+    func verifyField(_ id: String, takesKeyboard: Binding<Bool> = .constant(false)) -> some View {
+        modifier(VerifyField(id: id, takesKeyboard: takesKeyboard))
     }
 }
 
 private struct VerifyField: ViewModifier {
     @Environment(\.verifyTyped) private var typed
     @FocusState private var isFocused: Bool
-    @State private var wasOpened = false
     let id: String
-    let isOpened: Bool
+    @Binding var takesKeyboard: Bool
 
     func body(content: Content) -> some View {
         content
             .focused($isFocused)
             .onAppear {
-                // once: a row scrolled back into sight appears again
-                guard isOpened, !wasOpened else { return }
-                wasOpened = true
+                guard takesKeyboard else { return }
+                takesKeyboard = false
                 isFocused = true
             }
             .onChange(of: isFocused) { _, isFocused in
@@ -199,6 +209,7 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
                     .overlay(alignment: .top) { KitBarRule() }
             }
         }
+        .gesture(VerifyKeyboardTap(isEnabled: !SharedStyle.isMac && typed != nil))
         .kitSheetFormBar(String(localized: "OwnVerify.verify", defaultValue: "Verify"), cancelTitle: closeTitle, onCancel: onClose)
     }
 
@@ -282,6 +293,48 @@ struct VerifyFrame<Way: Hashable, Content: View>: View {
         }
         .buttonStyle(.borderless)
         .tint(action.kind == .destructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
+    }
+}
+
+/// a tap beside a field puts the keyboard away, and still does what it does there
+struct VerifyKeyboardTap: UIGestureRecognizerRepresentable {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            !VerifyKeyboardTap.isOnField(touch.view)
+        }
+
+        func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
+            true
+        }
+    }
+
+    let isEnabled: Bool
+
+    /// the field's whole row: a tap that just missed it is meant for it
+    static func isOnField(_ view: UIView?) -> Bool {
+        func holdsField(_ view: UIView) -> Bool { view is UITextField || view.subviews.contains(where: holdsField) }
+        var row = view
+        while let view = row, !(view is UICollectionViewCell) { row = view.superview }
+        return row.map(holdsField) ?? false
+    }
+
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer {
+        let recognizer = UITapGestureRecognizer()
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UITapGestureRecognizer, context _: Context) {
+        recognizer.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context _: Context) {
+        guard recognizer.state == .ended else { return }
+        // after the button under the tap: the sheet's content may be built anew once the keyboard goes
+        DispatchQueue.main.async { [weak window = recognizer.view?.window] in window?.endEditing(true) }
     }
 }
 
@@ -370,25 +423,25 @@ struct VerifyCodeImage: View {
 
 /// the other side's code as text, where there is no camera; behind a button, as most scan
 struct VerifyPasteRow: View {
-    @Binding var text: String
+    @Binding var paste: VerifyPaste
     let isWorking: Bool
     var usesOnReturn = false
     let onUse: () -> Void
 
-    static func opening(_ isOpen: Binding<Bool>) -> [VerifyAction] {
-        guard !isOpen.wrappedValue else { return [] }
-        return [VerifyAction(title: String(localized: "OwnVerify.paste", defaultValue: "Paste the code"), kind: .secondary) { isOpen.wrappedValue = true }]
+    static func opening(_ paste: Binding<VerifyPaste>) -> [VerifyAction] {
+        guard !paste.wrappedValue.isOpen else { return [] }
+        return [VerifyAction(title: String(localized: "OwnVerify.paste", defaultValue: "Paste the code"), kind: .secondary) { paste.wrappedValue = .opened() }]
     }
 
-    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var isEmpty: Bool { paste.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x8) {
-            TextField(String(localized: "OwnVerify.paste", defaultValue: "Paste the code"), text: $text)
+            TextField(String(localized: "OwnVerify.paste", defaultValue: "Paste the code"), text: $paste.text)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(SharedStyle.Fonts.body)
-                .verifyField("code", isOpened: true)
+                .verifyField("code", takesKeyboard: $paste.takesKeyboard)
                 .onSubmit { if usesOnReturn, !isWorking, !isEmpty { onUse() } }
             Button(String(localized: "OwnVerify.paste.use", defaultValue: "Use"), action: onUse)
                 .buttonStyle(.borderless)

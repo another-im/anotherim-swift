@@ -14,15 +14,12 @@ struct VerifyContact: View {
     @ObservedObject private var model: OMEMODevicesModel
     @ObservedObject private var reader: VerifyCodeReader
     private let name: String
-    @State private var pasted = ""
     @State private var scans = false
-    @State private var pastes: Bool
 
-    init(reader: VerifyCodeReader, name: String, pastes: Bool = false) {
+    init(reader: VerifyCodeReader, name: String) {
         model = reader.model
         self.reader = reader
         self.name = name
-        _pastes = State(initialValue: pastes)
     }
 
     var body: some View {
@@ -64,9 +61,9 @@ struct VerifyContact: View {
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
-        if pastes {
+        if reader.paste.isOpen {
             KitSection {
-                VerifyPasteRow(text: $pasted, isWorking: reader.isBusy, usesOnReturn: true) { read(pasted) }
+                VerifyPasteRow(paste: $reader.paste, isWorking: reader.isBusy, usesOnReturn: true) { read(reader.paste.text) }
             }
         }
     }
@@ -81,32 +78,34 @@ struct VerifyContact: View {
 
         case nil:
             [VerifyAction(title: String(localized: "Omemo.verify.scan", defaultValue: "Scan theirs"), systemImage: "qrcode.viewfinder") { scans = true }]
-                + VerifyPasteRow.opening($pastes)
+                + VerifyPasteRow.opening($reader.paste)
         }
     }
 
     private func read(_ code: String) {
         Task {
             guard let result = await reader.read(code) else { return }
-            pasted = ""
+            reader.paste = VerifyPaste()
             if case .verified = result { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         }
     }
 }
 
-/// what the last code did, until it is closed or one of the keys it was read against changes. held by the page that opens
+/// what is pasted, and what the last code did, until it is closed or one of the keys it was read against changes. held by the page that opens
 /// the sheet: swiftui builds the sheet's content anew when a tap puts the keyboard away
 @MainActor
 final class VerifyCodeReader: ObservableObject, Identifiable {
     @Published private(set) var result: OMEMOCodeResult?
     @Published private(set) var isBusy = false
+    @Published var paste: VerifyPaste
     let model: OMEMODevicesModel
     private var keys: [OMEMODevice] = []
     private var watch: AnyCancellable?
 
-    init(model: OMEMODevicesModel, result: OMEMOCodeResult? = nil) {
+    init(model: OMEMODevicesModel, result: OMEMOCodeResult? = nil, paste: VerifyPaste = VerifyPaste()) {
         self.model = model
         self.result = result
+        self.paste = paste
         keys = model.devices
         watch = model.$devices.sink { [weak self] devices in
             guard let self, self.result != nil, Self.isChanged(keys, devices) else { return }

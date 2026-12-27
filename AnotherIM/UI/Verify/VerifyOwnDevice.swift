@@ -11,23 +11,20 @@ struct VerifyOwnDevice: View {
     @ObservedObject var verify: OwnVerify
     /// the session the sheet opened with; the model's moves on under the same device
     let opened: OwnVerifySession
-    @State private var picked: Way = .emoji
-    @StateObject private var work: VerifyWork
-    @State private var pasted = ""
+    @ObservedObject private var draft: VerifyOwnDraft
+    @ObservedObject private var work: VerifyWork
     @State private var scans = false
-    @State private var pastes: Bool
 
     private var shown: OwnVerifySession { verify.shown ?? opened }
     private var session: TackyTypes.VerifySession { shown.session }
     private var ways: [VerifyWay<Way>] { Self.ways(session) }
-    private var way: Way { ways.contains { $0.id == picked } ? picked : .fingerprint }
+    private var way: Way { ways.contains { $0.id == draft.way } ? draft.way : .fingerprint }
 
-    init(verify: OwnVerify, opened: OwnVerifySession, way: Way = .emoji, pastes: Bool = false, work: @autoclosure @escaping () -> VerifyWork = VerifyWork()) {
+    init(verify: OwnVerify, opened: OwnVerifySession, draft: VerifyOwnDraft) {
         self.verify = verify
         self.opened = opened
-        _picked = State(initialValue: way)
-        _pastes = State(initialValue: pastes)
-        _work = StateObject(wrappedValue: work())
+        self.draft = draft
+        work = draft.work
     }
 
     var body: some View {
@@ -58,15 +55,11 @@ struct VerifyOwnDevice: View {
             }
         }
         .interactiveDismissDisabled()
-        .onChange(of: session.sid) { _, _ in
-            work.error = nil
-            picked = .emoji
-        }
     }
 
     private func pick(_ way: Way) {
-        picked = way
-        pastes = false
+        draft.way = way
+        draft.paste = VerifyPaste()
     }
 
     private var head: VerifyHead {
@@ -116,9 +109,9 @@ struct VerifyOwnDevice: View {
         if let image = VerifyCodeImage.image(session.uri) {
             KitSection { VerifyCodeImage(image: image) }
         }
-        if pastes {
+        if draft.paste.isOpen {
             KitSection {
-                VerifyPasteRow(text: $pasted, isWorking: work.isBusy) { scan(pasted) }
+                VerifyPasteRow(paste: $draft.paste, isWorking: work.isBusy) { scan(draft.paste.text) }
             }
         }
     }
@@ -160,7 +153,7 @@ struct VerifyOwnDevice: View {
             if way == .code {
                 return [VerifyAction(title: String(localized: "OwnVerify.scan.title", defaultValue: "Scan the code"), systemImage: "qrcode.viewfinder") {
                     scans = true
-                }] + VerifyPasteRow.opening($pastes)
+                }] + VerifyPasteRow.opening($draft.paste)
             }
             if session.state == "waiting" { return [] }
             let match = VerifyAction(title: String(localized: "OwnVerify.match", defaultValue: "They match")) {
@@ -178,7 +171,7 @@ struct VerifyOwnDevice: View {
         guard !uri.isEmpty else { return }
         run(error: Self.scanError) {
             try await verify.scan(uri)
-            pasted = ""
+            draft.paste = VerifyPaste()
         }
     }
 
@@ -231,6 +224,20 @@ struct VerifyOwnDevice: View {
             return String(localized: "OwnVerify.scan.keyMismatch", defaultValue: "The code’s key is not this device’s")
         }
         return message
+    }
+}
+
+/// the way picked, what is pasted and why it was refused, for one comparison. held by the page that opens the sheet, as
+/// `VerifyCodeReader`
+@MainActor
+final class VerifyOwnDraft: ObservableObject {
+    @Published var way: VerifyOwnDevice.Way
+    @Published var paste: VerifyPaste
+    let work = VerifyWork()
+
+    init(way: VerifyOwnDevice.Way = .emoji, paste: VerifyPaste = VerifyPaste()) {
+        self.way = way
+        self.paste = paste
     }
 }
 

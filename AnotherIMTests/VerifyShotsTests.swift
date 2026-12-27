@@ -36,7 +36,7 @@ final class VerifyShotsTests: XCTestCase {
             transport.answerRequests { _ in session }
             let verify = OwnVerify(api: { TackyAPI(backend: backend) })
             try await verify.start(try BareJID(account), device: 31077)
-            return VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: way, pastes: pastes).environmentObject(env)
+            return VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: VerifyOwnDraft(way: way, paste: pastes ? .opened() : VerifyPaste())).environmentObject(env)
         }
         try await shoot("own-emoji", sheet("ready"))
         try await shoot("own-code", sheet("ready", .code))
@@ -74,7 +74,7 @@ final class VerifyShotsTests: XCTestCase {
         for (name, result) in [("code", nil), ("done", OMEMOCodeResult.verified(1)), ("failed", .noMatch), ("key-changed", .keyChanged)] {
             try shoot("contact-\(name)", VerifyContact(reader: VerifyCodeReader(model: model, result: result), name: "Marie Kask").environmentObject(env))
         }
-        try shoot("contact-typed", VerifyContact(reader: VerifyCodeReader(model: model), name: "Marie Kask", pastes: true).environmentObject(env), typing: "xmpp:marie@example.org")
+        try shoot("contact-typed", VerifyContact(reader: VerifyCodeReader(model: model, paste: .opened()), name: "Marie Kask").environmentObject(env), typing: "xmpp:marie@example.org")
         let owner = try BareJID(account)
         let peer = try BareJID("marie@example.org")
         let page = OMEMODevicesModel.shared(env: env, owner: owner, peer: peer)

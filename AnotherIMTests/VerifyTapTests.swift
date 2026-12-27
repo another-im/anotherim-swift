@@ -16,7 +16,7 @@ final class VerifyTapTests: XCTestCase {
     func testAContactsCode() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let model = OMEMODevicesModel(env: env, owner: try BareJID(account), peer: try BareJID("ann@example.org"))
-        let window = try await press("Use", in: VerifyContact(reader: VerifyCodeReader(model: model), name: "Ann", pastes: true))
+        let window = try await press("Use", in: VerifyContact(reader: VerifyCodeReader(model: model, paste: .opened()), name: "Ann"))
         defer { window.isHidden = true }
         await verifySettles { window.spoken("Try again") != nil }
         XCTAssertNil(window.spoken("Scan theirs"))
@@ -34,9 +34,54 @@ final class VerifyTapTests: XCTestCase {
         }
         let verify = OwnVerify(api: { TackyAPI(backend: backend) })
         try await verify.start(try BareJID(account), device: 7)
-        let window = try await press("Use", in: VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: .code, pastes: true))
+        let window = try await press("Use", in: VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: VerifyOwnDraft(way: .code, paste: .opened())))
         defer { window.isHidden = true }
         await verifySettles { window.spoken("Try again") != nil }
+    }
+
+    /// over the tabs, as the app shows it: a refusal is about one comparison
+    func testAnOwnDevicesRefusedCodeIsToldUntilTheNextComparison() async throws {
+        let (backend, transport) = try await makeBackend()
+        let (account, key) = (account, key)
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            let sid = "s\(transport.calls("verify", "start").count)"
+            if frame.method == "scan" {
+                transport.fail(token, "BAD_URI no")
+            } else {
+                transport.answer(token, [
+                    "sid": .string(sid), "device": 7, "role": "initiator", "state": "ready", "label": "Laptop", "fingerprint": .string(key),
+                    "own_fingerprint": .string(key), "own_device": 1, "emoji": [], "names": [], "uri": .string("xmpp:\(account)?verify;sid=\(sid);key=\(key)")
+                ])
+            }
+        }
+        let verify = OwnVerify(api: { TackyAPI(backend: backend) })
+        try await verify.start(try BareJID(account), device: 7)
+        let refusal = "This code is from another verification"
+        let opened = try XCTUnwrap(verify.shown)
+        let draft = VerifyOwnDraft(way: .code, paste: .opened())
+        let window = try await press("Use", in: VerifyOwnDevice(verify: verify, opened: opened, draft: draft))
+        defer { window.isHidden = true }
+        await verifySettles { window.says(refusal) }
+        XCTAssertEqual(window.fields.first?.text, "норма", "to be corrected")
+
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let tabs = verifyWindow(Color.clear.modifier(OwnVerifySheetHost(verify: verify, isActive: true)).environmentObject(env))
+        defer { tabs.isHidden = true }
+        await verifySettles { tabs.presented?.firstPicker != nil }
+        let sheet = try XCTUnwrap(tabs.presented)
+        func pickCode() {
+            sheet.firstPicker?.selectedSegmentIndex = 1
+            sheet.firstPicker?.sendActions(for: .valueChanged)
+        }
+        pickCode()
+        await verifySettles { sheet.spoken("Paste the code") != nil }
+        XCTAssertTrue(try XCTUnwrap(sheet.spoken("Paste the code")).accessibilityActivate())
+        await verifySettles { sheet.spoken("Paste the code") == nil }
+        try await verify.start(try BareJID(account), device: 7)
+        await verifySettles { sheet.firstPicker?.selectedSegmentIndex == 0 }
+        pickCode()
+        await verifySettles { sheet.spoken("Paste the code") != nil }
     }
 
     func testASecretChatsQuestionAndAnswer() async throws {
@@ -76,7 +121,7 @@ final class VerifyTapTests: XCTestCase {
         try await verify.start(try BareJID(account), device: 7)
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         for (height, isHeld) in [(852.0, true), (480.0, false)] {
-            let window = verifyWindow(VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), way: .fingerprint).environmentObject(env))
+            let window = verifyWindow(VerifyOwnDevice(verify: verify, opened: try XCTUnwrap(verify.shown), draft: VerifyOwnDraft(way: .fingerprint)).environmentObject(env))
             defer { window.isHidden = true }
             window.frame.size.height = height
             try await Task.sleep(for: .seconds(1))
@@ -119,7 +164,18 @@ func verifySpeaks() throws {
     unsafeBitCast(symbol, to: (@convention(c) (Int32) -> Void).self)(1)
 }
 
+private extension UIWindow {
+    /// the sheet over it
+    var presented: UIView? { rootViewController?.presentedViewController?.view }
+}
+
 extension NSObject {
+    @MainActor
+    fileprivate func says(_ words: String) -> Bool {
+        accessibilityLabel == words
+            || ((accessibilityElements ?? []).compactMap { $0 as? NSObject } + ((self as? UIView)?.subviews ?? [])).contains { $0.says(words) }
+    }
+
     /// the button that says `label`; the sheet's title may say the same
     @MainActor
     func spoken(_ label: String) -> NSObject? {

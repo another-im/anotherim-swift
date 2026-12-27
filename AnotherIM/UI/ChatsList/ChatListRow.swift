@@ -208,12 +208,20 @@ struct ChatListRow: View {
         let agree = Button(accept.title) { onAction(accept.action) }.buttonStyle(.kitChip)
         let refuse = Button(decline.title, role: .destructive) { onAction(decline.action) }.buttonStyle(.kitChipDestructive)
         // large text or a narrow screen: the answers go under the question, then one under the other
+        // as high as the last message's lines, so the row is as high as the others
+        let lines = Text(verbatim: " ")
+            .font(SharedStyle.Fonts.rowPreview)
+            .lineLimit(invitedRoomAddress == nil ? previewLineCount : 1, reservesSpace: true)
+            .hidden()
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: SharedStyle.Space.x6) {
-                question
-                Spacer(minLength: SharedStyle.Space.x4)
-                agree
-                refuse
+            ZStack {
+                lines
+                HStack(spacing: SharedStyle.Space.x6) {
+                    question
+                    Spacer(minLength: SharedStyle.Space.x4)
+                    agree
+                    refuse
+                }
             }
             VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
                 question

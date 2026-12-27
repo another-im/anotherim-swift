@@ -73,7 +73,7 @@ struct VerifyContact: View {
         case .verified:
             []
 
-        case .someoneElse, .noMatch, .keyChanged:
+        case .unreadable, .someoneElse, .noMatch, .keyChanged, .partly, .failed:
             [VerifyAction(title: String(localized: "OwnVerify.again", defaultValue: "Try again")) { reader.close() }]
 
         case nil:
@@ -146,6 +146,9 @@ final class VerifyCodeReader: ObservableObject, Identifiable {
 extension OMEMOCodeResult {
     var outcome: VerifyOutcome {
         switch self {
+        case .unreadable:
+            VerifyOutcome(kind: .failed, title: String(localized: "Omemo.verify.unreadable", defaultValue: "Couldn’t read that code. Ask them to show theirs"))
+
         case .someoneElse:
             VerifyOutcome(kind: .failed, title: String(localized: "Omemo.verify.someoneElse", defaultValue: "That code belongs to someone else"))
 
@@ -154,6 +157,12 @@ extension OMEMOCodeResult {
 
         case .keyChanged:
             VerifyOutcome(kind: .failed, title: OMEMOChatWords.keyChanged)
+
+        case .partly:
+            VerifyOutcome(kind: .failed, title: String(localized: "Omemo.verify.partly", defaultValue: "Some keys were not verified"))
+
+        case .failed:
+            VerifyOutcome(kind: .failed, title: String(localized: "Omemo.verify.failed", defaultValue: "Couldn’t verify"))
 
         case .verified(let count):
             VerifyOutcome(kind: .verified, title: count == 1

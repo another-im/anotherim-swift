@@ -1175,10 +1175,15 @@ extension TackyAPI {
         }
     }
 
-    /// `OMEMO FINGERPRINT_MISMATCH`, which reaches the app as its words alone
+    /// the key compared, by its code: thrown is any refusal, as only what libtacky took is verified
+    func omemoVerify(_ acc: String, jid: String, device: Int, fingerprint: String) async throws {
+        _ = try await backend.call(TackyWire.Omemo.trust(acc: acc, device: device, jid: jid, state: "trusted", fingerprint: fingerprint))
+    }
+
+    /// `OMEMO FINGERPRINT_MISMATCH`, or a changed key not accepted yet; they reach the app as their words alone
     nonisolated static func isAnotherKey(_ error: any Error) -> Bool {
         guard case TackyError.backend(let words) = error else { return false }
-        return words.contains("another key than the one shown")
+        return words.contains("another key than the one shown") || words.contains("compromised is sticky")
     }
 
     /// Fetch the peer's keys ahead of the first send; notify only.

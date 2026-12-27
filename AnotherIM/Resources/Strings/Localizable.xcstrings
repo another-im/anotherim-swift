@@ -15905,6 +15905,39 @@
         }
       }
     },
+    "Omemo.verify.unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read that code. Ask them to show theirs"
+          }
+        }
+      }
+    },
+    "Omemo.verify.partly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some keys were not verified"
+          }
+        }
+      }
+    },
+    "Omemo.verify.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t verify"
+          }
+        }
+      }
+    },
     "Omemo.verify.oneDone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21592,7 +21625,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This code is from another verification"
+            "value" : "This code is from another verification. Use the one shown now"
           }
         }
       }
@@ -21603,7 +21636,51 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The code’s key is not this device’s"
+            "value" : "The code has another key. Check that it is the right device"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.otherAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code is from another account. Use the one on your other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read that code. Use the one on your other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.ended" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This verification ended. Close it and start again"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t verify. Try again"
           }
         }
       }

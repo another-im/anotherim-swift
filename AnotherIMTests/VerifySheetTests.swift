@@ -99,8 +99,6 @@ final class VerifySheetTests: XCTestCase {
         await waitUntil { transport.last("verify", "scan") != nil }
         XCTAssertEqual(transport.calls("verify", "scan").count, 1, "nothing to read in spaces")
         XCTAssertEqual(transport.last("verify", "scan")?.args, ["acc": .string(Self.account), "sid": "s1", "uri": "verify:theirs"])
-        XCTAssertEqual(VerifyOwnDevice.scanError(TackyError.backend("KEY_MISMATCH the key")), "The code’s key is not this device’s")
-        XCTAssertEqual(VerifyOwnDevice.scanError(TackyError.backend("BAD_URI no")), "This code is from another verification")
     }
 
     func testAnAnswerWaitsForTheOneBefore() async throws {
@@ -113,9 +111,9 @@ final class VerifySheetTests: XCTestCase {
         XCTAssertTrue(work.isBusy)
         sheet.scan("verify:again")
         sheet.actions[0].run()
-        transport.fail(try XCTUnwrap(transport.last("verify", "scan")?.token), "BAD_URI no")
+        transport.fail(try XCTUnwrap(transport.last("verify", "scan")?.token), "BAD_URI: not a code")
         await verifySettles { !work.isBusy }
-        XCTAssertEqual(work.error, "This code is from another verification")
+        XCTAssertEqual(work.error, "Couldn’t read that code. Use the one on your other device")
         XCTAssertEqual(transport.calls("verify", "scan").count, 1)
         XCTAssertNil(transport.last("verify", "confirm"))
     }
@@ -179,7 +177,8 @@ final class VerifySheetTests: XCTestCase {
             (OMEMOKeyCode.uri(jid: "ben@example.org", device: 1, fingerprint: Self.key), .someoneElse),
             (OMEMOKeyCode.uri(jid: Self.peer, device: 1, fingerprint: Self.otherKey), .noMatch),
             (OMEMOKeyCode.uri(jid: Self.peer, device: 3, fingerprint: Self.key), .noMatch),
-            ("hello", .noMatch)
+            ("hello", .unreadable),
+            ("xmpp:\(Self.peer)?omemo-sid-1=norma", .unreadable)
         ]
         for (code, expected) in codes {
             let result = await model.verify(code: code)
@@ -189,20 +188,47 @@ final class VerifySheetTests: XCTestCase {
         XCTAssertNil(transport.last("omemo", "trust"))
     }
 
-    func testAContactsKeyChangedBeforeTheScanIsNotVerified() async throws {
-        let (model, transport) = try await contact()
+    /// `omemo trust` of these devices refused
+    private func refuse(_ transport: FakeTransport, _ devices: Set<Int>, _ words: String) {
         let answers = transport.onSend
         transport.onSend = { [weak transport] frame in
-            guard frame.module == "omemo", frame.method == "trust", let token = frame.token else {
+            guard frame.module == "omemo", frame.method == "trust", let token = frame.token, devices.contains(frame.args["device"].intValue) else {
                 answers?(frame)
                 return
             }
-            transport?.fail(token, "ann@example.org/1 now has another key than the one shown")
+            transport?.fail(token, words)
         }
-        let result = await model.verify(code: OMEMOKeyCode.uri(jid: Self.peer, device: 1, fingerprint: Self.key))
-        XCTAssertEqual(result, .keyChanged)
-        XCTAssertEqual(result.outcome, VerifyOutcome(kind: .failed, title: "The device changed its key. Check the new one"))
-        XCTAssertEqual(transport.last("omemo", "trust")?.args["fingerprint"].stringValue, Self.key)
+    }
+
+    /// a group's member is read by the same model
+    func testAContactsRefusedKeyIsNeverVerified() async throws {
+        let one = OMEMOKeyCode.uri(jid: Self.peer, device: 1, fingerprint: Self.key)
+        let changed = "The device changed its key. Check the new one"
+        for (words, expected, title) in [
+            ("ann@example.org/1 now has another key than the one shown", OMEMOCodeResult.keyChanged, changed),
+            ("compromised is sticky", .keyChanged, changed),
+            ("no trust row for ann@example.org/1", .failed, "Couldn’t verify"),
+            ("OWN_VERIFY: a device of this account is trusted only by comparing keys", .failed, "Couldn’t verify"),
+            ("database is locked", .failed, "Couldn’t verify")
+        ] {
+            let (model, transport) = try await contact()
+            refuse(transport, [1], words)
+            let reader = VerifyCodeReader(model: model)
+            let result = await reader.read(one)
+            XCTAssertEqual(result, expected, words)
+            XCTAssertEqual(result?.outcome, VerifyOutcome(kind: .failed, title: title), words)
+            XCTAssertEqual(VerifyContact(reader: reader, name: "Ann").actions.map(\.title), ["Try again"])
+            XCTAssertEqual(transport.last("omemo", "trust")?.args["fingerprint"].stringValue, Self.key)
+        }
+    }
+
+    func testOneOfTwoKeysRefusedIsNotBothVerified() async throws {
+        let (model, transport) = try await contact()
+        refuse(transport, [2], "database is locked")
+        let result = await model.verify(code: "\(OMEMOKeyCode.uri(jid: Self.peer, device: 1, fingerprint: Self.key));omemo-sid-2=\(Self.otherKey)")
+        XCTAssertEqual(result, .partly)
+        XCTAssertEqual(result.outcome, VerifyOutcome(kind: .failed, title: "Some keys were not verified"))
+        XCTAssertEqual(transport.calls("omemo", "trust").count, 2)
     }
 
     /// the list as libtacky says it now, told by an event
@@ -237,7 +263,7 @@ final class VerifySheetTests: XCTestCase {
         XCTAssertNil(reader.result, "nor does it come back with the key")
 
         _ = await reader.read("hello")
-        XCTAssertEqual(reader.result, .noMatch)
+        XCTAssertEqual(reader.result, .unreadable)
         XCTAssertEqual(sheet.actions.map(\.title), ["Try again"])
         sheet.actions[0].run()
         XCTAssertNil(reader.result)

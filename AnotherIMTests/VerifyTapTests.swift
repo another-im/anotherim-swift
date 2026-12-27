@@ -47,7 +47,7 @@ final class VerifyTapTests: XCTestCase {
             guard let transport, let token = frame.token else { return }
             let sid = "s\(transport.calls("verify", "start").count)"
             if frame.method == "scan" {
-                transport.fail(token, "BAD_URI no")
+                transport.fail(token, "BAD_URI: not a code")
             } else {
                 transport.answer(token, [
                     "sid": .string(sid), "device": 7, "role": "initiator", "state": "ready", "label": "Laptop", "fingerprint": .string(key),
@@ -57,7 +57,7 @@ final class VerifyTapTests: XCTestCase {
         }
         let verify = OwnVerify(api: { TackyAPI(backend: backend) })
         try await verify.start(try BareJID(account), device: 7)
-        let refusal = "This code is from another verification"
+        let refusal = "Couldn’t read that code. Use the one on your other device"
         let opened = try XCTUnwrap(verify.shown)
         let draft = VerifyOwnDraft(way: .code, paste: .opened())
         let window = try await press("Use", in: VerifyOwnDevice(verify: verify, opened: opened, draft: draft))

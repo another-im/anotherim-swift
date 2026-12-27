@@ -25,7 +25,7 @@ final class KitMenuCover {
         guard cover == nil, let below = window ?? Self.keyWindow, let scene = below.windowScene else { return }
         let typing = KitScreenKeyboard.cover(of: below)
         let keys = KitMenuKeys(isOverKeyboard: typing > 0)
-        let controller = KitMenuHost(rootView: AnyView(content.environment(\.self, environment).environment(keys)), keys: keys)
+        let controller = KitMenuHost(rootView: AnyView(content.environment(keys).environment(\.self, environment)), keys: keys)
         controller.view.backgroundColor = .clear
         controller.additionalSafeAreaInsets.bottom = typing
         let cover = UIWindow(windowScene: scene)

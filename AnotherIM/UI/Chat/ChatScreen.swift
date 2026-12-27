@@ -40,6 +40,9 @@ struct ChatScreen: View {
     @State private var isAtBottom = true
     @State private var isDropTargeted = false
     @State private var editingMessage: TackyMessage?
+    @State private var editText = ""
+    /// the field closed by itself comes back by itself, without the keyboard
+    @State private var isFieldReturning = false
     @State private var replyingToMessage: TackyMessage?
     @State private var historyMessage: TackyMessage?
     @State private var xmlMessage: TackyMessage?
@@ -498,11 +501,16 @@ private extension ChatScreen {
                 ChatBlockedGate(isPrivateChat: viewModel.isPrivateInRoom) {
                     Task { await viewModel.unblock() }
                 }
-            } else if let secret = viewModel.secret, !secret.takesWords {
+            } else if let secret = viewModel.secret, !secret.canWrite {
                 SecretChatGate(
                     secret: secret, name: viewModel.title,
                     left: env.secretsLeft.contains(SecretChat.key(viewModel.owner.rawValue, viewModel.chatJID)), act: secretAct
                 )
+                .onChange(of: secret.isAway, initial: true) { _, isAway in
+                    guard isAway else { return }
+                    isFieldReturning = true
+                    isInputFocused = false
+                }
             } else if presenceGate != .open {
                 ChatPresenceGate(
                     state: presenceGate,
@@ -531,11 +539,12 @@ private extension ChatScreen {
                     ChatComposer(
                         isFocused: $isInputFocused,
                         text: draftBinding,
+                        editText: $editText,
                         isEnabled: viewModel.canSend,
                         canAttach: viewModel.canAttach,
                         isTextOnly: viewModel.isSecretChat,
                         allowsFileAttachments: env.attachmentSettings.accessFromFiles,
-                        autofocusAllowed: env.interfaceSettings.chatAutofocus,
+                        autofocusAllowed: env.interfaceSettings.chatAutofocus && !isFieldReturning,
                         attachmentLimit: Self.attachmentLimit,
                         tray: viewModel.tray,
                         editingMessage: editingMessage,

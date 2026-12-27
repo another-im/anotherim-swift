@@ -1,4 +1,5 @@
 @testable import AnotherIM
+import SwiftfulRouting
 import SwiftUI
 import XCTest
 
@@ -55,11 +56,54 @@ final class SecretPeerLeftTests: XCTestCase {
         await waitUntil { await secret.isAway }
         XCTAssertTrue(SecretChatStrip.isShown(secret))
         XCTAssertTrue(secret.takesWords, "the session may live on: it is not said to have ended")
+        XCTAssertFalse(secret.canWrite)
 
         devices.value = Self.online
         devices.transport?.emit("presence", "Changed", ["acc": "me@example.org", "jid": .string(Self.chat)])
         await waitUntil { await !secret.isAway }
+        XCTAssertTrue(secret.canWrite)
         secret.stop()
+    }
+
+    func testTheFieldIsClosedWhileTheyAreOfflineAndComesBackWithTheDraft() async throws {
+        let transport = FakeTransport()
+        let devices = Devices(Self.online)
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": ["me@example.org"]
+            case "otr state": .object(Self.state("encrypted"))
+            case "presence resources": devices.value
+            default: .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        let model = try XCTUnwrap(ChatViewModel(appEnv: env, owner: me, privateChat: entry()))
+        let window = verifyWindow(
+            RouterView { _ in ChatScreen(viewModel: model) }
+                .environmentObject(env)
+                .environmentObject(env.avatars)
+                .modifier(TextScaleBody())
+        )
+        defer { window.isHidden = true }
+        await verifySettles { model.canSend && window.field != nil }
+        model.setDraftText("норма съе")
+        await verifySettles { window.field?.text == "норма съе" }
+
+        devices.value = Self.elsewhere
+        transport.emit("presence", "Changed", ["acc": "me@example.org", "jid": .string(Self.chat)])
+        await verifySettles { !model.canSend && window.field == nil }
+        XCTAssertTrue(window.says("Ann went offline"))
+        XCTAssertTrue(window.says("Nothing can be sent until Ann is back online"))
+        XCTAssertFalse(window.says("Start again"), "it has not ended")
+
+        devices.value = Self.online
+        transport.emit("presence", "Changed", ["acc": "me@example.org", "jid": .string(Self.chat)])
+        await verifySettles { model.canSend && window.field?.text == "норма съе" }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertFalse(window.field?.isFirstResponder ?? true, "back without the keyboard")
+        XCTAssertFalse(window.says("Ann went offline"))
     }
 
     func testOpenedAfterTheyLeft() async throws {
@@ -129,5 +173,15 @@ private extension NSObject {
         if accessibilityLabel == text { return true }
         let inside = (accessibilityElements ?? []).compactMap { $0 as? NSObject } + ((self as? UIView)?.subviews ?? [])
         return inside.contains { $0.says(text) }
+    }
+}
+
+private extension UIView {
+    var field: ComposerTextView? {
+        if let field = self as? ComposerTextView { return field }
+        for view in subviews {
+            if let found = view.field { return found }
+        }
+        return nil
     }
 }

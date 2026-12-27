@@ -95,7 +95,10 @@ enum SecretWords {
         switch phase {
         case .requested: return String(localized: "SecretChat.gate.asks", defaultValue: "\(name) asks for a secret chat")
         case .awaiting: return String(localized: "SecretChat.gate.waiting", defaultValue: "Waiting for \(name)…")
-        case .keyChanged, .encrypted: return keyChanged(name)
+        case .keyChanged: return keyChanged(name)
+
+        // the strip says that they are offline
+        case .encrypted: return String(localized: "SecretChat.gate.offline", defaultValue: "Nothing can be sent until \(name) is back online")
 
         // the strip says who ended it
         case .finished(byPeer: true): return String(localized: "SecretChat.gate.nothing", defaultValue: "Nothing can be sent until it is started again")
@@ -112,7 +115,7 @@ enum SecretWords {
     }
 
     static func away(_ name: String) -> String {
-        String(localized: "SecretChat.strip.offline", defaultValue: "\(name) went offline. Your messages may not arrive")
+        String(localized: "SecretChat.strip.offline", defaultValue: "\(name) went offline")
     }
 
     static func keyChanged(_ name: String) -> String {

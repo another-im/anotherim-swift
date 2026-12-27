@@ -39,4 +39,75 @@ final class KitMenuCoverTests: XCTestCase {
         XCTAssertTrue(closed)
         XCTAssertTrue(scene.windows.filter { $0.windowLevel == opener.windowLevel + 0.5 }.isEmpty)
     }
+
+    /// the last lines of a menu that fits over the keyboard were under it until scrolled to
+    func testOverTheKeyboardTheMenuOpensAtItsFoot() async throws {
+        for isOverKeyboard in [true, false] {
+            let menu = KitLiftOverlay(
+                source: CGRect(x: 12, y: 200, width: 280, height: 500),
+                entries: (0 ..< 8).map { .item(KitMenuItem(id: "\($0)", title: "Line")) }, onDismiss: {}, lifted: { Color.red }
+            )
+            let host = UIHostingController(rootView: menu.environment(KitMenuKeys(isOverKeyboard: isOverKeyboard)))
+            host.additionalSafeAreaInsets.bottom = 302
+            let window = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            try await Task.sleep(for: .seconds(1.5))
+            let scroll = try XCTUnwrap(Self.scrolls(in: window).first { $0.bounds.width == window.bounds.width })
+            let past = scroll.contentSize.height - scroll.bounds.height
+            XCTAssertGreaterThan(past, 100)
+            XCTAssertEqual(scroll.contentOffset.y, isOverKeyboard ? past : 0, accuracy: 1)
+        }
+    }
+
+    /// the reactions stay in sight over the scrolled menu; opened, they are at the top, and closed the menu is whole again
+    func testTheOpenBarIsAtTheTopAndTheMenuComesBack() async throws {
+        let expander = Expander()
+        let menu = KitLiftOverlay(
+            source: CGRect(x: 12, y: 200, width: 280, height: 500),
+            entries: [.bar("bar", AnyView(BarProbe(expander: expander)))] + (0 ..< 6).map { .item(KitMenuItem(id: "\($0)", title: "Line")) },
+            onDismiss: {}, lifted: { Color.red }
+        )
+        let host = UIHostingController(rootView: menu.environment(KitMenuKeys(isOverKeyboard: true)))
+        host.additionalSafeAreaInsets.bottom = 302
+        let window = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(1.5))
+        let scroll = try XCTUnwrap(Self.scrolls(in: window).first { $0.bounds.width == window.bounds.width })
+        let opened = scroll.contentOffset.y
+        XCTAssertGreaterThan(opened, 100)
+        let top = window.safeAreaInsets.top + SharedStyle.Space.x8
+        XCTAssertEqual(expander.frame.minY, top, accuracy: 1, "the bar stays")
+        for (offset, name) in [(0, "open"), (opened, "closed")] {
+            expander.expand()
+            try await Task.sleep(for: .seconds(1.5))
+            XCTAssertEqual(scroll.contentOffset.y, offset, accuracy: 1, name)
+            XCTAssertEqual(expander.frame.minY, top, accuracy: 1, name)
+        }
+    }
+
+    private static func scrolls(in view: UIView) -> [UIScrollView] {
+        view.subviews.flatMap { ($0 as? UIScrollView).map { [$0] } ?? scrolls(in: $0) }
+    }
+}
+
+@MainActor
+private final class Expander {
+    var expand = KitMenuExpand()
+    var frame = CGRect.zero
+}
+
+private struct BarProbe: View {
+    let expander: Expander
+    @Environment(\.kitMenuExpand) private var expand
+
+    var body: some View {
+        expander.expand = expand
+        return Color.blue
+            .frame(width: 300, height: expand.isExpanded ? 300 : 52)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { expander.frame = $0 }
+    }
 }

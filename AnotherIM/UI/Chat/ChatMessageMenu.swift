@@ -356,7 +356,7 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
         let cover = cover
         let place = place
         let menu = ChatBubbleHoldCover(
-            source: place.rect, trailing: trailing, pointer: pointer, entries: deferred, lifted: lifted(),
+            place: place, trailing: trailing, pointer: pointer, entries: deferred, lifted: lifted(),
             // hidden only once its copy is drawn, so no frame lacks both; a right click's menu draws no copy, and
             // the bubble stays
             onShown: { if cover.isOpen { place.hidesDrawing(true) } },
@@ -366,15 +366,17 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
                 cover.close()
             }
         )
+        KitScreenKeyboard.dismiss(in: place.window)
         cover.open(menu, environment: place.environment, in: place.window) {
             KitMenuButton<EmptyView>.run(picked)
         }
     }
 }
 
-/// the bubble where it stands, untouchable, and the own menu by it; gone by any way, it gives the bubble back
+/// the bubble where it stands, untouchable, and the own menu by it; gone by any way, it gives the bubble back. The
+/// keyboard going as it opens, the list slides down, and the copy goes with it
 private struct ChatBubbleHoldCover<Lifted: View>: View {
-    let source: CGRect
+    let place: KitWindowFrame
     let trailing: Bool
     let pointer: CGPoint?
     let entries: [KitMenuEntry]
@@ -384,6 +386,22 @@ private struct ChatBubbleHoldCover<Lifted: View>: View {
     /// a line acted: the bubble back at once, the copy fading over it
     let onLeave: () -> Void
     let onDismiss: () -> Void
+    @State private var source: CGRect
+
+    init(
+        place: KitWindowFrame, trailing: Bool, pointer: CGPoint?, entries: [KitMenuEntry], lifted: Lifted,
+        onShown: @escaping () -> Void, onLeave: @escaping () -> Void, onDismiss: @escaping () -> Void
+    ) {
+        self.place = place
+        self.trailing = trailing
+        self.pointer = pointer
+        self.entries = entries
+        self.lifted = lifted
+        self.onShown = onShown
+        self.onLeave = onLeave
+        self.onDismiss = onDismiss
+        _source = State(initialValue: place.rect)
+    }
 
     var body: some View {
         KitLiftOverlay(source: source, trailing: trailing, pointer: pointer, entries: entries, onDismiss: onDismiss, onLeave: onLeave) {
@@ -391,6 +409,13 @@ private struct ChatBubbleHoldCover<Lifted: View>: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .onAppear(perform: onShown)
+        }
+        .onAppear {
+            // the list is laid out without the keyboard a turn later
+            DispatchQueue.main.async {
+                guard place.window != nil, place.rect != source else { return }
+                withAnimation(SharedStyle.Motion.menu) { source = place.rect }
+            }
         }
         .onDisappear(perform: onDismiss)
     }

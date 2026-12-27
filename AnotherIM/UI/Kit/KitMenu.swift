@@ -468,13 +468,6 @@ enum KitMenuPlacement {
         return result(top - source.minY, panelY: top + source.height + gap)
     }
 
-    /// how far a row and menu taller than the room are scrolled as they open over a keyboard: to the menu's foot, but its
-    /// first line no higher than under the bar
-    static func opening(_ place: Result, panel: CGSize, bar: CGSize = .zero, in bounds: CGRect, gap: CGFloat = SharedStyle.Space.x8) -> CGFloat {
-        let head = bar.height > 0 ? bar.height + gap : 0
-        return max(0, min(place.panelOrigin.y + panel.height - bounds.maxY, place.panelOrigin.y - bounds.minY - head))
-    }
-
     /// the mac's right click: the menu's corner at the pointer, down and to the right while it fits, else up or to
     /// the left of it, as the system's menus open; the row stays where it stands, a bar heads the panel
     static func place(pointer: CGPoint, panel: CGSize, bar: CGSize = .zero, in bounds: CGRect, gap: CGFloat = SharedStyle.Space.x8) -> Result {
@@ -565,8 +558,6 @@ struct KitLiftOverlay<Lifted: View>: View {
                     ? max(place.barOrigin.y + barSize.height, pointer == nil ? source.maxY + place.sourceShift : 0)
                     : place.panelOrigin.y + panelSize.height
                 let extent = foot + geometry.size.height - bounds.maxY
-                let opening = keys?.isOverKeyboard == true && pointer == nil && !isBarOpen
-                    ? KitMenuPlacement.opening(place, panel: panelSize, bar: barSize, in: bounds) : 0
                 ZStack(alignment: .topLeading) {
                     Color.black.opacity(isShown ? SharedStyle.Dim.menu(colorScheme) : 0)
                         .ignoresSafeArea()
@@ -585,16 +576,13 @@ struct KitLiftOverlay<Lifted: View>: View {
                                     .opacity(isLeaving ? 0 : 1)
                                     .allowsHitTesting(true)
                             }
-                            pieces(place, width: bounds.width - 2 * SharedStyle.Space.x8, holdsBar: opening > 0)
+                            pieces(place, width: bounds.width - 2 * SharedStyle.Space.x8)
                         }
                     }
                     .scrollPosition($scroll)
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(.hidden)
                     .ignoresSafeArea()
-                }
-                .onChange(of: opening) { _, opening in
-                    withAnimation(SharedStyle.Motion.menu) { scroll.scrollTo(y: opening) }
                 }
             }
             .ignoresSafeArea()
@@ -642,8 +630,8 @@ struct KitLiftOverlay<Lifted: View>: View {
         return place
     }
 
-    /// the bar and the panel, one menu to VoiceOver; `holdsBar`: the bar stays in its place as the rest scrolls
-    private func pieces(_ place: KitMenuPlacement.Result, width: CGFloat, holdsBar: Bool) -> some View {
+    /// the bar and the panel, one menu to VoiceOver
+    private func pieces(_ place: KitMenuPlacement.Result, width: CGFloat) -> some View {
         let isUp = isShown && isSized
         let scale = isShown || isLeaving ? 1 : (pointer == nil ? 0.6 : 0.9)
         let showsPanel = !isBarOpen
@@ -670,9 +658,6 @@ struct KitLiftOverlay<Lifted: View>: View {
                     .opacity(isUp && showsBar ? 1 : 0)
                     .allowsHitTesting(showsBar)
                     .accessibilityHidden(!showsBar)
-                    .visualEffect { [y = place.barOrigin.y] bar, geometry in
-                        bar.offset(y: holdsBar ? max(0, y - geometry.frame(in: .scrollView).minY) : 0)
-                    }
                     .offset(x: place.barOrigin.x, y: place.barOrigin.y)
             }
         }

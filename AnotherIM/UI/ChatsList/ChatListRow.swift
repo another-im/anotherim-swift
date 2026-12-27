@@ -164,7 +164,7 @@ struct ChatListRow: View {
                 account: item.owner,
                 isRoom: entry.isRoom,
                 isChannel: entry.isChannel,
-                isSecret: entry.isSecret,
+                isSecret: isAnySecret,
                 isItalic: entry.isRoom && entry.roomState == "joining",
                 isAddress: unnamedInviteAddress != nil,
                 color: unnamedInviteAddress == nil ? nameColor : subColor,
@@ -421,11 +421,16 @@ extension ChatListRow {
         return (entry.unread > 0 || entry.markedUnread) && !isQuiet ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub
     }
 
+    /// an OTR secret chat or a Telegram one, drawn alike
+    private var isAnySecret: Bool {
+        entry.isSecret || entry.kind == "mtproto"
+    }
+
     /// a secret chat's name green as its lock; a room's join state on its name, as web colours it: refused red, cut
     /// off orange, not (yet) in grey
     private var nameColor: Color {
         if model.isOpen { return .white }
-        if entry.isSecret { return SharedStyle.Colors.Status.secret }
+        if isAnySecret { return SharedStyle.Colors.Status.secret }
         guard entry.isRoom else { return SharedStyle.Colors.Text.main }
         switch entry.roomState {
         case "error": return SharedStyle.Colors.Status.red

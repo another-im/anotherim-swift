@@ -13,7 +13,7 @@ struct SharedNetworkBadge: View {
     var body: some View {
         let size = min(max(side * 0.3, 12), 24)
         let inset = max(side * 0.1464 - size / 2 - Self.ring, -1)
-        Image(systemName: network.symbol)
+        network.image
             .font(SharedStyle.Fonts.shapeGlyph(size * 0.52, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)

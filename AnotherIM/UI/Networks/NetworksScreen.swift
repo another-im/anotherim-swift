@@ -7,7 +7,7 @@ struct GatewayMark: View {
     let side: CGFloat
 
     var body: some View {
-        Image(systemName: network.symbol)
+        network.image
             .font(SharedStyle.Fonts.shapeGlyph(side * 0.45, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: side, height: side)

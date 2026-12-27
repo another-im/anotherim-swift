@@ -52,6 +52,8 @@ final class AppEnvironment: ObservableObject {
     /// The OMEMO key question the root screen asks now (a new device, a
     /// changed key: Features/OMEMOPrompts); the rest wait in `omemoPromptQueue`.
     @Published var pendingOMEMOPrompt: OMEMOPrompt?
+    /// The account just signed in whose folders are asked about now (Features/FolderSync).
+    @Published var folderSyncQuestion: BareJID?
     /// Encrypted history between the account's devices: the switch and the line (HistorySync.swift).
     private(set) lazy var historySync = HistorySync(api: { [weak self] in try? self?.api() })
     /// The account's own devices verified by comparing: the session on screen, the reminder (OwnVerify.swift).
@@ -367,10 +369,10 @@ final class AppEnvironment: ObservableObject {
 
     /// For XCTest: an environment over a `FakeTransport`, and K2 from
     /// `presence` (the simulator under XCTest cannot put up the sheet).
-    static func makeForTesting(transport: any TackyTransport, presence: PresenceKeys = .system) -> AppEnvironment {
+    static func makeForTesting(transport: any TackyTransport, presence: PresenceKeys = .system, rootState: RootState = .loading) -> AppEnvironment {
         let logger = AppEnvironment.makeLogger()
         let env = AppEnvironment(
-            rootState: .loading,
+            rootState: rootState,
             runtime: XMPPRuntime(logger: logger, transport: transport),
             runtimeCreationError: nil,
             logger: logger,
@@ -1622,7 +1624,8 @@ extension AppEnvironment {
     /// OMEMO device lists: `account remove` leaves it on them, and contacts go on encrypting to a device that is gone
     /// (libtacky 1.5 `omemo retire`). Asked while the session is up and given a short time: offline, refused or not
     /// answered, the account goes all the same.
-    func removeAccountLocally(_ account: AccountRecord, retiring: Bool = true) async throws {
+    /// `takingFolders`: the folders only this account has go from this device with it.
+    func removeAccountLocally(_ account: AccountRecord, retiring: Bool = true, takingFolders: Bool = false) async throws {
         let runtime = try xmppRuntime()
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
@@ -1637,6 +1640,7 @@ extension AppEnvironment {
         }
         await disablePushRegistration(for: account.bareJID)
         await attachments?.suspendAccount(account.bareJID)
+        if takingFolders { runtime.api.sync.leaveWithFolders(account.bareJID.rawValue) }
         await runtime.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
         avatars.removeAccount(account.bareJID)

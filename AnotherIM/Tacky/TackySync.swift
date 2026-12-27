@@ -45,8 +45,10 @@ final class TackySyncCache: Sendable {
         /// This device's copy of the folders; `nil` until it made or changed one.
         var folders: TackyWorkspaces?
         var hasReadFolders = false
-        /// The accounts signed in here; `nil` until they were listed.
-        var accounts: Set<String>?
+        /// The accounts whose folders and this device's stay apart, by lowercased address; one not named here syncs them.
+        var foldersApart: [String: FoldersApart] = [:]
+        /// Accounts being signed out whose own folders go from this device with them.
+        var leavingWithFolders: Set<String> = []
         /// Accounts read again after a `sync <Synced>`: before it a value written whole may undo another device's.
         var inStep: Set<String> = []
     }
@@ -138,33 +140,20 @@ final class TackySyncCache: Sendable {
         }
     }
 
-    /// The account went: everything of it. Answers this device's copy of the folders when it held some of the account's.
-    @discardableResult
+    /// The account went: everything of it. Answers this device's copy of the folders when some went along.
     func forget(_ acc: String) -> String? {
         state.withLock { state in
-            let before = state.folders
-            if let copy = Self.folders(state, of: acc) { state.folders?.forget(acc, holding: copy) }
-            state.accounts?.remove(acc.lowercased())
+            let going = state.leavingWithFolders.remove(acc) == nil ? [] : Self.foldersOnly(of: acc, state)
             state.data[acc] = nil
             state.loaded.remove(acc)
             state.changedAt[acc] = nil
             state.reads[acc] = nil
             state.secret[acc] = nil
             state.inStep.remove(acc)
-            return state.folders == before ? nil : state.folders?.kept
+            guard !going.isEmpty else { return nil }
+            state.folders?.drop(going)
+            return state.folders?.kept
         }
-    }
-
-    var accounts: Set<String>? {
-        state.withLock { $0.accounts }
-    }
-
-    func takeAccounts(_ accounts: [String]) {
-        state.withLock { $0.accounts = Set(accounts.map { $0.lowercased() }) }
-    }
-
-    func noteAccount(_ acc: String) {
-        state.withLock { _ = $0.accounts?.insert(acc.lowercased()) }
     }
 
     /// Everything: the backend was restarted or its store destroyed.
@@ -180,25 +169,16 @@ final class TackySyncCache: Sendable {
 
     // MARK: The folders
 
-    /// This device's copy with every account's merged in.
+    /// This device's copy with that of every account that syncs them merged in.
     var folders: TackyWorkspaces {
         state.withLock { Self.folders($0) }
     }
 
     private static func folders(_ state: State) -> TackyWorkspaces {
         state.data.keys.sorted()
-            .compactMap { folders(state, of: $0) }
+            .filter { state.foldersApart[$0.lowercased()] == nil }
+            .compactMap { state.data[$0]?[TackyAPI.workspacesKey].flatMap { TackyWorkspaces($0.value) } }
             .reduce(state.folders ?? TackyWorkspaces()) { $0.merged(with: $1) }
-    }
-
-    /// the copy in one account's store
-    private static func folders(_ state: State, of acc: String) -> TackyWorkspaces? {
-        state.data[acc]?[TackyAPI.workspacesKey].flatMap { TackyWorkspaces($0.value) }
-    }
-
-    /// What the account's store lacks of the folders, as its value whole; `nil` when nothing.
-    func foldersToSend(_ acc: String) -> String? {
-        state.withLock { Self.folders($0).value(for: acc, over: Self.folders($0, of: acc) ?? TackyWorkspaces()) }
     }
 
     var hasReadFolders: Bool {
@@ -209,11 +189,12 @@ final class TackySyncCache: Sendable {
         state.withLock { $0.folders != nil }
     }
 
-    func takeReadFolders(_ kept: TackyWorkspaces?) {
+    func takeReadFolders(_ kept: TackyWorkspaces?, apart: [String: FoldersApart]) {
         state.withLock { state in
             guard !state.hasReadFolders else { return }
             state.hasReadFolders = true
             state.folders = kept
+            state.foldersApart = apart
         }
     }
 
@@ -235,6 +216,44 @@ final class TackySyncCache: Sendable {
             state.folders = list
             return list.kept
         }
+    }
+
+    func foldersApart(_ acc: String) -> FoldersApart? {
+        state.withLock { $0.foldersApart[acc.lowercased()] }
+    }
+
+    var allFoldersApart: [String: FoldersApart] {
+        state.withLock { $0.foldersApart }
+    }
+
+    /// Answers whether that changed it.
+    func setFoldersApart(_ acc: String, _ apart: FoldersApart?) -> Bool {
+        state.withLock { state in
+            defer { state.foldersApart[acc.lowercased()] = apart }
+            return state.foldersApart[acc.lowercased()] != apart
+        }
+    }
+
+    func leaveWithFolders(_ acc: String) {
+        state.withLock { _ = $0.leavingWithFolders.insert(acc) }
+    }
+
+    /// The folders of this device's copy that only this account's store holds too, as new as here.
+    func foldersOnly(of acc: String) -> Set<String> {
+        state.withLock { Self.foldersOnly(of: acc, $0) }
+    }
+
+    private static func foldersOnly(of acc: String, _ state: State) -> Set<String> {
+        func syncs(_ acc: String) -> Bool { state.foldersApart[acc.lowercased()] == nil }
+        func records(_ acc: String) -> [TackyWorkspaces.Record] {
+            state.data[acc]?[TackyAPI.workspacesKey].flatMap { TackyWorkspaces($0.value) }?.records ?? []
+        }
+        // a write not answered yet has no stamp
+        guard syncs(acc), state.inStep.contains(acc), state.data[acc]?[TackyAPI.workspacesKey]?.ts != 0 else { return [] }
+        let stamps = Dictionary(records(acc).map { ($0.id, $0.ts) }, uniquingKeysWith: max)
+        let elsewhere = Set(state.data.keys.filter { $0 != acc && syncs($0) }.flatMap(records).map(\.id))
+        let own = state.folders?.records ?? []
+        return Set(own.filter { !$0.isPlainDefault && !elsewhere.contains($0.id) && (stamps[$0.id] ?? -1) >= $0.ts }.map(\.id))
     }
 
     var inStep: [String] {
@@ -519,21 +538,16 @@ extension TackyAPI {
         TackyTypes.Tag(builtin: true, filter: TackyTypes.TagFilter(fromWire: .object(["kind": .string("muc")])), id: "groupchats", name: "Groups")
     ]
 
-    /// The built-in three, then the user's own (`workspaces`, in the store of each account they are of) in this
+    /// The built-in three, then the user's own (`workspaces`, the same value in every account's store that syncs them) in this
     /// device's order.
     func tagsList() async throws -> [TackyTypes.Tag] {
         try? await readFolders()
-        return Self.builtinTags + Self.workspaceTags(sync.folders, on: sync.accounts)
+        return Self.builtinTags + Self.workspaceTags(sync.folders)
     }
 
-    /// Without the folders of accounts none of which is signed in here.
-    static func workspaceTags(_ list: TackyWorkspaces, on accounts: Set<String>? = nil) -> [TackyTypes.Tag] {
+    static func workspaceTags(_ list: TackyWorkspaces) -> [TackyTypes.Tag] {
         list.records
             .filter { record in !record.isPlainDefault && !builtinTags.contains { $0.id == record.id } }
-            .filter { record in
-                let named = TackyWorkspaces.accounts(of: record.filter)
-                return named.isEmpty || accounts.map { !$0.isDisjoint(with: named) } ?? true
-            }
             .map { TackyTypes.Tag(builtin: false, filter: TackyTypes.TagFilter(fromWire: $0.filter), id: $0.id, name: $0.name) }
     }
 

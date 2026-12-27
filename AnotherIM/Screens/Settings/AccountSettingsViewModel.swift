@@ -17,6 +17,8 @@ final class AccountSettingsViewModel: ObservableObject {
     let ownStatus: OwnStatusModel
     /// Who sees our profile (`vcard visibility`); nil until read, or offline.
     @Published private(set) var visibility: ProfileVisibility?
+    /// Whether the folders are one list with the account's; nil until read.
+    @Published private(set) var syncsFolders: Bool?
     @Published var websocketURL = ""
     @Published private(set) var savedWebsocketURL = ""
     @Published private(set) var isWorking = false
@@ -167,14 +169,32 @@ final class AccountSettingsViewModel: ObservableObject {
         }
     }
 
+    func setSyncsFolders(_ isOn: Bool) async {
+        syncsFolders = isOn
+        await perform(requireOnline: false) { runtime in
+            try await runtime.setFoldersSync(self.bareJID, on: isOn)
+        }
+        readSyncsFolders()
+    }
+
+    fileprivate func readSyncsFolders() {
+        guard let sync = try? appEnv.api().sync, sync.hasReadFolders else { return }
+        syncsFolders = sync.foldersApart(bareJID.rawValue) == nil
+    }
+
+    /// the folders here that only this account has
+    func foldersToRemove() async -> Int {
+        await (try? appEnv.xmppRuntime())?.foldersOnly(of: bareJID) ?? 0
+    }
+
     /// Forget the account and its local cache; the server keeps it.
-    func removeAccountLocally() async -> Bool {
+    func removeAccountLocally(takingFolders: Bool = false) async -> Bool {
         guard !isWorking, let account else { return false }
         isWorking = true
         defer { isWorking = false }
 
         do {
-            try await appEnv.removeAccountLocally(account)
+            try await appEnv.removeAccountLocally(account, takingFolders: takingFolders)
             return true
         } catch {
             errorMessage = XMPPError.from(error).message
@@ -225,7 +245,9 @@ private extension AccountSettingsViewModel {
             }
             savedWebsocketURL = account.websocketURL
             connection = await runtime.state(for: bareJID)
+            try? await runtime.api.readFolders()
             guard generation == loadGeneration else { return }
+            readSyncsFolders()
 
             guard account.enabled else {
                 clearRuntimeState()

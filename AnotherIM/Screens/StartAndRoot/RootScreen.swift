@@ -31,26 +31,32 @@ struct RootScreen: View {
             // closed by its own buttons only (Later among them): a write
             // of nil here also comes as one question gives way to the next.
             .sharedSheet(item: Binding(
-                get: { env.rootState == .main && env.pendingCertificate == nil ? env.pendingOMEMOPrompt : nil },
+                get: { env.rootState == .main && env.pendingCertificate == nil && env.folderSyncQuestion == nil ? env.pendingOMEMOPrompt : nil },
                 set: { _ in }
-            )) { prompt in
+            ), onDismiss: askFolderSync) { prompt in
                 OMEMOPromptSheet(prompt: prompt)
                     .environmentObject(env)
             }
             .modifier(OwnVerifySheetHost(
                 verify: env.ownVerify,
-                isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil
+                isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil && env.folderSyncQuestion == nil,
+                onDismiss: askFolderSync
             ))
+            .modifier(FolderSyncQuestion(env: env))
         // Never over the lock screen: a store a background wake opened can
         // connect while the PIN screen is up, and the question (trust, or
         // ignore for a week) is the person's after the PIN. It stays queued.
         .sharedSheet(item: Binding(
             get: { showsCertificatePrompt ? env.pendingCertificate : nil },
             set: { if $0 == nil, showsCertificatePrompt { env.dismissPendingCertificate() } }
-        )) { certificate in
+        ), onDismiss: askFolderSync) { certificate in
             CertificatePromptSheet(certificate: certificate)
                 .environmentObject(env)
         }
+    }
+
+    private func askFolderSync() {
+        Task { await env.askFolderSync() }
     }
 
     /// The welcome card (a sign-in's server) and the tabs ask about a certificate; the PIN screens do not.

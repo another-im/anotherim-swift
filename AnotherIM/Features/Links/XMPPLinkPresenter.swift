@@ -256,6 +256,7 @@ struct XMPPLinkPresenter: ViewModifier {
             Task { @MainActor in
                 do {
                     _ = try await env.loginFromUri(uri)
+                    await env.askFolderSync()
                 } catch {
                     showProblem(XMPPError.from(error).message)
                 }
@@ -294,12 +295,12 @@ struct XMPPLinkPresenter: ViewModifier {
             }
 
         case .main:
-            router.showScreen(.sheet) { sheetRouter in
+            router.showScreen(.sheet, onDismiss: { Task { await env.askFolderSync() } }, destination: { sheetRouter in
                 RegistrationScreen(viewModel: registration, signIn: signIn) { _ in
                     sheetRouter.dismissScreen()
                 }
                 .environmentObject(env)
-            }
+            })
         }
     }
 

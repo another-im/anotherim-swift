@@ -214,7 +214,7 @@ final class ListsShotsTests: XCTestCase {
     // MARK: - Drawing
 
     /// an environment whose backend answers `answer`'s frames, the account's own first
-    private func environment(_ answer: @escaping @Sendable (FakeTransport.SentFrame) -> JSONValue?) async throws -> AppEnvironment {
+    private func environment(root: RootState = .loading, _ answer: @escaping @Sendable (FakeTransport.SentFrame) -> JSONValue?) async throws -> AppEnvironment {
         let account = account
         let transport = FakeTransport()
         self.transport = transport
@@ -228,13 +228,13 @@ final class ListsShotsTests: XCTestCase {
             default: return .null
             }
         }
-        let env = AppEnvironment.makeForTesting(transport: transport)
+        let env = AppEnvironment.makeForTesting(transport: transport, rootState: root)
         try await env.xmppRuntime().start()
         return env
     }
 
     /// light, dark, and light at the largest text
-    private func shoot(_ name: String, env: AppEnvironment, width: CGFloat = 402, prepare: (UIWindow) -> Void = { _ in }, @ViewBuilder _ screen: @escaping () -> some View) throws {
+    private func shoot(_ name: String, env: AppEnvironment, width: CGFloat = 402, height: CGFloat = 874, prepare: (UIWindow) -> Void = { _ in }, @ViewBuilder _ screen: @escaping () -> some View) throws {
         for (suffix, style, size) in [
             ("light", UIUserInterfaceStyle.light, DynamicTypeSize.large),
             ("dark", .dark, .large),
@@ -246,7 +246,7 @@ final class ListsShotsTests: XCTestCase {
                 .environment(\.dynamicTypeSize, size)
             let host = UIHostingController(rootView: root)
             host.overrideUserInterfaceStyle = style
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 874))
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
             window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
             window.rootViewController = host
             window.makeKeyAndVisible()
@@ -308,34 +308,36 @@ extension ListsShotsTests {
         }
     }
 
-    /// two accounts: a folder synced to one, a folder on this device only, the list's note
-    func testTheFoldersOfTwoAccounts() async throws {
-        let other = "work@company.example"
-        let store = FakeSyncStore([TackyAPI.workspacesKey: #"""
-        {"workspaces":[{"id":"a","name":"Telegram","ts":1,"filter":{"domains":["telegram.example.org"],"accounts":["me@example.org"]}},\#
-        {"id":"b","name":"Close ones","ts":1,"filter":{"chats":["ann@example.org","boss@company.example"],"chat_accounts":{\#
-        "ann@example.org":["me@example.org"],"boss@company.example":["work@company.example"]}}}]}
-        """#])
+    /// the question on a new account, the account page's switch, on and off, and the sign-out's tick
+    func testTheFoldersAccounts() async throws {
         let account = account
-        let ann = JSONValue.array([["jid": "ann@example.org", "name": "Ann", "last_activity": 9], ["jid": "7@telegram.example.org", "name": "Pavel", "last_activity": 8]])
-        let boss = JSONValue.array([["jid": "boss@company.example", "name": "The boss", "last_activity": 7]])
-        let env = try await environment { frame in
-            if let reply = store.reply(frame) { return reply }
-            return switch "\(frame.module) \(frame.method)" {
-            case "account list": [.string(account), .string(other)]
-            case "account get": ["jid": frame.args["acc"], "enabled": true]
-            case "chatlist get": frame.args["acc"].stringValue == other ? boss : ann
-            default: nil
-            }
+        let env = try await environment(root: .main) { frame in
+            "\(frame.module) \(frame.method)" == "setting get" ? "" : nil
         }
-        let model = ChatsListViewModel(appEnv: env)
-        await model.activate()
-        transport.emit("sync", "Synced", ["acc": .string(account)])
-        await waitUntil { await MainActor.run { model.folderAccounts.count == 2 && model.ownFolders.count == 2 } }
-        try shoot("folder-scope-list", env: env) { ChatFoldersList(viewModel: model) }
-        for (name, id) in [("account", "a"), ("device", "b")] {
-            let folder = try XCTUnwrap(model.ownFolders.first { $0.id == id })
-            try shoot("folder-scope-\(name)", env: env) { ChatFolderEditor(viewModel: model, folder: folder) }
+        let records = try await env.reloadAccounts()
+        let record = try XCTUnwrap(records.first)
+        let page = AccountSettingsViewModel(appEnv: env, account: record)
+        await page.activate()
+        for isOn in [true, false] {
+            await page.setSyncsFolders(isOn)
+            try shoot("folder-sync-\(isOn ? "on" : "off")", env: env, height: 1500) { AccountSettingsScreen(viewModel: page) }
+        }
+        try shoot("folder-sign-out", env: env) { AccountRemovalSheet(folders: .init(count: 2)) { _ in } }
+
+        try await env.api().setFoldersApart(account, .asked)
+        await env.askFolderSync()
+        XCTAssertEqual(env.folderSyncQuestion, record.bareJID)
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            window.overrideUserInterfaceStyle = style
+            window.rootViewController = UIHostingController(rootView: Color(.systemGroupedBackground).ignoresSafeArea().modifier(FolderSyncQuestion(env: env)))
+            window.makeKeyAndVisible()
+            try await Task.sleep(for: .seconds(1.5))
+            XCTAssertNotNil(window.rootViewController?.presentedViewController)
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+            try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("folder-question-\(suffix).png"))
+            window.isHidden = true
         }
     }
 

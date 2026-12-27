@@ -313,8 +313,9 @@ actor XMPPRuntime {
         }
         let before = Set(try await api.accountList().map { $0.lowercased() })
         let stream = events()
-        let jidText = try await api.accountAddFromUri(uri)
-        let jid = try BareJID(jidText)
+        let jid = try await holdingFolders(of: Self.accountInLoginUri(uri), known: before) {
+            try BareJID(try await api.accountAddFromUri(uri))
+        }
         let created = !before.contains(jid.rawValue.lowercased())
         await api.accountEnable(jid.rawValue)
         do {
@@ -467,6 +468,7 @@ extension XMPPRuntime {
     /// sign-in's provider screen): what is left empty, the backend finds
     /// from the domain.
     func addAccount(_ jid: BareJID, password: String, endpoint: AccountEndpoint) async {
+        try? await api.holdFolders(jid.rawValue)
         await api.accountAdd(
             jid.rawValue,
             password: password,
@@ -513,7 +515,9 @@ extension XMPPRuntime {
     /// does, removing the account again on a failure.
     func loginWithOAuth(_ jid: BareJID, callback: URL, timeout: Duration = .seconds(45)) async throws -> BareJID {
         let stream = events()
-        let added = try BareJID(try await api.accountOAuthFinish(jid.rawValue, url: callback.absoluteString))
+        let added = try await holdingFolders(of: jid) {
+            try BareJID(try await api.accountOAuthFinish(jid.rawValue, url: callback.absoluteString))
+        }
         do {
             try await waitForConnection(added, stream: stream, timeout: timeout)
         } catch {
@@ -521,6 +525,22 @@ extension XMPPRuntime {
             throw error
         }
         return added
+    }
+
+    /// `add` with the folders held from the account it is to add, and from the one it did.
+    private func holdingFolders(of named: BareJID?, known: Set<String> = [], _ add: () async throws -> BareJID) async throws -> BareJID {
+        if let named { try? await api.holdFolders(named.rawValue) }
+        do {
+            let added = try await add()
+            if added != named {
+                if let named { await api.setFoldersApart(named.rawValue, nil) }
+                if !known.contains(added.rawValue.lowercased()) { try? await api.holdFolders(added.rawValue) }
+            }
+            return added
+        } catch {
+            if let named { await api.setFoldersApart(named.rawValue, nil) }
+            throw error
+        }
     }
 }
 

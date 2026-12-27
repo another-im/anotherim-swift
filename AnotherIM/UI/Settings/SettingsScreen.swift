@@ -207,10 +207,10 @@ private extension SettingsScreen {
 
     /// the sign-in as a sheet (web's add-account sheet), closing by itself once the account connected
     func showAddAccount() {
-        router.showScreen(.sheet) { _ in
+        router.showScreen(.sheet, onDismiss: { Task { await env.askFolderSync() } }, destination: { _ in
             SignInScreen(model: SignInModel(env: env, context: .addAccount))
                 .environmentObject(env)
-        }
+        })
     }
 
     func openURL(_ value: String) {

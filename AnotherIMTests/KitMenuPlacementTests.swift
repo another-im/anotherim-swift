@@ -28,4 +28,41 @@ final class KitMenuPlacementTests: XCTestCase {
         let place = KitMenuPlacement.place(source: past, panel: panel, in: bounds, trailing: true)
         XCTAssertEqual(place, .init(sourceShift: -324, panelOrigin: CGPoint(x: 130, y: 500)))
     }
+
+    private let bar = CGSize(width: 324, height: 52)
+
+    /// the reactions stand right over the message, the panel under it or, at the foot, over them; the message by the
+    /// top goes down for them
+    func testTheBarStandsOnTheMessageWhereverThePanelIs() {
+        func place(_ y: CGFloat) -> KitMenuPlacement.Result {
+            KitMenuPlacement.place(source: CGRect(x: 12, y: y, width: 280, height: 60), panel: panel, bar: bar, in: bounds, trailing: false)
+        }
+        XCTAssertEqual(place(300), .init(sourceShift: 0, panelOrigin: CGPoint(x: 12, y: 368), barOrigin: CGPoint(x: 12, y: 240)))
+        XCTAssertEqual(place(70), .init(sourceShift: 50, panelOrigin: CGPoint(x: 12, y: 188), barOrigin: CGPoint(x: 12, y: 60)))
+        XCTAssertEqual(place(700), .init(sourceShift: 0, panelOrigin: CGPoint(x: 12, y: 332), barOrigin: CGPoint(x: 12, y: 640)))
+    }
+
+    /// a message taller than the room: the reactions at the top, the message under them, the panel under it all
+    func testATallMessageStandsUnderItsBarAndThePanelUnderIt() {
+        let tall = CGRect(x: 12, y: -200, width: 280, height: 900)
+        let place = KitMenuPlacement.place(source: tall, panel: panel, bar: bar, in: bounds, trailing: false)
+        XCTAssertEqual(place, .init(sourceShift: 320, panelOrigin: CGPoint(x: 12, y: 1028), barOrigin: CGPoint(x: 12, y: 60)))
+    }
+
+    /// the reactions opened over a message: the message moves only when they do not fit over it
+    func testTheOpenBarMovesTheMessageOnlyWhenItMust() {
+        let open = CGSize(width: 324, height: 380)
+        let low = KitMenuPlacement.place(source: CGRect(x: 12, y: 600, width: 280, height: 60), panel: .zero, bar: open, in: bounds, trailing: false)
+        XCTAssertEqual(low.sourceShift, 0)
+        XCTAssertEqual(low.barOrigin, CGPoint(x: 12, y: 212))
+        let high = KitMenuPlacement.place(source: CGRect(x: 12, y: 300, width: 280, height: 60), panel: .zero, bar: open, in: bounds, trailing: false)
+        XCTAssertEqual(high.sourceShift, 148)
+        XCTAssertEqual(high.barOrigin, CGPoint(x: 12, y: 60))
+    }
+
+    /// at the pointer the reactions head the panel, one block kept in the window
+    func testAtThePointerTheBarHeadsThePanel() {
+        let place = KitMenuPlacement.place(pointer: CGPoint(x: 390, y: 700), panel: panel, bar: bar, in: bounds)
+        XCTAssertEqual(place, .init(sourceShift: 0, panelOrigin: CGPoint(x: 66, y: 400), barOrigin: CGPoint(x: 66, y: 340)))
+    }
 }

@@ -5,7 +5,7 @@ import UIKit
 
 extension ChatMessageRow {
     /// The message's own menu (style guide 4в8), built only when it opens, in anotherim-js's order (chat-actions.ts):
-    /// the reactions; Reply, Forward…, Edit, Copy, Pin, Select; the files; the rare ones; Delete; our message's views
+    /// the reactions, a piece of their own over the message; Reply, Forward…, Edit, Copy, Pin, Select; the files; the rare ones; Delete; our message's views
     /// last. Each group only where it applies.
     var menuEntries: [KitMenuEntry] {
         if isOwn, message.isFailed, !message.retracted { return failedEntries }
@@ -13,8 +13,7 @@ extension ChatMessageRow {
         if canReact {
             let mine = Set($container.reactionKinds.filter(\.mine).map(\.emoji))
             let preferences = emoji ?? EmojiPreferences { nil }
-            entries.append(.custom("reactions", AnyView(ChatMenuReactions(mine: mine, preferences: preferences, onReact: onReact))))
-            entries.append(.separator("head"))
+            entries.append(.bar("reactions", AnyView(ChatMenuReactions(mine: mine, preferences: preferences, onReact: onReact))))
         }
         if canReply {
             entries.append(item("reply", String(localized: .chatMessageActionsReply), "arrowshape.turn.up.left", onReply))
@@ -194,8 +193,9 @@ extension ChatMessageRow {
 
 // MARK: - Custom lines
 
-/// The menu's first line: the quick reactions, ours marked, and a triangle down, which opens every emoji under them in
-/// the menu itself, the actions making way (`ChatReactionPicker`), and turned up gives them back; a pick closes the menu.
+/// The menu's bar over the message (`KitMenuBar`): the quick reactions, ours marked, and a triangle down, which opens
+/// every emoji under them in the bar itself, the actions making way (`ChatReactionPicker`), and turned up gives them
+/// back; a pick closes the menu.
 struct ChatMenuReactions: View {
     let mine: Set<String>
     let preferences: EmojiPreferences
@@ -203,15 +203,20 @@ struct ChatMenuReactions: View {
 
     @Environment(\.kitMenuDismiss) private var dismiss
     @Environment(\.kitMenuExpand) private var expand
+    @ScaledMetric(relativeTo: .title2) private var place = SharedStyle.Size.hitTarget
 
     var body: some View {
         VStack(spacing: 0) {
             quick
+                // seven across a phone: a larger emoji is cut
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .padding(.vertical, SharedStyle.Space.x4)
             if expand.isExpanded {
                 ChatReactionPicker(preferences: preferences, mine: mine, onPick: pick)
                     .transition(.opacity)
             }
         }
+        .frame(maxWidth: max(SharedStyle.Size.menuWidth, place * CGFloat(ChatReactionPicker.columns) + 2 * SharedStyle.Space.x8))
     }
 
     /// a pick, quick or from the full list, closes the menu and reacts as the row does (`viewModel.react`)

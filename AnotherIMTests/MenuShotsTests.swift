@@ -4,7 +4,7 @@ import XCTest
 @testable import AnotherIM
 
 /// The own menus where the room is short, drawn into PNGs for the eye: a chat row's at the list's foot behind the
-/// floating bar; light, dark and at the largest text. Only with MENU_SHOTS_DIR set (TEST_RUNNER_MENU_SHOTS_DIR for
+/// floating bar; a message's, its reactions apart, wherever the message stands; light, dark and at the largest text. Only with MENU_SHOTS_DIR set (TEST_RUNNER_MENU_SHOTS_DIR for
 /// xcodebuild).
 @MainActor
 final class MenuShotsTests: XCTestCase {
@@ -52,7 +52,86 @@ final class MenuShotsTests: XCTestCase {
         }
     }
 
+    private struct Shot {
+        let name: String
+        let body: String
+        var own = false
+        /// from the top, or from the foot when negative
+        let y: CGFloat
+    }
+
+    /// the reactions over the message and the actions by it, closed and opened, wherever the message stands
+    func testTheMessageMenu() async throws {
+        let long = String(repeating: "The gate code changed, it is 4512 now, and the lift is out until Thursday. ", count: 16)
+        let shots = [
+            Shot(name: "top", body: "The gate code changed, it is 4512 now", y: 64),
+            Shot(name: "middle", body: "The gate code changed, it is 4512 now", y: 330),
+            Shot(name: "foot", body: "On my way", own: true, y: -130),
+            Shot(name: "tall", body: long, y: -100),
+            Shot(name: "tall-own", body: String(long.prefix(500)), own: true, y: 200)
+        ]
+        for shot in shots {
+            for opened in [false, true] {
+                let name = "message-\(shot.name)" + (opened ? "-open" : "")
+                try await message(name + "-light", shot, opened: opened)
+                guard ["middle", "foot"].contains(shot.name) else { continue }
+                try await message(name + "-dark", shot, opened: opened, style: .dark)
+                try await message(name + "-largest", shot, opened: opened, size: .accessibility5)
+                try await message(name + "-keyboard", shot, opened: opened, keyboard: 302)
+            }
+        }
+        for opened in [false, true] {
+            let name = opened ? "-open" : ""
+            try await message("wide-pointer" + name, shots[1], opened: opened, frame: CGSize(width: 1000, height: 700), pointer: CGPoint(x: 520, y: 340))
+            try await message("wide-corner" + name, shots[1], opened: opened, frame: CGSize(width: 1000, height: 700), pointer: CGPoint(x: 960, y: 660))
+            try await message("wide-hold" + name, shots[2], opened: opened, frame: CGSize(width: 1000, height: 700))
+        }
+    }
+
     // MARK: - Drawing
+
+    private func message(
+        _ name: String, _ shot: Shot, opened: Bool, style: UIUserInterfaceStyle = .light,
+        size: DynamicTypeSize = .large, keyboard: CGFloat = 0, frame: CGSize? = nil, pointer: CGPoint? = nil
+    ) async throws {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let message = TackyMessage([
+            "timestamp": 1_000_000, "is_outgoing": .bool(shot.own), "jid": "lena@example.org",
+            "from_jid": .string(shot.own ? account : "lena@example.org"), "id": "m1", "server_status": "sent",
+            "content": ["type": "text", "body": .string(shot.body)]
+        ])
+        guard case .message(let container) = try XCTUnwrap(ChatScreenLayout.buildItems([message]).last) else { return XCTFail("no message row") }
+        let row = ChatMessageRow(
+            avatars: env.avatars, owner: try BareJID(account), chat: try BareJID("lena@example.org"), container: container,
+            canRetry: false, canReply: true, canReact: true, canEdit: shot.own, canRetract: true, canForward: true,
+            allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
+            onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+        )
+        let bubble = row.bubble.environmentObject(env).environmentObject(env.avatars).environment(\.dynamicTypeSize, size)
+        let window = try show(AnyView(EmptyView()), style: style)
+        if let frame { window.frame.size = frame }
+        let width = window.bounds.width
+        let fits = UIHostingController(rootView: bubble).sizeThatFits(in: CGSize(width: min(width - 60, 420), height: .infinity))
+        let foot = window.bounds.maxY - keyboard
+        let source = CGRect(origin: CGPoint(x: shot.own ? width - 12 - fits.width : 12, y: shot.y < 0 ? foot + shot.y - fits.height : shot.y), size: fits)
+        let host = UIHostingController(rootView: ZStack(alignment: .topLeading) {
+            SharedStyle.Colors.ChatBackground.base.ignoresSafeArea()
+            // the chat's own bubble, which the pointer's menu leaves where it is
+            if pointer != nil {
+                bubble.frame(width: fits.width, height: fits.height).offset(x: source.minX, y: source.minY).ignoresSafeArea()
+            }
+            KitLiftOverlay(
+                source: source, trailing: shot.own, pointer: pointer, opened: opened ? "bar.reactions" : nil,
+                entries: row.menuEntries, onDismiss: {}, lifted: { bubble }
+            )
+            .environment(\.dynamicTypeSize, size)
+        })
+        host.additionalSafeAreaInsets.bottom = keyboard
+        window.rootViewController = host
+        try await Task.sleep(for: .seconds(2.5))
+        try draw(name, window: window)
+        window.isHidden = true
+    }
 
     private func show(_ root: AnyView, style: UIUserInterfaceStyle) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -69,8 +148,8 @@ final class MenuShotsTests: XCTestCase {
             .filter { !$0.isHidden }.sorted { $0.windowLevel < $1.windowLevel }
     }
 
-    private func draw(_ name: String) throws {
-        let windows = Self.windows
+    private func draw(_ name: String, window: UIWindow? = nil) throws {
+        let windows = window.map { [$0] } ?? Self.windows
         let bounds = try XCTUnwrap(windows.first).bounds
         let image = UIGraphicsImageRenderer(bounds: bounds).image { _ in
             windows.forEach { $0.drawHierarchy(in: bounds, afterScreenUpdates: true) }

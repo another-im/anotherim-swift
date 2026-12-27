@@ -651,6 +651,7 @@ private extension ChatScreen {
                     systemImage: padlock.systemImage,
                     label: padlock.label,
                     tint: padlock.tint ?? SharedStyle.Colors.Elements.active,
+                    hasHoldMenu: true,
                     action: showEncryptionDetails
                 )
                 .kitHoldMenu { encryptionChoice }

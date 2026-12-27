@@ -24,6 +24,11 @@ final class KitMenuCover {
     func open(_ content: some View, environment: EnvironmentValues, in window: UIWindow?, onClosed: @escaping () -> Void) {
         guard cover == nil, let below = window ?? Self.keyWindow, let scene = below.windowScene else { return }
         let keys = KitMenuKeys()
+        var environment = environment
+        if let full = environment.kitFullTypeSize {
+            environment.dynamicTypeSize = full
+            environment.kitFullTypeSize = nil
+        }
         let controller = KitMenuHost(rootView: AnyView(content.environment(keys).environment(\.self, environment)), keys: keys)
         controller.view.backgroundColor = .clear
         let typing = KitScreenKeyboard.cover(of: below)

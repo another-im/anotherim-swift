@@ -60,6 +60,13 @@ struct ChatFolderRules: Equatable {
         filter.objectValue.allSatisfy { !TackyWorkspaces.ruleKeys.contains($0.key) }
     }
 
+    /// the domain of a folder with no other rule than that one
+    var onlyDomain: String? {
+        guard shown.count == 1, case .domain(let domain)? = shown.first else { return nil }
+        let rules = filter.objectValue.filter { TackyWorkspaces.ruleKeys.contains($0.key) && !$0.value.isNull }
+        return rules.count == 1 ? domain : nil
+    }
+
     /// what an older version chose chats by, in its own words
     var older: String? {
         let words = olderKeysHeld.map { key in

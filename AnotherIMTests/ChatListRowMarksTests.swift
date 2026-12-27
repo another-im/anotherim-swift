@@ -87,6 +87,16 @@ final class ChatListRowMarksTests: XCTestCase {
         }
     }
 
+    /// asked for a secret chat: as high as a row with a message, at the default size
+    func testARowAskingForASecretChatIsAsHighAsTheOthers() throws {
+        func height(_ fields: [String: JSONValue]) throws -> CGFloat {
+            try UIHostingController(rootView: row(fields).dynamicTypeSize(TextScale.shared.dynamicTypeSize))
+                .sizeThatFits(in: CGSize(width: 393, height: CGFloat.greatestFiniteMagnitude)).height
+        }
+        let plain = try height(["last_message": ["timestamp": 1_700_000_000_000_000, "body": "hi"]])
+        XCTAssertEqual(try height(["jid": "ann@example.org/phone", "kind": "secret", "peer": "ann@example.org", "otr_state": "pending"]), plain)
+    }
+
     /// the largest text the app sets: a row is no higher than a name's line and two of the message, as it is under it
     func testARowAtTheLargestTextIsAsHighAsItsLines() throws {
         TextScale.shared.setStep(TextScale.steps[TextScale.steps.count - 1])

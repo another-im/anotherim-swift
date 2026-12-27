@@ -59,7 +59,7 @@ struct ChatListName: View {
 
     private struct Mark: Identifiable {
         let id: String
-        let symbol: String
+        let image: Image
         let font: Font
         let color: Color
         let label: String
@@ -78,10 +78,10 @@ struct ChatListName: View {
     private var marks: [Mark] {
         var marks: [Mark] = []
         if let network {
-            marks.append(Mark(id: "network", symbol: network.symbol, font: SharedStyle.Fonts.footnote, color: network.ink, label: label(network)))
+            marks.append(Mark(id: "network", image: network.image, font: SharedStyle.Fonts.footnote, color: network.ink, label: label(network)))
         }
         if isSecret {
-            marks.append(Mark(id: "secret", symbol: "lock.fill", font: SharedStyle.Fonts.caption2, color: SharedStyle.Colors.Status.green, label: SecretWords.title))
+            marks.append(Mark(id: "secret", image: Image(systemName: "lock.fill"), font: SharedStyle.Fonts.caption2, color: SharedStyle.Colors.Status.secret, label: SecretWords.title))
         }
         return marks
     }
@@ -119,7 +119,7 @@ struct ChatListName: View {
                 .accessibilityLabel((marks.map(\.label) + [name]).joined(separator: ", "))
             HStack(alignment: .firstTextBaseline, spacing: ChatListMarkSlot.gap) {
                 ForEach(marks) { mark in
-                    Image(systemName: mark.symbol)
+                    mark.image
                         .font(mark.font)
                         .foregroundStyle(markColor ?? mark.color)
                         .frame(width: ChatListMarkSlot.width)

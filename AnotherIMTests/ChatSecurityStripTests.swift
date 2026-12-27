@@ -17,6 +17,13 @@ final class ChatSecurityStripTests: XCTestCase {
         XCTAssertEqual(strip(.loading).text, "Encryption state is loading…")
     }
 
+    func testEncryptionOffIsOneColourInTheStripAndTheLock() {
+        XCTAssertEqual(strip(.disabled).color, ChatHeaderPadlock.off.tint)
+        XCTAssertEqual(strip(.noDevices).color, SharedStyle.Colors.Status.red)
+        XCTAssertEqual(strip(.review).color, SharedStyle.Colors.Status.orange)
+        XCTAssertEqual(strip(.loading).color, SharedStyle.Colors.Status.yellow)
+    }
+
     func testItIsOneLineThinnerThanAFinger() {
         let line = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).lineHeight
         for state in [ChatSecurityState.disabled, .noDevices, .review, .loading] {

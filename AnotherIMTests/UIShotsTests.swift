@@ -200,7 +200,7 @@ final class UIShotsTests: XCTestCase {
         return .object(fields)
     }
 
-    private nonisolated static let networks = ["telegram", "matrix", "whatsapp", "slack", "irc", "sms", "smtp"]
+    private nonisolated static let networks = ["telegram", "matrix", "whatsapp", "signal", "discord", "messenger", "slack", "skype", "irc", "sms", "smtp", "other"]
 
     /// the gateways `<network>.example.org`, as the account's server lists them
     private static func learnNetworks(_ owner: BareJID) async throws {
@@ -263,6 +263,8 @@ final class UIShotsTests: XCTestCase {
             room("pinned@rooms.example.org", "Pinned group", message("on a tinted ground"), ["pinned": 1]),
             row("open@telegram.example.org", "Open in the wide window", sent("read", server: "sent", remote: "read"), ["presence": "available"]),
             row("mira@another.im/phone", "Mira", .null, ["kind": "secret", "peer": "mira@another.im", "otr_state": "encrypted", "presence": "available"]),
+            row("mira@telegram.example.org/phone", "Mira on Telegram, OTR", .null, ["kind": "secret", "peer": "mira@telegram.example.org", "otr_state": "encrypted"]),
+            row("911+e2e-7@telegram.example.org", "Reed, Telegram secret", message("the norm is eaten"), ["kind": "mtproto"]),
             row("stranger@telegram.example.org", "A stranger behind a gateway", message("hello"), ["name_source": "carried"]),
             row("long@telegram.example.org", "Constantin Zabolotsky-Vetrov of the long name", message("The documents are sent"))
         ]

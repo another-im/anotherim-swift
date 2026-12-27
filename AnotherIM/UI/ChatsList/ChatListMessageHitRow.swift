@@ -8,6 +8,7 @@ struct ChatListMessageHitRow: View {
     let hit: ChatListMessageHit
     let chatName: String
     let isRoom: Bool
+    var isChannel = false
     let query: String
     let today: Date
     let onOpen: () -> Void
@@ -15,10 +16,10 @@ struct ChatListMessageHitRow: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: SharedStyle.Space.x12) {
-                ChatListAvatar(avatars: avatars, peer: peer, account: hit.owner, name: chatName, seed: hit.chatJID, isRoom: isRoom)
+                ChatListAvatar(avatars: avatars, peer: peer, account: hit.owner, name: chatName, seed: hit.chatJID, isRoom: isRoom, isChannel: isChannel)
                 ChatListColumn {
                     HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
-                        ChatListName(avatars: avatars, name: chatName, peer: peer, account: hit.owner, isRoom: isRoom)
+                        ChatListName(avatars: avatars, name: chatName, peer: peer, account: hit.owner, isRoom: isRoom, isChannel: isChannel)
                         if !SharedStyle.ChatList.isLargeText {
                             Spacer(minLength: SharedStyle.Space.x8)
                             date

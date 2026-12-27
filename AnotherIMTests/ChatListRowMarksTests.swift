@@ -31,6 +31,21 @@ final class ChatListRowMarksTests: XCTestCase {
         XCTAssertFalse(try row([:]).entry.isChannel)
     }
 
+    /// a message found in a channel is drawn with the channel's mark, not the group's
+    func testAFoundMessagesChannelHasItsMark() throws {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let message = TackyMessage(["id": "m1", "timestamp": 1_700_000_000_000_000, "content": ["type": "text", "body": "the bridge is closed"]])
+        let hit = try ChatListMessageHit(owner: BareJID("me@example.net"), chatJID: "news@rooms.example.org?join", message: message)
+        func drawn(isChannel: Bool) throws -> Data {
+            let row = ChatListMessageHitRow(
+                avatars: env.avatars, hit: hit, chatName: "News", isRoom: true, isChannel: isChannel, query: "bridge", today: .distantPast, onOpen: {}
+            )
+            return try XCTUnwrap(ImageRenderer(content: row.frame(width: 393)).uiImage?.pngData())
+        }
+        XCTAssertEqual(try drawn(isChannel: true), try drawn(isChannel: true))
+        XCTAssertNotEqual(try drawn(isChannel: true), try drawn(isChannel: false))
+    }
+
     /// at every size, a name one word short of its line's end: the mark pushes it over, the row stays as high
     func testTheNetworksMarkLeavesTheRowAsHigh() async throws {
         let api: TackyAPI

@@ -248,6 +248,7 @@ struct ChatsListScreen: View {
                         hit: hit,
                         chatName: chat.name,
                         isRoom: isRoom,
+                        isChannel: chat.entry?.isChannel ?? false,
                         query: viewModel.searchString,
                         today: today,
                         onOpen: { open(hit, entry: chat.entry, name: chat.name, isRoom: isRoom) }

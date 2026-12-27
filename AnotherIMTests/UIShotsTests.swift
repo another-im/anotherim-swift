@@ -28,9 +28,9 @@ final class UIShotsTests: XCTestCase {
         let owner = try BareJID("me@shots.example.org")
         try await Self.learnNetworks(owner)
         let items = Self.chatRows().map { ChatListItem(owner: owner, entry: $0) }
-        let hits = items.filter { ["book@telegram.example.org?join", "lena@matrix.example.org"].contains($0.entry.jid) }
+        let hits = items.filter { ["book@telegram.example.org?join", "news@telegram.example.org?join", "lena@matrix.example.org"].contains($0.entry.jid) }
             .compactMap { item in item.entry.lastMessage.map { ChatListMessageHit(owner: owner, chatJID: item.entry.jid, message: $0) } }
-        XCTAssertEqual(hits.count, 2)
+        XCTAssertEqual(hits.count, 3)
         func list(_ items: [ChatListItem]) -> some View {
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -46,8 +46,8 @@ final class UIShotsTests: XCTestCase {
                     }
                     ForEach(hits) { hit in
                         ChatListMessageHitRow(
-                            avatars: env.avatars, hit: hit, chatName: "Found", isRoom: hit.chatJID.hasSuffix("?join"), query: "read",
-                            today: ChatsListScreen.startOfToday, onOpen: {}
+                            avatars: env.avatars, hit: hit, chatName: "Found", isRoom: hit.chatJID.hasSuffix("?join"),
+                            isChannel: hit.chatJID.hasPrefix("news"), query: "read", today: ChatsListScreen.startOfToday, onOpen: {}
                         )
                     }
                     Muc2HeadRow(

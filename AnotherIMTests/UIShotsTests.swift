@@ -251,6 +251,8 @@ final class UIShotsTests: XCTestCase {
             room("team@conference.another.im", "another.im team", message("tomorrow at ten", extra: ["nick": "Ann"]), ["unread": 12, "unread_mentions": 1, "muted": true, "notify": "mentions"]),
             room("edited@conference.another.im", "Edited", message("the build", extra: ["nick": "Ann"]), ["unread": 5, "unread_mentions": 3, "unread_again": 1, "notify": "all"]),
             room("book@telegram.example.org", "Book club", message("who has read it?", extra: ["nick": "Mira"]), ["unread": 18, "muted": true, "notify": "none"]),
+            room("news@telegram.example.org", "News of the city", message("The bridge is closed until Monday"), ["channel": true, "unread": 4]),
+            room("releases@rooms.example.org", "Releases", message("1.9 is out"), ["channel": true]),
             room("joining@rooms.example.org", "Joining", message("hello"), ["room_state": "joining"]),
             room("off@rooms.example.org", "Disconnected", message("hello"), ["room_state": "disconnected"]),
             room("error@rooms.example.org", "Refused", message("hello"), ["room_state": "error"])

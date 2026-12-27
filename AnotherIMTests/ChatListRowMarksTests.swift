@@ -22,6 +22,15 @@ final class ChatListRowMarksTests: XCTestCase {
         XCTAssertNil(try row(["presence": "available", "kind": "muc"]).shownPresence, "a group has its own mark there")
     }
 
+    /// only a room that says so is a channel, whatever its network
+    func testAChannelIsTheRoomThatSaysSo() throws {
+        XCTAssertTrue(try row(["kind": "muc", "channel": true]).entry.isChannel)
+        XCTAssertTrue(try row(["jid": "news@telegram.example.org?join", "kind": "muc", "channel": "1"]).entry.isChannel)
+        XCTAssertFalse(try row(["kind": "muc", "channel": false]).entry.isChannel)
+        XCTAssertFalse(try row(["jid": "book@telegram.example.org?join", "kind": "muc"]).entry.isChannel)
+        XCTAssertFalse(try row([:]).entry.isChannel)
+    }
+
     /// at every size, a name one word short of its line's end: the mark pushes it over, the row stays as high
     func testTheNetworksMarkLeavesTheRowAsHigh() async throws {
         let api: TackyAPI

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A list row's picture with one mark on its lower right corner: a group's, or a person's presence. The network
+/// A list row's picture with one mark on its lower right corner: a group's, a channel's, or a person's presence. The network
 /// is not on it but before the name (`ChatListName`).
 struct ChatListAvatar: View {
     /// not observed: the picture observes its own pair
@@ -12,6 +12,7 @@ struct ChatListAvatar: View {
     /// the glyph's colour where the chat has no address to draw a picture by
     var seed = ""
     var isRoom = false
+    var isChannel = false
     /// an xmpp show for the dot; nil draws none
     var presence: String?
     /// the row's ground, cutting the mark out of the picture
@@ -21,7 +22,7 @@ struct ChatListAvatar: View {
         picture
             .overlay(alignment: .bottomTrailing) {
                 if isRoom {
-                    KitGroupBadge(ring: ring)
+                    KitGroupBadge(isChannel: isChannel, ring: ring)
                         .offset(x: SharedStyle.Space.x4, y: SharedStyle.Space.x4)
                 }
             }
@@ -46,6 +47,7 @@ struct ChatListName: View {
     let peer: BareJID?
     let account: BareJID
     var isRoom = false
+    var isChannel = false
     var isSecret = false
     var isItalic = false
     /// an address in the name's place, drawn as the line under a name
@@ -67,10 +69,16 @@ struct ChatListName: View {
         asked ?? peer.flatMap { GatewayDomains.shared.knownNetwork(of: $0.rawValue, acc: account.rawValue) }
     }
 
+    private func label(_ network: ChatNetwork) -> String {
+        isChannel
+            ? String(localized: "Network.badge.channel", defaultValue: "\(network.name) channel")
+            : network.label(isRoom: isRoom)
+    }
+
     private var marks: [Mark] {
         var marks: [Mark] = []
         if let network {
-            marks.append(Mark(id: "network", symbol: network.symbol, font: SharedStyle.Fonts.footnote, color: network.ink, label: network.label(isRoom: isRoom)))
+            marks.append(Mark(id: "network", symbol: network.symbol, font: SharedStyle.Fonts.footnote, color: network.ink, label: label(network)))
         }
         if isSecret {
             marks.append(Mark(id: "secret", symbol: "lock.fill", font: SharedStyle.Fonts.caption2, color: SharedStyle.Colors.Status.green, label: SecretWords.title))

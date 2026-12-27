@@ -18,16 +18,29 @@ struct KitCountBadge: View {
     }
 }
 
+/// One sign on a count's ground, as big as a count of one digit at every text size.
+private struct KitMarkBadge: View {
+    let mark: Text
+    let isMuted: Bool
+
+    var body: some View {
+        KitCountBadge(count: 0)
+            .hidden()
+            .overlay {
+                mark
+                    .font(SharedStyle.Fonts.badge)
+                    .foregroundStyle(.white)
+            }
+            .background(isMuted ? SharedStyle.Colors.Elements.inactive : SharedStyle.Colors.Elements.activeFill, in: Capsule())
+    }
+}
+
 /// "@": unread mentions in a group.
 struct KitMentionBadge: View {
     var isMuted = false
 
     var body: some View {
-        Text(verbatim: "@")
-            .font(SharedStyle.Fonts.badge)
-            .foregroundStyle(.white)
-            .frame(width: SharedStyle.Fonts.element(SharedStyle.Size.badge), height: SharedStyle.Fonts.element(SharedStyle.Size.badge))
-            .background(isMuted ? SharedStyle.Colors.Elements.inactive : SharedStyle.Colors.Elements.activeFill, in: Circle())
+        KitMarkBadge(mark: Text(verbatim: "@"), isMuted: isMuted)
             .accessibilityLabel(String(localized: "Kit.badge.mention", defaultValue: "Mentioned"))
     }
 }
@@ -37,11 +50,7 @@ struct KitEditedBadge: View {
     var isMuted = false
 
     var body: some View {
-        Image(systemName: "pencil")
-            .font(SharedStyle.Fonts.badge)
-            .foregroundStyle(.white)
-            .frame(width: SharedStyle.Fonts.element(SharedStyle.Size.badge), height: SharedStyle.Fonts.element(SharedStyle.Size.badge))
-            .background(isMuted ? SharedStyle.Colors.Elements.inactive : SharedStyle.Colors.Elements.activeFill, in: Circle())
+        KitMarkBadge(mark: Text(Image(systemName: "pencil")), isMuted: isMuted)
             .accessibilityLabel(String(localized: "Kit.badge.edited", defaultValue: "A read message was edited"))
     }
 }

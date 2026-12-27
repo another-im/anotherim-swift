@@ -340,7 +340,7 @@ private struct LateComposerHost: View {
 
     var body: some View {
         ChatComposer(
-            isFocused: $model.isFocused, text: $model.text, editText: .constant(""),
+            isFocused: $model.isFocused, text: $model.text,
             isEnabled: model.isEnabled, canAttach: false, allowsFileAttachments: false, autofocusAllowed: true, attachmentLimit: 8,
             tray: ComposerTray(), editingMessage: nil, replyingToMessage: nil, replyAuthorName: { _ in "" },
             onCancelEditing: {}, onCancelReplying: {}, onPickerError: { _ in }, onEdit: { _, _ in true }, onSend: { _, _, _ in true }

@@ -243,17 +243,6 @@
         }
       }
     },
-    "SecretChat.gate.offline" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Nothing can be sent until %@ is back online"
-          }
-        }
-      }
-    },
     "SecretChat.gate.waiting" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -568,7 +557,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ went offline"
+            "value" : "%@ went offline. Your messages may not arrive"
           }
         }
       }

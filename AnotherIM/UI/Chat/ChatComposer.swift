@@ -12,8 +12,6 @@ struct ChatComposer: View {
     @Binding var isFocused: Bool
     /// The chat's draft (NOTIFY.md §3); edits go through the view model's `setDraftText`.
     @Binding var text: String
-    /// the words of an edit, the chat's to keep while the field is closed
-    @Binding var editText: String
     let isEnabled: Bool
     let canAttach: Bool
     /// a secret chat: words and nothing else, so no paperclip and no spoiler
@@ -46,6 +44,7 @@ struct ChatComposer: View {
     /// the sending account's picture inside the field; nil with one account
     var sendAsFace: ChatSendAsFace?
 
+    @State private var editText = ""
     @State private var isSending = false
     @State private var asksSpoiler = false
     @State private var spoilerHint = ""

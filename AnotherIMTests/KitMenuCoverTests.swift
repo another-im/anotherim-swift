@@ -61,6 +61,42 @@ final class KitMenuCoverTests: XCTestCase {
         }
     }
 
+    /// opened as a held message opens it, by the cover and with the opener's own environment
+    func testTheCoverTellsItsMenuOfTheKeyboard() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let place = KitWindowFrame()
+        let opener = UIWindow(windowScene: scene)
+        opener.rootViewController = UIHostingController(rootView: Color.clear.background(KitWindowFrameProbe(frame: place)))
+        opener.makeKeyAndVisible()
+        defer { opener.isHidden = true }
+        try await Task.sleep(for: .seconds(0.5))
+        let cover = KitMenuCover()
+        var closed = false
+        Self.tellKeyboard(CGRect(x: 0, y: opener.bounds.height - 336, width: opener.bounds.width, height: 336))
+        defer { Self.tellKeyboard(.zero) }
+        let menu = KitLiftOverlay(
+            source: CGRect(x: 12, y: 200, width: 280, height: 500),
+            entries: (0 ..< 8).map { .item(KitMenuItem(id: "\($0)", title: "Line")) }, onDismiss: { closed = true }, lifted: { Color.red }
+        )
+        cover.open(menu, environment: place.environment, in: opener) {}
+        defer { cover.close() }
+        try await Task.sleep(for: .seconds(1.5))
+        let over = try XCTUnwrap(scene.windows.first { $0 !== opener && $0.windowLevel == opener.windowLevel + 0.5 })
+        let scroll = try XCTUnwrap(Self.scrolls(in: over).first { $0.bounds.width == over.bounds.width })
+        let past = scroll.contentSize.height - scroll.bounds.height
+        XCTAssertGreaterThan(past, 100)
+        XCTAssertEqual(scroll.contentOffset.y, past, accuracy: 1)
+        let host = try XCTUnwrap(over.rootViewController)
+        let escape = try XCTUnwrap(host.keyCommands?.first { $0.input == UIKeyCommand.inputEscape }?.action)
+        host.perform(escape)
+        try await Task.sleep(for: .seconds(0.5))
+        XCTAssertTrue(closed, "Esc closes it")
+    }
+
+    private static func tellKeyboard(_ frame: CGRect) {
+        NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [UIResponder.keyboardFrameEndUserInfoKey: frame])
+    }
+
     /// the reactions stay in sight over the scrolled menu; opened, they are at the top, and closed the menu is whole again
     func testTheOpenBarIsAtTheTopAndTheMenuComesBack() async throws {
         let expander = Expander()

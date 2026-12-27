@@ -6,6 +6,11 @@ extension ChatsListViewModel {
         folders.filter { !$0.builtin }
     }
 
+    /// the count beside a folder's name; All's is the Chats tab's own
+    func unreadCount(of folder: ChatListFolder) -> Int {
+        folder.id == ChatListFolder.allID ? 0 : folderUnreadCounts[folder.id] ?? 0
+    }
+
     /// a folder picked from outside the list: an open search, which looks past the folders, gives way to it
     func openFolder(_ id: String) {
         searchString = ""
@@ -47,6 +52,18 @@ extension ChatsListViewModel {
 
     var folderAccounts: [String] {
         allChats.keys.map { $0.rawValue.lowercased() }.sorted()
+    }
+
+    var folderNetworks: ChatFolderNetworks {
+        ChatFolderNetworks(chats: allChats.mapValues { Array($0.values) })
+    }
+
+    /// ask the servers for the gateways the editor names
+    func learnFolderGateways() async {
+        guard let api = try? appEnv.xmppRuntime().api else { return }
+        for account in allChats.keys.sorted() {
+            await GatewayList.shared.learn(account, api: api)
+        }
     }
 
     /// the contact groups of every account's chats and contacts

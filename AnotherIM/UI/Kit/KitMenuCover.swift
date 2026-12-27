@@ -23,10 +23,10 @@ final class KitMenuCover {
     /// menu stands clear of it and the keys stay with its field, as taking them would put it down
     func open(_ content: some View, environment: EnvironmentValues, in window: UIWindow?, onClosed: @escaping () -> Void) {
         guard cover == nil, let below = window ?? Self.keyWindow, let scene = below.windowScene else { return }
-        let typing = KitScreenKeyboard.cover(of: below)
-        let keys = KitMenuKeys(isOverKeyboard: typing > 0)
+        let keys = KitMenuKeys()
         let controller = KitMenuHost(rootView: AnyView(content.environment(keys).environment(\.self, environment)), keys: keys)
         controller.view.backgroundColor = .clear
+        let typing = KitScreenKeyboard.cover(of: below)
         controller.additionalSafeAreaInsets.bottom = typing
         let cover = UIWindow(windowScene: scene)
         cover.windowLevel = below.windowLevel + 0.5
@@ -89,6 +89,12 @@ enum KitScreenKeyboard {
         }
     }
 
+    /// puts the keyboard over `window` away, counted as gone from here on: the system tells its frame as it goes down
+    static func dismiss(in window: UIWindow?) {
+        guard let window, cover(of: window) > 0, window.endEditing(true) else { return }
+        frame = .zero
+    }
+
     /// how much of `window` the keyboard covers above its own safe area's foot
     static func cover(of window: UIWindow) -> CGFloat {
         guard let screen = screen ?? window.windowScene?.screen else { return 0 }
@@ -115,18 +121,12 @@ final class KitMenuKeys {
         case enter
     }
 
-    /// the screen's keyboard is up under the menu
-    let isOverKeyboard: Bool
     /// the line lit by the arrows or the pointer
     var lit: String?
     /// a field in the menu has the keys: only Esc is the menu's, the rest type
     @ObservationIgnored var takesTyping = false
     @ObservationIgnored var onEscape: () -> Void = {}
     @ObservationIgnored var onKey: (Key) -> Void = { _ in }
-
-    init(isOverKeyboard: Bool = false) {
-        self.isOverKeyboard = isOverKeyboard
-    }
 }
 
 /// the menu's own host, first responder while it is up, so the keys come to the menu and not to the chat under it

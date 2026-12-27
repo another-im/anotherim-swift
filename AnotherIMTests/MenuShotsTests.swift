@@ -58,8 +58,6 @@ final class MenuShotsTests: XCTestCase {
         var own = false
         /// from the top, or from the foot when negative
         let y: CGFloat
-        /// every line a contact's message may have
-        var isFull = false
     }
 
     /// the reactions over the message and the actions by it, closed and opened, wherever the message stands
@@ -69,7 +67,6 @@ final class MenuShotsTests: XCTestCase {
             Shot(name: "top", body: "The gate code changed, it is 4512 now", y: 64),
             Shot(name: "middle", body: "The gate code changed, it is 4512 now", y: 330),
             Shot(name: "foot", body: "On my way", own: true, y: -130),
-            Shot(name: "full", body: "The gate code changed, it is 4512 now, and the lift is out until Thursday", y: 330, isFull: true),
             Shot(name: "tall", body: long, y: -100),
             Shot(name: "tall-own", body: String(long.prefix(500)), own: true, y: 200)
         ]
@@ -77,11 +74,9 @@ final class MenuShotsTests: XCTestCase {
             for opened in [false, true] {
                 let name = "message-\(shot.name)" + (opened ? "-open" : "")
                 try await message(name + "-light", shot, opened: opened)
-                if ["full", "tall"].contains(shot.name) { try await message(name + "-keyboard", shot, opened: opened, keyboard: 302) }
                 guard ["middle", "foot"].contains(shot.name) else { continue }
                 try await message(name + "-dark", shot, opened: opened, style: .dark)
                 try await message(name + "-largest", shot, opened: opened, size: .accessibility5)
-                try await message(name + "-keyboard", shot, opened: opened, keyboard: 302)
             }
         }
         for opened in [false, true] {
@@ -122,7 +117,7 @@ final class MenuShotsTests: XCTestCase {
 
     private func message(
         _ name: String, _ shot: Shot, opened: Bool, style: UIUserInterfaceStyle = .light,
-        size: DynamicTypeSize = .large, keyboard: CGFloat = 0, frame: CGSize? = nil, pointer: CGPoint? = nil
+        size: DynamicTypeSize = .large, frame: CGSize? = nil, pointer: CGPoint? = nil
     ) async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let message = TackyMessage([
@@ -133,17 +128,16 @@ final class MenuShotsTests: XCTestCase {
         guard case .message(let container) = try XCTUnwrap(ChatScreenLayout.buildItems([message]).last) else { return XCTFail("no message row") }
         let row = ChatMessageRow(
             avatars: env.avatars, owner: try BareJID(account), chat: try BareJID("lena@example.org"), container: container,
-            canRetry: false, canReply: true, canReact: true, canEdit: shot.own || shot.isFull, canRetract: true, canForward: true,
+            canRetry: false, canReply: true, canReact: true, canEdit: shot.own, canRetract: true, canForward: true,
             allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-            onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}, canDeleteForMe: true, canReport: shot.isFull
+            onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}, canDeleteForMe: true
         )
         let bubble = row.bubble.environmentObject(env).environmentObject(env.avatars).environment(\.dynamicTypeSize, size)
         let window = try show(AnyView(EmptyView()), style: style)
         if let frame { window.frame.size = frame }
         let width = window.bounds.width
         let fits = UIHostingController(rootView: bubble).sizeThatFits(in: CGSize(width: min(width - 60, 420), height: .infinity))
-        let foot = window.bounds.maxY - keyboard
-        let source = CGRect(origin: CGPoint(x: shot.own ? width - 12 - fits.width : 12, y: shot.y < 0 ? foot + shot.y - fits.height : shot.y), size: fits)
+        let source = CGRect(origin: CGPoint(x: shot.own ? width - 12 - fits.width : 12, y: shot.y < 0 ? window.bounds.maxY + shot.y - fits.height : shot.y), size: fits)
         let host = UIHostingController(rootView: ZStack(alignment: .topLeading) {
             SharedStyle.Colors.ChatBackground.base.ignoresSafeArea()
             // the chat's own bubble, which the pointer's menu leaves where it is
@@ -155,9 +149,7 @@ final class MenuShotsTests: XCTestCase {
                 entries: row.menuEntries, onDismiss: {}, lifted: { bubble }
             )
             .environment(\.dynamicTypeSize, size)
-            .environment(KitMenuKeys(isOverKeyboard: keyboard > 0))
         })
-        host.additionalSafeAreaInsets.bottom = keyboard
         window.rootViewController = host
         try await Task.sleep(for: .seconds(2.5))
         try draw(name, window: window)

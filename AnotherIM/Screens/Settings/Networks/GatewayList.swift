@@ -25,6 +25,8 @@ struct GatewayEntry: Identifiable, Equatable, Sendable {
     }
 
     var isLinked: Bool { registered == true }
+    /// linked, or open to the server's accounts as it is
+    var isConnected: Bool { isLinked || !registers }
 
     init?(account: BareJID, service: TackyService) {
         let identity = service.identities.first { $0.category == "gateway" }
@@ -65,7 +67,17 @@ final class GatewayList: ObservableObject {
 
     /// The linked gateways that can name one of their users from what is typed.
     func translators(of account: BareJID) -> [GatewayEntry] {
-        gateways(of: account).filter { $0.translates && ($0.isLinked || !$0.registers) }
+        gateways(of: account).filter { $0.translates && $0.isConnected }
+    }
+
+    /// the gateways of the account and how it stands with each, asked for what is not known yet
+    func learn(_ account: BareJID, api: TackyAPI) async {
+        if !isLoaded(account) {
+            await load(account, api: api)
+        }
+        for entry in gateways(of: account) where entry.registers && entry.registered == nil {
+            await readRegistration(entry, api: api)
+        }
     }
 
     func load(_ account: BareJID, api: TackyAPI) async {

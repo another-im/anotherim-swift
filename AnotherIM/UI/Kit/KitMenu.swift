@@ -14,9 +14,15 @@ struct KitMenuItem: Identifiable {
     var role: Role = .normal
     var isChecked = false
     var isEnabled = true
+    /// a count after the words, as a tab's; none at zero
+    var unread = 0
     /// a submenu, opened in the panel's place with a way back
     var children: [KitMenuEntry] = []
     var action: (() -> Void)?
+
+    var unreadWords: String {
+        unread > 0 ? String(localized: "ChatsList.folder.unreadCount", defaultValue: "\(unread) unread") : ""
+    }
 }
 
 enum KitMenuEntry: Identifiable {
@@ -190,8 +196,14 @@ struct KitMenuPanel: View {
                         .opacity(item.isChecked ? 1 : 0)
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(item.title)
-                        .font(SharedStyle.Fonts.body)
+                    HStack(spacing: SharedStyle.Space.x8) {
+                        Text(item.title)
+                            .font(SharedStyle.Fonts.body)
+                        if item.unread > 0 {
+                            KitCountBadge(count: UInt64(item.unread))
+                                .fixedSize()
+                        }
+                    }
                     if let subtitle = item.subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(SharedStyle.Fonts.footnote)
@@ -227,6 +239,7 @@ struct KitMenuPanel: View {
         .disabled(!item.isEnabled)
         .opacity(item.isEnabled ? 1 : SharedStyle.Dim.muted)
         .accessibilityLabel(item.title)
+        .accessibilityValue(item.unreadWords)
         .accessibilityAddTraits(item.isChecked ? .isSelected : [])
         .accessibilityIdentifier("kit.menu." + item.id)
     }
@@ -393,13 +406,16 @@ struct KitSystemMenu: View {
         .disabled(!item.isEnabled))
     }
 
-    /// a second line of words is the system menu's subtitle
+    /// a second line of words is the system menu's subtitle, and so is a count: the menu draws no badge
     @ViewBuilder
     private static func label(_ item: KitMenuItem) -> some View {
         let words = VStack {
             Text(item.title)
             if let subtitle = item.subtitle, !subtitle.isEmpty {
                 Text(subtitle)
+            }
+            if item.unread > 0 {
+                Text(item.unreadWords)
             }
         }
         if item.isChecked {
@@ -450,13 +466,6 @@ enum KitMenuPlacement {
         }
         let top = max(bounds.minY + head, bounds.maxY - panel.height - gap - source.height)
         return result(top - source.minY, panelY: top + source.height + gap)
-    }
-
-    /// how far a row and menu taller than the room are scrolled as they open over a keyboard: to the menu's foot, but its
-    /// first line no higher than under the bar
-    static func opening(_ place: Result, panel: CGSize, bar: CGSize = .zero, in bounds: CGRect, gap: CGFloat = SharedStyle.Space.x8) -> CGFloat {
-        let head = bar.height > 0 ? bar.height + gap : 0
-        return max(0, min(place.panelOrigin.y + panel.height - bounds.maxY, place.panelOrigin.y - bounds.minY - head))
     }
 
     /// the mac's right click: the menu's corner at the pointer, down and to the right while it fits, else up or to
@@ -549,8 +558,6 @@ struct KitLiftOverlay<Lifted: View>: View {
                     ? max(place.barOrigin.y + barSize.height, pointer == nil ? source.maxY + place.sourceShift : 0)
                     : place.panelOrigin.y + panelSize.height
                 let extent = foot + geometry.size.height - bounds.maxY
-                let opening = keys?.isOverKeyboard == true && pointer == nil && !isBarOpen
-                    ? KitMenuPlacement.opening(place, panel: panelSize, bar: barSize, in: bounds) : 0
                 ZStack(alignment: .topLeading) {
                     Color.black.opacity(isShown ? SharedStyle.Dim.menu(colorScheme) : 0)
                         .ignoresSafeArea()
@@ -569,16 +576,13 @@ struct KitLiftOverlay<Lifted: View>: View {
                                     .opacity(isLeaving ? 0 : 1)
                                     .allowsHitTesting(true)
                             }
-                            pieces(place, width: bounds.width - 2 * SharedStyle.Space.x8, holdsBar: opening > 0)
+                            pieces(place, width: bounds.width - 2 * SharedStyle.Space.x8)
                         }
                     }
                     .scrollPosition($scroll)
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(.hidden)
                     .ignoresSafeArea()
-                }
-                .onChange(of: opening) { _, opening in
-                    withAnimation(SharedStyle.Motion.menu) { scroll.scrollTo(y: opening) }
                 }
             }
             .ignoresSafeArea()
@@ -626,8 +630,8 @@ struct KitLiftOverlay<Lifted: View>: View {
         return place
     }
 
-    /// the bar and the panel, one menu to VoiceOver; `holdsBar`: the bar stays in its place as the rest scrolls
-    private func pieces(_ place: KitMenuPlacement.Result, width: CGFloat, holdsBar: Bool) -> some View {
+    /// the bar and the panel, one menu to VoiceOver
+    private func pieces(_ place: KitMenuPlacement.Result, width: CGFloat) -> some View {
         let isUp = isShown && isSized
         let scale = isShown || isLeaving ? 1 : (pointer == nil ? 0.6 : 0.9)
         let showsPanel = !isBarOpen
@@ -654,9 +658,6 @@ struct KitLiftOverlay<Lifted: View>: View {
                     .opacity(isUp && showsBar ? 1 : 0)
                     .allowsHitTesting(showsBar)
                     .accessibilityHidden(!showsBar)
-                    .visualEffect { [y = place.barOrigin.y] bar, geometry in
-                        bar.offset(y: holdsBar ? max(0, y - geometry.frame(in: .scrollView).minY) : 0)
-                    }
                     .offset(x: place.barOrigin.x, y: place.barOrigin.y)
             }
         }

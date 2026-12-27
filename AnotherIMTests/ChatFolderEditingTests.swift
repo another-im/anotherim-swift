@@ -207,7 +207,7 @@ final class ChatFolderSyncTests: XCTestCase {
         model.searchString = "ann"
         var edits = 0
         func items() -> [KitMenuItem] {
-            ChatFolderMenu.entries(model.folders, active: model.activeFolderID, onSelect: model.openFolder, onEdit: { edits += 1 }).compactMap { entry in
+            ChatFolderMenu.entries(model.folders, active: model.activeFolderID, unread: model.unreadCount, onSelect: model.openFolder, onEdit: { edits += 1 }).compactMap { entry in
                 if case .item(let item) = entry { item } else { nil }
             }
         }
@@ -274,5 +274,82 @@ final class ChatFolderSyncTests: XCTestCase {
         } catch {}
         XCTAssertTrue(model.ownFolders.isEmpty)
         XCTAssertTrue(transport.calls("sync", "set").isEmpty)
+    }
+}
+
+/// The networks and the domains the editor offers by name.
+@MainActor
+final class ChatFolderNetworksTests: XCTestCase {
+    private let account = "me@folders.example"
+
+    private func gateway(_ jid: String, _ type: String, registers: Bool = true, registered: Bool? = nil) throws -> GatewayEntry {
+        let service = TackyService([
+            "jid": .string(jid), "identities": [["category": "gateway", "type": .string(type)]],
+            "features": registers ? ["jabber:iq:register"] : []
+        ])
+        var entry = try XCTUnwrap(GatewayEntry(account: BareJID(account), service: service))
+        entry.registered = registered
+        return entry
+    }
+
+    private func networks(_ jids: [String], gateways: [GatewayEntry]) throws -> ChatFolderNetworks {
+        let owner = try BareJID(account)
+        let chats = jids.map { ChatListItem(owner: owner, entry: ChatEntry(["jid": .string($0)])) }
+        return ChatFolderNetworks(chats: [owner: chats]).adding(gateways)
+    }
+
+    func testTheConnectedNetworksAreListedWithNoChatNeeded() throws {
+        let networks = try networks(["ann@people.example"], gateways: [
+            gateway("wa.folders.example", "whatsapp", registered: true),
+            gateway("tg2.folders.example", "telegram", registered: true),
+            gateway("tg1.folders.example", "telegram", registered: true),
+            gateway("a.folders.example", "carrier-pigeon", registered: true),
+            gateway("sms.folders.example", "sms", registers: false),
+            gateway("signal.folders.example", "signal", registered: false),
+            gateway("discord.folders.example", "discord")
+        ])
+        var rules = ChatFolderRules()
+        let listed = networks.listed(with: rules, on: .shown)
+        XCTAssertEqual(listed.map(networks.title), ["Telegram", "Telegram", "Telephone", "WhatsApp", "a.folders.example"])
+        XCTAssertEqual(listed.map(networks.line), ["tg1.folders.example", "tg2.folders.example", "sms.folders.example", "wa.folders.example", "Bridge"])
+
+        // picked, it is the domain a hand would type; one unlinked since is still named
+        rules.set(.domain(listed[0]), on: .shown, to: true)
+        XCTAssertEqual(rules.filter, ["domains": ["tg1.folders.example"]])
+        rules.set(.domain("signal.folders.example"), on: .leftOut, to: true)
+        XCTAssertTrue(networks.listed(with: rules, on: .leftOut).contains("signal.folders.example"))
+        XCTAssertFalse(networks.listed(with: rules, on: .shown).contains("signal.folders.example"))
+    }
+
+    func testOneGatewayOnTwoAccountsIsOneRow() throws {
+        let entry = try gateway("tg.folders.example", "telegram", registered: true)
+        XCTAssertEqual(try networks([], gateways: [entry, entry]).listed(with: ChatFolderRules(), on: .shown), ["tg.folders.example"])
+    }
+
+    func testAGatewayMetInAChatIsConnected() async throws {
+        let (backend, transport) = try await makeBackend()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "search services": []
+            case "disco info": ["identities": [["category": "gateway", "type": "telegram"]]]
+            default: .null
+            }
+        }
+        let api = TackyAPI(backend: backend)
+        let known = await GatewayDomains.shared.network(of: "7@met.folders.example", acc: account, api: api)
+        XCTAssertEqual(known, .telegram)
+        XCTAssertEqual(try networks(["7@met.folders.example?join"], gateways: []).listed(with: ChatFolderRules(), on: .shown), ["met.folders.example"])
+    }
+
+    func testATypedDomainIsCompletedFromThoseThatExist() throws {
+        let networks = try networks(["ann@people.example", "bob@work.people.example", "room@conference.work.example?join"], gateways: [
+            gateway("tg.folders.example", "telegram", registered: true), gateway("signal.folders.example", "signal", registered: false)
+        ])
+        XCTAssertEqual(networks.completions(""), [])
+        XCTAssertEqual(networks.completions(" @People"), ["people.example", "work.people.example"])
+        XCTAssertEqual(networks.completions("work"), ["work.people.example", "conference.work.example"])
+        XCTAssertEqual(networks.completions("tele"), ["tg.folders.example"])
+        XCTAssertEqual(networks.completions("signal"), [], "not linked")
+        XCTAssertEqual(networks.completions("example", limit: 2).count, 2)
     }
 }

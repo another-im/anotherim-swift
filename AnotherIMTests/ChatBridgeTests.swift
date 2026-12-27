@@ -1,10 +1,10 @@
 import XCTest
 @testable import AnotherIM
 
-/// A 1:1 chat through a gateway: no OMEMO is offered or left on there, and nothing is said before the gateway is known.
+/// A chat through a gateway: no OMEMO is offered or left on there, and nothing is said before the gateway is known.
 @MainActor
 final class ChatBridgeTests: XCTestCase {
-    private func makeChat(_ peer: String, enabled: Bool = true) async throws -> (ChatViewModel, FakeTransport) {
+    private func makeChat(_ peer: String, enabled: Bool = true, isRoom: Bool = false) async throws -> (ChatViewModel, FakeTransport) {
         let transport = FakeTransport()
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
@@ -18,6 +18,12 @@ final class ChatBridgeTests: XCTestCase {
 
             case "omemo is_enabled": return .bool(enabled)
 
+            case "omemo room_status":
+                return [
+                    "jid": .string(peer), "eligible": false, "enabled": false, "members": [], "member_list": "none",
+                    "profile": "", "reasons": ["not_members_only", "gateway"], "unreachable": []
+                ]
+
             case "omemo trust_list", "roster get", "chatlist get", "blocking list": return .array([])
 
             default: return .null
@@ -28,11 +34,11 @@ final class ChatBridgeTests: XCTestCase {
         transport.emit("conn", "State", ["acc": "me@bridges.example", "state": "connected"])
         let owner = try BareJID("me@bridges.example")
         await waitUntil { (try? await env.xmppRuntime().state(for: owner).permitsOnlineActions) == true }
-        let chat = ChatViewModel(appEnv: env, owner: owner, peer: try BareJID(peer))
+        let chat = ChatViewModel(appEnv: env, owner: owner, peer: try BareJID(peer), isRoom: isRoom)
         XCTAssertFalse(chat.securityState?.isShown == true, "nothing before the gateway is known")
         XCTAssertNil(chat.encryptionSwitch)
         await chat.start()
-        await waitUntil { await MainActor.run { chat.isBridged != nil && chat.omemoEnabled != nil && chat.omemoDevices != nil } }
+        await waitUntil { await MainActor.run { chat.isBridged != nil && (isRoom || chat.omemoEnabled != nil && chat.omemoDevices != nil) } }
         return (chat, transport)
     }
 
@@ -58,6 +64,18 @@ final class ChatBridgeTests: XCTestCase {
             await waitUntil { transport.last("omemo", "prepare_chat") != nil }
             XCTAssertNotNil(transport.last("omemo", "prepare_chat"), peer)
             XCTAssertNil(transport.last("omemo", "set_enabled"), peer)
+            chat.stop()
+        }
+    }
+
+    func testARoomThroughABridgeSaysSoAndOtherRoomsSayNothing() async throws {
+        for (room, state) in [("7@telegram.bridges.example", ChatSecurityState.bridged), ("7@matrix.bridges.example", nil), ("7@conference.example", nil)] {
+            let (chat, transport) = try await makeChat(room, isRoom: true)
+            XCTAssertEqual(chat.isBridged, state != nil, room)
+            XCTAssertEqual(chat.securityState, state, room)
+            XCTAssertNil(chat.encryptionSwitch, room)
+            XCTAssertNil(transport.last("omemo", "set_enabled"), room)
+            XCTAssertNil(transport.last("omemo", "prepare_chat"), room)
             chat.stop()
         }
     }

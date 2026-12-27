@@ -354,7 +354,7 @@ extension ChatsListScreen {
                     KitTabs.Tab(
                         id: folder.id,
                         title: folder.title,
-                        unread: folder.id == ChatListFolder.allID ? 0 : UInt64(viewModel.folderUnreadCounts[folder.id] ?? 0)
+                        unread: UInt64(viewModel.unreadCount(of: folder))
                     )
                 },
                 selection: Binding(

@@ -9,6 +9,7 @@ enum SettingsPage: Hashable {
     case security
     case notifications
     case appearance
+    case folders
     case storage
     case debug
 
@@ -20,6 +21,7 @@ enum SettingsPage: Hashable {
         case .security: String(localized: "Settings.category.security", defaultValue: "Security")
         case .notifications: String(localized: "Settings.category.notifications", defaultValue: "Notifications")
         case .appearance: String(localized: "Settings.category.appearance", defaultValue: "Appearance")
+        case .folders: String(localized: "Folder.list.title", defaultValue: "Folders")
         case .storage: String(localized: "Settings.category.storage", defaultValue: "Data and storage")
         case .debug: String(localized: "Settings.debug.open", defaultValue: "Debug")
         }
@@ -109,10 +111,10 @@ enum SettingsMetrics {
 }
 
 /// The settings' row icons, one table: a contour SF Symbol and its system colour, one colour for one kind of thing
-/// (settings icons note, 2026-12-02): privacy blue, security green, notifications red, appearance indigo, storage and
+/// (settings icons note, 2026-12-02): privacy blue, security green, notifications red, appearance and folders indigo, storage and
 /// debugging grey, strangers orange, network and links teal.
 enum SettingsIcon {
-    case privacy, security, notifications, appearance, storage, debug
+    case privacy, security, notifications, appearance, folders, storage, debug
     case account, addAccount, status, visibility, power, network, password, storedPassword, linkDevice, backup
     case devices, sessions, history, blocked, capabilities, clearHistory, removeAccount, deleteAccount
     case receipts, roomReceipts, typing, lastActive, strangerMessages, strangerCalls, contactsFirst, synced(DeviceKind)
@@ -127,6 +129,7 @@ enum SettingsIcon {
         case .security: "lock"
         case .notifications: "bell"
         case .appearance: "paintpalette"
+        case .folders: "folder"
         case .storage: "internaldrive"
         case .debug: "ladybug"
         case .account: "person.crop.circle"
@@ -198,7 +201,7 @@ enum SettingsIcon {
         case .notifications, .muteAll:
             Color(.systemRed)
 
-        case .appearance, .theme, .accent, .textSize, .autofocus, .styling, .menuBar:
+        case .appearance, .folders, .theme, .accent, .textSize, .autofocus, .styling, .menuBar:
             Color(.systemIndigo)
 
         case .strangerMessages, .strangerCalls, .contactsFirst, .blocked:

@@ -313,7 +313,7 @@ extension ListsShotsTests {
         let shell = Shell(env: env)
         await shell.activate()
         let rail = MainRail(selectedTab: .constant(.chats), chats: shell.chats, calls: shell.calls, chatsMenu: {
-            ChatFolderMenu.entries($0, active: $1, onSelect: { _ in }, onEdit: {})
+            ChatFolderMenu.entries($0, active: $1, unread: shell.chats.unreadCount, onSelect: { _ in }, onEdit: {})
         })
         let host = UIHostingController(rootView: RouterView { _ in
             if wide { HStack(spacing: 0) { rail.frame(width: MainScreen.railWidth); Spacer() } } else { shell.screen(.chats) }
@@ -492,7 +492,7 @@ private struct ShellScreen: View {
             calls: shell.calls,
             settings: shell.settings,
             onReselect: onReselect,
-            chatsMenu: { ChatFolderMenu.entries($0, active: $1, onSelect: { _ in }, onEdit: {}) }
+            chatsMenu: { ChatFolderMenu.entries($0, active: $1, unread: shell.chats.unreadCount, onSelect: { _ in }, onEdit: {}) }
         )
         .environment(\.horizontalSizeClass, .compact)
     }

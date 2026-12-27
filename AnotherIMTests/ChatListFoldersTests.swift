@@ -134,6 +134,9 @@ final class ChatListFoldersTests: XCTestCase {
         let (model, transport) = try await model(server)
         XCTAssertEqual(jids(model), ["ann@example.org", "bob@example.org"])
         XCTAssertEqual(model.folderUnreadCounts["unread"], 1)
+        let menu = ChatFolderMenu.entries(model.folders, active: "all", unread: model.unreadCount, onSelect: { _ in }, onEdit: {})
+        let counts = menu.compactMap { if case .item(let item) = $0 { item.unread } else { nil } }
+        XCTAssertEqual(counts, [0, 1, 0, 0], "All, Unread, Groups, Edit folders…")
 
         model.selectFolder("unread")
         XCTAssertEqual(model.activeFolderID, "unread")

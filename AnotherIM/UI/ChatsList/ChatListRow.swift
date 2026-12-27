@@ -164,7 +164,7 @@ struct ChatListRow: View {
                 account: item.owner,
                 isRoom: entry.isRoom,
                 isChannel: entry.isChannel,
-                isSecret: entry.isSecret,
+                isSecret: isAnySecret,
                 isItalic: entry.isRoom && entry.roomState == "joining",
                 isAddress: unnamedInviteAddress != nil,
                 color: unnamedInviteAddress == nil ? nameColor : subColor,
@@ -208,12 +208,20 @@ struct ChatListRow: View {
         let agree = Button(accept.title) { onAction(accept.action) }.buttonStyle(.kitChip)
         let refuse = Button(decline.title, role: .destructive) { onAction(decline.action) }.buttonStyle(.kitChipDestructive)
         // large text or a narrow screen: the answers go under the question, then one under the other
+        // as high as the last message's lines, so the row is as high as the others
+        let lines = Text(verbatim: " ")
+            .font(SharedStyle.Fonts.rowPreview)
+            .lineLimit(invitedRoomAddress == nil ? previewLineCount : 1, reservesSpace: true)
+            .hidden()
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: SharedStyle.Space.x6) {
-                question
-                Spacer(minLength: SharedStyle.Space.x4)
-                agree
-                refuse
+            ZStack {
+                lines
+                HStack(spacing: SharedStyle.Space.x6) {
+                    question
+                    Spacer(minLength: SharedStyle.Space.x4)
+                    agree
+                    refuse
+                }
             }
             VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
                 question
@@ -421,11 +429,16 @@ extension ChatListRow {
         return (entry.unread > 0 || entry.markedUnread) && !isQuiet ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub
     }
 
+    /// an OTR secret chat or a Telegram one, drawn alike
+    private var isAnySecret: Bool {
+        entry.isSecret || entry.kind == "mtproto"
+    }
+
     /// a secret chat's name green as its lock; a room's join state on its name, as web colours it: refused red, cut
     /// off orange, not (yet) in grey
     private var nameColor: Color {
         if model.isOpen { return .white }
-        if entry.isSecret { return SharedStyle.Colors.Status.green }
+        if isAnySecret { return SharedStyle.Colors.Status.secret }
         guard entry.isRoom else { return SharedStyle.Colors.Text.main }
         switch entry.roomState {
         case "error": return SharedStyle.Colors.Status.red

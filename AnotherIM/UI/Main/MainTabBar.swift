@@ -22,7 +22,7 @@ extension View {
     }
 }
 
-/// The tabs on a floating capsule: a filled icon on the accent's wash marks the open one, the counts stand beside
+/// The tabs on a floating capsule: a filled icon in the accent on its wash marks the open one, the rest grey, the counts stand beside
 /// their icons, red as the system's. It grows with the text up to the largest plain size; past it a held item shows large, as the system's
 /// own bar does.
 struct MainTabBar: View {
@@ -39,8 +39,8 @@ struct MainTabBar: View {
             }
         }
         .padding(SharedStyle.Space.x4)
-        // the glass alone lets the rows under it be read among the titles
-        .background(SharedStyle.Colors.Background.light.opacity(0.9), in: Capsule())
+        // the glass, even under a pale ground, lets the rows' words be read among the titles: it is left the rim
+        .background(SharedStyle.Colors.Background.light, in: Capsule())
         .kitGlass(in: Capsule())
         .animation(SharedStyle.Motion.bar, value: selectedTab)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

@@ -42,11 +42,12 @@ struct ChatScreenSecurityStatusView: View {
         }
     }
 
-    private var color: Color {
+    var color: Color {
         switch state {
         case .loading: SharedStyle.Colors.Status.yellow
         case .review: SharedStyle.Colors.Status.orange
-        case .disabled, .noDevices: SharedStyle.Colors.Status.red
+        case .disabled: SharedStyle.Colors.Status.notEncrypted
+        case .noDevices: SharedStyle.Colors.Status.red
         case .encrypted: SharedStyle.Colors.Status.green
         }
     }

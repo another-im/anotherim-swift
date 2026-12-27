@@ -28,9 +28,9 @@ final class UIShotsTests: XCTestCase {
         let owner = try BareJID("me@shots.example.org")
         try await Self.learnNetworks(owner)
         let items = Self.chatRows().map { ChatListItem(owner: owner, entry: $0) }
-        let hits = items.filter { ["book@telegram.example.org?join", "lena@matrix.example.org"].contains($0.entry.jid) }
+        let hits = items.filter { ["book@telegram.example.org?join", "news@telegram.example.org?join", "lena@matrix.example.org"].contains($0.entry.jid) }
             .compactMap { item in item.entry.lastMessage.map { ChatListMessageHit(owner: owner, chatJID: item.entry.jid, message: $0) } }
-        XCTAssertEqual(hits.count, 2)
+        XCTAssertEqual(hits.count, 3)
         func list(_ items: [ChatListItem]) -> some View {
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -46,8 +46,8 @@ final class UIShotsTests: XCTestCase {
                     }
                     ForEach(hits) { hit in
                         ChatListMessageHitRow(
-                            avatars: env.avatars, hit: hit, chatName: "Found", isRoom: hit.chatJID.hasSuffix("?join"), query: "read",
-                            today: ChatsListScreen.startOfToday, onOpen: {}
+                            avatars: env.avatars, hit: hit, chatName: "Found", isRoom: hit.chatJID.hasSuffix("?join"),
+                            isChannel: hit.chatJID.hasPrefix("news"), query: "read", today: ChatsListScreen.startOfToday, onOpen: {}
                         )
                     }
                     Muc2HeadRow(
@@ -251,6 +251,8 @@ final class UIShotsTests: XCTestCase {
             room("team@conference.another.im", "another.im team", message("tomorrow at ten", extra: ["nick": "Ann"]), ["unread": 12, "unread_mentions": 1, "muted": true, "notify": "mentions"]),
             room("edited@conference.another.im", "Edited", message("the build", extra: ["nick": "Ann"]), ["unread": 5, "unread_mentions": 3, "unread_again": 1, "notify": "all"]),
             room("book@telegram.example.org", "Book club", message("who has read it?", extra: ["nick": "Mira"]), ["unread": 18, "muted": true, "notify": "none"]),
+            room("news@telegram.example.org", "News of the city", message("The bridge is closed until Monday"), ["channel": true, "unread": 4]),
+            room("releases@rooms.example.org", "Releases", message("1.9 is out"), ["channel": true]),
             room("joining@rooms.example.org", "Joining", message("hello"), ["room_state": "joining"]),
             room("off@rooms.example.org", "Disconnected", message("hello"), ["room_state": "disconnected"]),
             room("error@rooms.example.org", "Refused", message("hello"), ["room_state": "error"])

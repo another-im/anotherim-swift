@@ -102,6 +102,7 @@ struct ChatListRow: View {
                 name: item.isSelfChat ? nil : item.displayName,
                 seed: item.id,
                 isRoom: entry.isRoom,
+                isChannel: entry.isChannel,
                 presence: shownPresence,
                 ring: ringColor
             )
@@ -162,6 +163,7 @@ struct ChatListRow: View {
                 peer: item.peer,
                 account: item.owner,
                 isRoom: entry.isRoom,
+                isChannel: entry.isChannel,
                 isSecret: entry.isSecret,
                 isItalic: entry.isRoom && entry.roomState == "joining",
                 isAddress: unnamedInviteAddress != nil,

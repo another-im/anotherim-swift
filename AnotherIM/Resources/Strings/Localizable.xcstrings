@@ -8115,6 +8115,17 @@
         }
       }
     },
+    "ChatsList.channel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channel"
+          }
+        }
+      }
+    },
     "ChatsList.group" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -16210,6 +16221,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ room"
+          }
+        }
+      }
+    },
+    "Network.badge.channel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ channel"
           }
         }
       }

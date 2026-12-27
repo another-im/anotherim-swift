@@ -39,6 +39,8 @@ struct MainTabBar: View {
             }
         }
         .padding(SharedStyle.Space.x4)
+        // the glass alone lets the rows under it be read among the titles
+        .background(SharedStyle.Colors.Background.light.opacity(0.9), in: Capsule())
         .kitGlass(in: Capsule())
         .animation(SharedStyle.Motion.bar, value: selectedTab)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

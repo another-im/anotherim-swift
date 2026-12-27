@@ -77,7 +77,7 @@ enum ChatListTagFilter {
 
             if !kind.isEmpty, row.kind != kind { return false }
             if let bot, row.raw["bot"].boolValue != bot { return false }
-            if let channel, row.raw["channel"].boolValue != channel { return false }
+            if let channel, row.isChannel != channel { return false }
             if let pattern, !globMatches(pattern, Array(bare.lowercased())) { return false }
             if !groups.isEmpty, groups.isDisjoint(with: strings(row.raw["groups"], lowercased: false)) { return false }
             return true
@@ -145,5 +145,12 @@ enum ChatListTagFilter {
     private static func normalized(_ jid: String) -> String {
         String(jid.trimmingCharacters(in: .whitespaces).split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
             .lowercased()
+    }
+}
+
+extension ChatEntry {
+    /// a room its network says is a broadcast channel (libtacky docs/protocol/room-1.md)
+    var isChannel: Bool {
+        raw["channel"].boolValue
     }
 }

@@ -60,13 +60,14 @@ struct KitPresenceDot: View {
     }
 }
 
-/// A group's mark over an avatar's corner, where a person has the presence dot, ringed as the dot is.
+/// A group's or a channel's mark over an avatar's corner, where a person has the presence dot, ringed as the dot is.
 struct KitGroupBadge: View {
+    var isChannel = false
     var ring: Color = Color(.systemBackground)
 
     var body: some View {
         let side = SharedStyle.Fonts.element(SharedStyle.Size.badge)
-        Image(systemName: "person.2.fill")
+        Image(systemName: isChannel ? "megaphone.fill" : "person.2.fill")
             .font(SharedStyle.Fonts.shapeGlyph(side * 0.5, weight: .medium))
             .foregroundStyle(SharedStyle.Colors.Text.main)
             .frame(width: side, height: side)
@@ -74,7 +75,9 @@ struct KitGroupBadge: View {
             .padding(SharedStyle.Space.x2)
             .background(ring, in: Circle())
             .accessibilityElement()
-            .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
+            .accessibilityLabel(isChannel
+                ? String(localized: "ChatsList.channel", defaultValue: "Channel")
+                : String(localized: "ChatsList.group", defaultValue: "Group"))
     }
 }
 

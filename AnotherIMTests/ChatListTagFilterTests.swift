@@ -2,9 +2,9 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-// The host's mirror of libtacky's tags.tcl Matches: the cases are
-// anotherim-js's ui/test/tag-filter.test.ts (themselves test_tags.tcl's),
-// so the three sides stay in step.
+// The cases are anotherim-js's ui/test/tag-filter.test.ts and those of
+// libtacky's test_tags.tcl (gone with tags.tcl in 1.3.0-rc8), so the hosts
+// stay in step.
 final class ChatListTagFilterTests: XCTestCase {
     private let account = "ann@another.im"
 
@@ -166,5 +166,102 @@ final class ChatListTagFilterTests: XCTestCase {
     func testTheKindKeysHoldAfterExcludeUnreadAndMuted() {
         XCTAssertEqual(shown(["kind": "chat", "bot": true, "exclude": ["weather@telegram.example"]], in: kindRows), [])
         XCTAssertEqual(shown(["bot": true, "unread": true], in: kindRows), [])
+    }
+
+    // MARK: - Workspace rules (test_tags.tcl's tags-ws-match-*, tags-cat-match, tags-match-pick-accounts)
+
+    private let other = "ann@work.example"
+
+    private func matches(_ filter: JSONValue, _ row: ChatEntry, on acc: String? = nil) -> Bool {
+        ChatListTagFilter.Compiled(filter).matches(row: row, account: acc ?? account)
+    }
+
+    func testAChatMarkedUnreadIsUnread() {
+        let marked = row("dan@example.com", ["marked_unread": true])
+        XCTAssertEqual(shown(["unread": true], in: [alice, carol, marked]), ["carol@example.com", "dan@example.com"])
+        XCTAssertEqual(shown(["unread": false], in: [alice, carol, marked]), ["alice@example.com"])
+    }
+
+    func testTheKindOfChat() {
+        let types = [
+            row("a@x", ["kind": "secret"]), row("a@x/e2e-1", ["kind": "mtproto"]), row("r.dev@m2", ["kind": "muc", "mux_room": "r@m2"]),
+            row("c@x", ["kind": "muc", "channel": true]), row("g@x", ["kind": "muc"]), row("b@x", ["bot": true]), row("p@x")
+        ].map(ChatListTagFilter.chatType)
+        XCTAssertEqual(types, ["secret", "secret", "rooms", "channels", "groups", "bots", "people"])
+    }
+
+    func testAnAccountFirstThenLeftOutThenAddedThenKindsAndDomains() {
+        let filter: JSONValue = [
+            "accounts": [.string(account)], "exclude": ["left@corp.example"], "chats": ["bot@gw.example"],
+            "types": ["people"], "skip_types": ["bots"], "domains": ["corp.example"], "skip_domains": ["spam.corp.example"]
+        ]
+        let rows = [
+            row("alice@corp.example"), row("left@corp.example"), row("bot@gw.example", ["bot": true]), row("bot2@corp.example", ["bot": true]),
+            row("eve@other.example"), row("room@corp.example?join", ["kind": "muc"]), row("x@spam.corp.example")
+        ]
+        XCTAssertEqual(shown(filter, in: rows), ["alice@corp.example", "bot@gw.example"])
+        XCTAssertFalse(matches(filter, rows[0], on: other))
+
+        let skip: JSONValue = ["skip_accounts": [.string(account)], "chats": ["bot@gw.example"]]
+        XCTAssertFalse(matches(skip, rows[2]))
+        XCTAssertTrue(matches(skip, rows[2], on: other))
+    }
+
+    func testDomainsTakeTheirSubdomainsAndKindsAreAnyOfThem() {
+        let hosts = ["corp.example", "a@corp.example", "a@eu.corp.example", "a@notcorp.example"].map { row($0) }
+        XCTAssertEqual(shown(["domains": ["*.corp.example"]], in: hosts), ["corp.example", "a@corp.example", "a@eu.corp.example"])
+        XCTAssertEqual(shown(["domains": ["corp.example"]], in: hosts), ["corp.example", "a@corp.example"])
+        XCTAssertEqual(shown(["skip_domains": ["*.corp.example"]], in: hosts), ["a@notcorp.example"])
+        XCTAssertEqual(shown(["domains": "corp.example EU.corp.example"], in: hosts), ["corp.example", "a@corp.example", "a@eu.corp.example"])
+
+        let kinds = [row("g@x", ["kind": "muc"]), row("c@x", ["kind": "muc", "channel": true]), row("alice@x"), row("bob@x")]
+        XCTAssertEqual(shown(["types": ["groups", "channels"]], in: kinds), ["g@x", "c@x"])
+        XCTAssertEqual(shown(["types": ["groups"], "chats": ["alice@x"]], in: kinds), ["g@x", "alice@x"])
+        XCTAssertEqual(shown(["skip_types": ["people"]], in: kinds), ["g@x", "c@x"])
+    }
+
+    func testAPickHoldsOnlyOnItsAccounts() {
+        let chosen: JSONValue = ["chats": ["alice@example.com", "room@muc.example.com"], "chat_accounts": ["alice@example.com": [.string(account)]]]
+        XCTAssertTrue(matches(chosen, alice))
+        XCTAssertTrue(matches(chosen, alice, on: "ANN@another.im/x"))
+        XCTAssertFalse(matches(chosen, alice, on: other))
+        XCTAssertTrue(matches(chosen, room))
+        XCTAssertTrue(matches(chosen, room, on: other))
+
+        let beside: JSONValue = ["kind": "muc", "chats": ["alice@example.com"], "chat_accounts": ["alice@example.com": [.string(other)]]]
+        XCTAssertFalse(matches(beside, alice))
+        XCTAssertTrue(matches(beside, alice, on: other))
+        XCTAssertTrue(matches(beside, room))
+
+        let excluded: JSONValue = ["exclude": ["room@muc.example.com"], "exclude_accounts": ["room@muc.example.com": [.string(other)]]]
+        XCTAssertTrue(matches(excluded, room))
+        XCTAssertFalse(matches(excluded, room, on: other))
+    }
+
+    func testAnOlderHostsPickedOnReadsTheSame() {
+        let chosen: JSONValue = ["chats": ["bob@example.org"], "picked_on": ["chats": ["bob@example.org": [.string(other)]]]]
+        XCTAssertFalse(matches(chosen, bob))
+        XCTAssertTrue(matches(chosen, bob, on: other))
+        let excluded: JSONValue = ["kind": "chat", "exclude": ["bob@example.org"], "picked_on": ["exclude": ["bob@example.org": [.string(other)]]]]
+        XCTAssertTrue(matches(excluded, bob))
+        XCTAssertFalse(matches(excluded, bob, on: other))
+    }
+
+    func testACategoryRuleTakesItsRoomsChannelsAsChosenChats() {
+        func channel(_ jid: String, _ category: JSONValue, room: String = "desk@mux.example.com", unread: JSONValue = 0) -> ChatEntry {
+            row("\(jid)@mux.example.com?join", ["kind": "muc", "groupchat": true, "mux_room": .string(room), "mux_category": category, "unread": unread])
+        }
+        let rows = [
+            channel("t1", "New"), channel("t2", "In progress"), channel("t3", "Archive"), channel("t4", ""), channel("t5", .null),
+            channel("desk", "Text"), channel("o1", "New", room: "other@mux.example.com"), row("alice@example.com")
+        ]
+        let rules: JSONValue = [["acc": .string(account), "room": "desk@mux.example.com", "categories": ["New", "In progress"]]]
+        let taken = ["t1@mux.example.com?join", "t2@mux.example.com?join"]
+        XCTAssertEqual(shown(["room_categories": rules], in: rows), taken)
+        XCTAssertFalse(matches(["room_categories": rules], rows[0], on: other))
+        XCTAssertFalse(matches(["room_categories": rules, "exclude": ["t1@mux.example.com"]], rows[0]))
+        XCTAssertFalse(matches(["room_categories": rules, "unread": true], rows[0]))
+        XCTAssertTrue(matches(["room_categories": rules, "unread": true], channel("t1", "New", unread: 2)))
+        XCTAssertEqual(shown(["room_categories": rules, "types": ["people"]], in: rows), taken + ["alice@example.com"])
     }
 }

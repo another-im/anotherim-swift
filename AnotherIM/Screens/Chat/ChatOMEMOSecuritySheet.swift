@@ -72,9 +72,9 @@ extension SharedModalSize {
 /// A contact's OMEMO keys (anotherim-js encryption-info.ts, the "OMEMO
 /// keys" window): the state card, saying how the next message goes out and
 /// why (`omemo chat_state`); "Only devices with modern encryption" while the
-/// chat is encrypted (views/modern-only.ts); "<name>'s keys" with the QR
-/// check beside it, the hint, and each key with its trust
-/// (`SharedOMEMOTrustList`); and our own devices that wait for a decision.
+/// chat is encrypted (views/modern-only.ts); "<name>'s keys": Verify
+/// first, then each key with its trust (`SharedOMEMOTrustList`), and the
+/// hint; and our own devices that wait for a decision.
 /// Encryption's own on/off switch is not here: it is the padlock's long press.
 ///
 /// Read through the pair's shared `OMEMODevicesModel`, attached while on
@@ -174,21 +174,15 @@ struct OMEMOKeysScreen: View {
 
     private var keysSection: some View {
         SharedSection {
+            KitActionRow(title: String(localized: "OwnVerify.verify", defaultValue: "Verify"), systemImage: "qrcode.viewfinder") {
+                verified = VerifyCodeReader(model: model)
+            }
+            .accessibilityIdentifier("omemo.keys.verify")
             SharedOMEMOTrustList(model: model) { message in
                 router.showStatusToast(.warning(title: message))
             }
         } header: {
-            HStack {
-                Text(String(localized: "Omemo.keys.theirs", defaultValue: "\(name)'s keys"))
-                Spacer()
-                Button { verified = VerifyCodeReader(model: model) } label: {
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(SharedStyle.Fonts.glyph)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(String(localized: "Omemo.keys.verifyQR", defaultValue: "Verify keys with a QR code"))
-                .accessibilityIdentifier("omemo.keys.verify")
-            }
+            Text(String(localized: "Omemo.keys.theirs", defaultValue: "\(name)'s keys"))
         } footer: {
             Text(String(
                 localized: "Omemo.keys.hint",

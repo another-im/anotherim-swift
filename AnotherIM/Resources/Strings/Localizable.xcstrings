@@ -15950,17 +15950,6 @@
         }
       }
     },
-    "Omemo.keys.verifyQR" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verify keys with a QR code"
-          }
-        }
-      }
-    },
     "Omemo.keys.hint" : {
       "extractionState" : "manual",
       "localizations" : {

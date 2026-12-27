@@ -1,3 +1,4 @@
+import SwiftfulRouting
 import SwiftUI
 import XCTest
 @testable import AnotherIM
@@ -39,6 +40,7 @@ final class VerifyShotsTests: XCTestCase {
         }
         try await shoot("own-emoji", sheet("ready"))
         try await shoot("own-code", sheet("ready", .code))
+        try await shoot("own-typed", sheet("ready", .code), typing: "xmpp:me@example.org?verify")
         try await shoot("own-fingerprint", sheet("ready", .fingerprint))
         try await shoot("own-waiting", sheet("waiting"))
         try await shoot("own-confirmed", sheet("ready", .emoji, ["confirmed": true]))
@@ -48,13 +50,20 @@ final class VerifyShotsTests: XCTestCase {
 
     func testAContact() async throws {
         let transport = FakeTransport()
-        let own = ownKey
+        let (own, peerKey) = (ownKey, key)
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
             case "account list": ["me@example.org"]
             case "account get": ["jid": "me@example.org", "enabled": true]
             case "omemo device_id": 55201
             case "omemo own_fingerprint": .string(own)
+            case "omemo chat_state": ["jid": "marie@example.org", "enabled": true, "pending": false]
+
+            case "omemo trust_list": frame.args["jid"] == "marie@example.org" ? [
+                ["jid": "marie@example.org", "device": 31077, "active": true, "trust": "trusted", "label": "iPhone", "fingerprint": .string(peerKey)],
+                ["jid": "marie@example.org", "device": 90412, "active": true, "trust": "undecided", "label": "MacBook", "fingerprint": .string(own)]
+            ] : []
+
             default: .null
             }
         }
@@ -65,6 +74,41 @@ final class VerifyShotsTests: XCTestCase {
         for (name, result) in [("code", nil), ("done", OMEMOCodeResult.verified(1)), ("failed", .noMatch), ("key-changed", .keyChanged)] {
             try shoot("contact-\(name)", VerifyContact(reader: VerifyCodeReader(model: model, result: result), name: "Marie Kask").environmentObject(env))
         }
+        try shoot("contact-typed", VerifyContact(reader: VerifyCodeReader(model: model), name: "Marie Kask").environmentObject(env), typing: "xmpp:marie@example.org")
+        let owner = try BareJID(account)
+        let peer = try BareJID("marie@example.org")
+        try shoot("keys", RouterView { _ in OMEMOKeysScreen(env: env, owner: owner, peer: peer) }.environmentObject(env))
+    }
+
+    func testAGroupsKeys() async throws {
+        let transport = FakeTransport()
+        let (own, peerKey) = (ownKey, key)
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": ["me@example.org"]
+            case "account get": ["jid": "me@example.org", "enabled": true]
+
+            case "omemo room_status": [
+                "jid": "team@conf.example.org", "eligible": true, "enabled": true, "member_list": "complete", "profile": "v2", "reasons": [], "unreachable": [],
+                "members": [["jid": "marie@example.org", "keys": 1, "trusted": 1], ["jid": "ben@example.org", "keys": 1, "undecided": 1]]
+            ]
+
+            case "omemo trust_list": [
+                [
+                    "jid": frame.args["jid"] ?? "", "device": 31077, "active": true, "trust": "undecided", "label": "iPhone",
+                    "fingerprint": .string(frame.args["jid"] == "ben@example.org" ? own : peerKey)
+                ]
+            ]
+
+            default: .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        let room = RoomViewModel(appEnv: env, owner: try BareJID(account), room: try BareJID("team@conf.example.org"))
+        await room.start()
+        await verifySettles { room.state.omemo?.members.count == 2 }
+        try shoot("keys-group", RouterView { _ in RoomEncryptionScreen(room: room) }.environmentObject(env))
     }
 
     func testASecretChat() async throws {
@@ -90,6 +134,7 @@ final class VerifyShotsTests: XCTestCase {
             return VerifySecretChat(secret: secret, name: "Marie Kask", way: way, ownKey: String(ownKey.prefix(40))).environmentObject(env)
         }
         try await shoot("secret-question", sheet())
+        try await shoot("secret-typed", sheet(), typing: "норма")
         try await shoot("secret-asked", sheet(smp: "asked"))
         try await shoot("secret-running", sheet(smp: "progress"))
         try await shoot("secret-done", sheet(["trust": "smp"], smp: "succeeded"))
@@ -105,15 +150,21 @@ final class VerifyShotsTests: XCTestCase {
         })
     }
 
-    private func shoot(_ name: String, _ view: some View) throws {
-        try draw("\(name)-light", view, style: .light)
-        try draw("\(name)-dark", view.environment(\.appAccent, .pink), style: .dark)
-        try draw("\(name)-largest", view.dynamicTypeSize(.accessibility5), style: .light, size: CGSize(width: 393, height: 2200))
-        try draw("\(name)-small", view.dynamicTypeSize(.xxxLarge), style: .light, size: CGSize(width: 375, height: 667))
-        try draw("\(name)-low", view, style: .light, size: CGSize(width: 852, height: 393))
+    private func shoot(_ name: String, _ view: some View, typing: String? = nil) throws {
+        try draw("\(name)-light", view, typing, style: .light)
+        try draw("\(name)-dark", view.environment(\.appAccent, .pink), typing, style: .dark)
+        try draw("\(name)-largest", view.dynamicTypeSize(.accessibility5), typing, style: .light, size: CGSize(width: 393, height: 2200))
+        try draw("\(name)-small", view.dynamicTypeSize(.xxxLarge), typing, style: .light, size: CGSize(width: 375, height: 667))
+        try draw("\(name)-low", view, typing, style: .light, size: CGSize(width: 852, height: 393))
     }
 
-    private func draw(_ name: String, _ view: some View, style: UIUserInterfaceStyle, size: CGSize = CGSize(width: 393, height: 852)) throws {
+    private func draw(
+        _ name: String,
+        _ view: some View,
+        _ typing: String?,
+        style: UIUserInterfaceStyle,
+        size: CGSize = CGSize(width: 393, height: 852)
+    ) throws {
         let host = UIHostingController(rootView: view)
         host.overrideUserInterfaceStyle = style
         host.traitOverrides.verticalSizeClass = size.height < 500 ? .compact : .regular
@@ -123,9 +174,18 @@ final class VerifyShotsTests: XCTestCase {
         window.makeKeyAndVisible()
         RunLoop.main.run(until: Date().addingTimeInterval(0.7))
         defer { window.isHidden = true }
+        if let typing, let field = window.lastField {
+            field.becomeFirstResponder()
+            field.insertText(typing)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.7))
+        }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
         try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name).png"))
     }
+}
+
+private extension UIView {
+    var lastField: UITextField? { self as? UITextField ?? subviews.reversed().lazy.compactMap(\.lastField).first }
 }

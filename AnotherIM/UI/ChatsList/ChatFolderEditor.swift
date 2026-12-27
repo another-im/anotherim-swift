@@ -4,8 +4,10 @@ import SwiftUI
 /// adds to; muted, read and offline ones left out by a switch; Delete for one that exists.
 struct ChatFolderEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var gateways = GatewayList.shared
     let viewModel: ChatsListViewModel
     let folder: ChatListFolder?
+    @State private var known: ChatFolderNetworks
     @State private var name: String
     @State private var rules: ChatFolderRules
     @State private var chats: [String: ChatListItem]
@@ -26,6 +28,7 @@ struct ChatFolderEditor: View {
     init(viewModel: ChatsListViewModel, folder: ChatListFolder?) {
         self.viewModel = viewModel
         self.folder = folder
+        _known = State(initialValue: viewModel.folderNetworks)
         _name = State(initialValue: folder?.name ?? "")
         _rules = State(initialValue: folder.map { viewModel.rules(ofFolder: $0.id) } ?? ChatFolderRules())
         _chats = State(initialValue: Dictionary(viewModel.folderChats.map { (ChatListTagFilter.chatKey($0.entry.jid), $0) }, uniquingKeysWith: { first, _ in first }))
@@ -43,10 +46,15 @@ struct ChatFolderEditor: View {
             content: { fields }
         )
         .disabled(isWorking)
+        .task { await viewModel.learnFolderGateways() }
         .sharedSheet(item: $picking) { picking in
             ChatFolderPicker(viewModel: viewModel, side: picking.side, rules: rules) { rules = $0 }
         }
         .folderDeletion($deletedFolder, viewModel: viewModel) { dismiss() }
+    }
+
+    private var networks: ChatFolderNetworks {
+        known.adding(gateways.byAccount.values.flatMap { $0 })
     }
 
     private var trimmedName: String {
@@ -92,9 +100,10 @@ struct ChatFolderEditor: View {
     }
 
     private func rows(_ side: ChatFolderRules.Side) -> some View {
-        ForEach(rules.items(side), id: \.self) { item in
-            removable(title(item), subtitle: subtitle(item)) { rules.set(item, on: side, to: false) } leading: {
-                ChatFolderItemPicture(item: item, chat: chat(item))
+        let networks = networks
+        return ForEach(rules.items(side), id: \.self) { item in
+            removable(title(item, networks), subtitle: subtitle(item, networks)) { rules.set(item, on: side, to: false) } leading: {
+                ChatFolderItemPicture(item: item, chat: chat(item), network: item.domain.flatMap(networks.network))
             }
             .alignmentGuide(.listRowSeparatorLeading) { _ in ChatFolderItemPicture.width(chat: chat(item)) + SharedStyle.Space.x12 }
         }
@@ -104,13 +113,13 @@ struct ChatFolderEditor: View {
         if case .chat(let key) = item { chats[key] } else { nil }
     }
 
-    private func title(_ item: ChatFolderRules.Item) -> String {
-        chat(item)?.displayName ?? item.title
+    private func title(_ item: ChatFolderRules.Item, _ networks: ChatFolderNetworks) -> String {
+        chat(item)?.displayName ?? item.domain.map(networks.title) ?? item.title
     }
 
-    private func subtitle(_ item: ChatFolderRules.Item) -> String? {
-        guard case .chat(let key) = item else { return item.caption }
-        return title(item) == key ? nil : key
+    private func subtitle(_ item: ChatFolderRules.Item, _ networks: ChatFolderNetworks) -> String? {
+        guard case .chat(let key) = item else { return item.domain.flatMap(networks.line) ?? item.caption }
+        return title(item, networks) == key ? nil : key
     }
 
     private func removable(_ title: String, subtitle: String? = nil, onRemove: @escaping () -> Void, @ViewBuilder leading: @escaping () -> some View = { EmptyView() }) -> some View {
@@ -142,15 +151,17 @@ struct ChatFolderEditor: View {
     }
 }
 
-/// What a folder shows or leaves out, picked: the kinds of chats, the accounts, the contact groups and the domains
-/// first, then every chat by name; the search narrows them all.
+/// What a folder shows or leaves out, picked: the kinds of chats, the networks connected, the accounts, the contact
+/// groups and the domains first, then every chat by name; the search narrows them all.
 struct ChatFolderPicker: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var gateways = GatewayList.shared
     let side: ChatFolderRules.Side
     let onDone: (ChatFolderRules) -> Void
     @State private var rules: ChatFolderRules
     @State private var query = ""
     @State private var domain = ""
+    @State private var known: ChatFolderNetworks
     private let accounts: [String]
     private let groups: [String]
     private let chats: [ChatListItem]
@@ -159,6 +170,7 @@ struct ChatFolderPicker: View {
         self.side = side
         self.onDone = onDone
         _rules = State(initialValue: rules)
+        _known = State(initialValue: viewModel.folderNetworks)
         accounts = viewModel.folderAccounts
         groups = side == .shown ? viewModel.folderGroups : []
         chats = viewModel.folderChats
@@ -180,12 +192,15 @@ struct ChatFolderPicker: View {
     }
 
     @ViewBuilder private var sections: some View {
+        let networks = known.adding(gateways.byAccount.values.flatMap { $0 })
+        let listed = networks.listed(with: rules, on: side)
         section(String(localized: "Folder.kinds", defaultValue: "Kinds of chat"), ChatFolderRules.kinds.map(ChatFolderRules.Item.kind))
+        networkRows(listed, networks)
         if accounts.count > 1 {
             section(String(localized: "Folder.accounts", defaultValue: "Accounts"), accounts.map(ChatFolderRules.Item.account))
         }
         section(String(localized: "Folder.groups", defaultValue: "Contact groups"), groups.map(ChatFolderRules.Item.group))
-        domains
+        domains(besides: listed, networks)
         chatRows
     }
 
@@ -199,11 +214,22 @@ struct ChatFolderPicker: View {
         }
     }
 
-    @ViewBuilder private var domains: some View {
-        let named = rules.items(side).filter { if case .domain = $0 { true } else { false } }
+    @ViewBuilder
+    private func networkRows(_ listed: [String], _ networks: ChatFolderNetworks) -> some View {
+        let shown = listed.filter { needle.isEmpty || networks.title($0).lowercased().contains(needle) || $0.contains(needle) }
+        if !shown.isEmpty {
+            KitSection(title: String(localized: "Networks.title", defaultValue: "Networks")) {
+                ForEach(shown, id: \.self) { domainRow($0, networks) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func domains(besides listed: [String], _ networks: ChatFolderNetworks) -> some View {
+        let named = rules.items(side).compactMap(\.domain).filter { !listed.contains($0) }
         if needle.isEmpty {
             KitSection(title: String(localized: "Folder.domains", defaultValue: "Domains")) {
-                ForEach(named, id: \.self) { row($0) }
+                ForEach(named, id: \.self) { domainRow($0, networks) }
                 HStack(spacing: SharedStyle.Space.x12) {
                     TextField("company.org, *.company.org", text: $domain)
                         .font(SharedStyle.Fonts.body)
@@ -232,14 +258,20 @@ struct ChatFolderPicker: View {
         }
     }
 
-    private func row(_ item: ChatFolderRules.Item, chat: ChatListItem? = nil, line: String? = nil) -> some View {
+    private func domainRow(_ domain: String, _ networks: ChatFolderNetworks) -> some View {
+        row(.domain(domain), title: networks.title(domain), line: networks.line(domain), network: networks.network(domain))
+    }
+
+    private func row(
+        _ item: ChatFolderRules.Item, chat: ChatListItem? = nil, title: String? = nil, line: String? = nil, network: ChatNetwork? = nil
+    ) -> some View {
         let account = chat?.owner.rawValue.lowercased() ?? ""
         let isPicked = rules.holds(item, on: side, account: account)
         return KitPickRow(
-            title: chat?.displayName ?? item.title,
+            title: chat?.displayName ?? title ?? item.title,
             isPicked: isPicked,
             onTap: { rules.set(item, on: side, account: account, to: !isPicked) },
-            picture: { ChatFolderItemPicture(item: item, chat: chat) },
+            picture: { ChatFolderItemPicture(item: item, chat: chat, network: network) },
             line: { if let line { Text(line) } }
         )
         .listRowInsets(EdgeInsets())
@@ -260,11 +292,12 @@ struct ChatFolderPicker: View {
     }
 }
 
-/// A rule's tile or a chat's picture.
+/// A rule's tile, a network's mark or a chat's picture.
 private struct ChatFolderItemPicture: View {
     @EnvironmentObject private var avatars: AvatarService
     let item: ChatFolderRules.Item
     let chat: ChatListItem?
+    var network: ChatNetwork?
 
     static func width(chat: ChatListItem?) -> CGFloat {
         SharedStyle.Fonts.element(chat?.peer == nil ? SharedStyle.Size.tile : SharedListRowIconSize.small.size)
@@ -273,6 +306,8 @@ private struct ChatFolderItemPicture: View {
     var body: some View {
         if let chat, let peer = chat.peer {
             KitAvatar(avatars: avatars, jid: peer, account: chat.owner, size: .small, name: chat.isSelfChat ? nil : chat.displayName, isRoom: chat.entry.isRoom)
+        } else if let network {
+            GatewayMark(network: network, side: Self.width(chat: nil))
         } else {
             KitIconTile(systemImage: item.symbol, tint: item.tint)
         }
@@ -280,6 +315,10 @@ private struct ChatFolderItemPicture: View {
 }
 
 private extension ChatFolderRules.Item {
+    var domain: String? {
+        if case .domain(let name) = self { name } else { nil }
+    }
+
     var title: String {
         switch self {
         case .kind("people"): String(localized: "Folder.kind.people", defaultValue: "People")

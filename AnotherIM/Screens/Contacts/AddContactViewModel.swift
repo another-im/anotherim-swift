@@ -124,12 +124,7 @@ final class AddContactViewModel: ObservableObject {
     /// before the text is asked of them: another account's are not this one's.
     func readGateways() async {
         guard let owner = ownerCredentials, let api = try? appEnv.xmppRuntime().api else { return }
-        if !GatewayList.shared.isLoaded(owner) {
-            await GatewayList.shared.load(owner, api: api)
-        }
-        for entry in GatewayList.shared.gateways(of: owner) where entry.registers && entry.registered == nil {
-            await GatewayList.shared.readRegistration(entry, api: api)
-        }
+        await GatewayList.shared.learn(owner, api: api)
         guard owner == ownerCredentials else { return }
         objectWillChange.send()
         translate()

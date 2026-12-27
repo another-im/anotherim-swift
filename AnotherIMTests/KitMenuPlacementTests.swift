@@ -49,6 +49,20 @@ final class KitMenuPlacementTests: XCTestCase {
         XCTAssertEqual(place, .init(sourceShift: 320, panelOrigin: CGPoint(x: 12, y: 1028), barOrigin: CGPoint(x: 12, y: 60)))
     }
 
+    /// over a keyboard what is taller than the room opens at the menu's foot, or with its first line under the reactions
+    /// when the menu alone is taller
+    func testTheMenuOpensWholeWhereItFitsUnderTheBar() {
+        func opening(_ height: CGFloat, _ panel: CGFloat) -> CGFloat {
+            let panel = CGSize(width: 250, height: panel)
+            let place = KitMenuPlacement.place(source: CGRect(x: 12, y: 300, width: 280, height: height), panel: panel, bar: bar, in: bounds, trailing: false)
+            return KitMenuPlacement.opening(place, panel: panel, bar: bar, in: bounds)
+        }
+        XCTAssertEqual(opening(60, 300), 0)
+        XCTAssertEqual(opening(400, 300), 28)
+        XCTAssertEqual(opening(900, 300), 528)
+        XCTAssertEqual(opening(60, 800), 68, "the menu's top right under the reactions")
+    }
+
     /// the reactions opened over a message: the message moves only when they do not fit over it
     func testTheOpenBarMovesTheMessageOnlyWhenItMust() {
         let open = CGSize(width: 324, height: 380)

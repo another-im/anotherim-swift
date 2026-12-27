@@ -330,9 +330,59 @@ final class ChatFolderAccountsTests: ChatFolderAccountsCase {
     }
 }
 
-/// Why nothing takes a folder out of one account's store alone.
+/// What an account signed out takes along, and why nothing takes a folder out of one account's store alone.
 @MainActor
 final class ChatFolderLeavingTests: ChatFolderAccountsCase {
+    func testOnlyTheFoldersThatAccountAloneHoldsGoWithIt() async throws {
+        let stores = [ann: store("Anns", "Shared"), bob: store("Shared")]
+        let here = try await launch(stores, settings: [TackyAPI.foldersApartSetting: #"{"bob@two.example":"off"}"#])
+        try await comeInStep(here, ann, bob)
+        try await here.model.saveFolder(id: nil, name: "New", rules: bots)
+        let runtime = try here.env.xmppRuntime()
+        var count = await runtime.foldersOnly(of: try BareJID(ann))
+        XCTAssertEqual(count, 3, "bob's store is not read")
+        count = await runtime.foldersOnly(of: try BareJID(bob))
+        XCTAssertEqual(count, 0, "kept apart, it brought none")
+
+        try await here.env.xmppRuntime().setFoldersSync(BareJID(bob), on: true)
+        count = await runtime.foldersOnly(of: try BareJID(ann))
+        XCTAssertEqual(count, 0, "both hold them all now")
+    }
+
+    func testTheFoldersGoFromThisDeviceAloneAndNoRemovalIsWritten() async throws {
+        let stores = [ann: store("Anns"), bob: FakeSyncStore()]
+        let here = try await launch(stores, settings: [TackyAPI.foldersApartSetting: #"{"bob@two.example":"off"}"#])
+        try await comeInStep(here, ann, bob)
+        try await here.model.saveFolder(id: nil, name: "New", rules: bots)
+        let sent = here.transport.calls("sync", "set").count
+        let sync = try here.api.sync
+        sync.leaveWithFolders(ann)
+        here.transport.emit("account", "Removed", ["acc": .string(ann)])
+        await waitUntil { await MainActor.run { here.names.isEmpty } }
+        await waitUntil { TackyWorkspaces(here.device.setting(TackyAPI.foldersSetting))?.records.isEmpty == true }
+        XCTAssertEqual(TackyWorkspaces(here.device.setting(TackyAPI.foldersSetting))?.removed, [:])
+        XCTAssertEqual(here.transport.calls("sync", "set").count, sent)
+        XCTAssertEqual(names(stores[ann]), ["Anns", "New"])
+    }
+
+    func testWithoutTheTickTheFoldersStay() async throws {
+        let here = try await launch([ann: store("Anns")])
+        try await comeInStep(here, ann)
+        try await here.model.saveFolder(id: nil, name: "New", rules: bots)
+        here.transport.emit("account", "Removed", ["acc": .string(ann)])
+        try await settle()
+        XCTAssertEqual(here.names, ["Anns", "New"])
+    }
+
+    func testWhatWasNotSentIsNotCounted() async throws {
+        let here = try await launch([ann: FakeSyncStore()])
+        try await here.model.saveFolder(id: nil, name: "Mine", rules: bots)
+        let runtime = try here.env.xmppRuntime()
+        let count = await runtime.foldersOnly(of: try BareJID(ann))
+        XCTAssertEqual(count, 0)
+        XCTAssertTrue(try here.api.sync.foldersOnly(of: ann).isEmpty)
+    }
+
     // MARK: - Why an account's folders are not taken out of its store
 
     /// A removal written to one account's store reaches the other's through any device that syncs both: today's merge has

@@ -47,6 +47,46 @@ struct AccountPasswordSheet: View {
     }
 }
 
+/// An account removed from this device that leaves folders behind: they go with it unless the tick is taken off.
+struct AccountRemovalSheet: View {
+    struct Folders: Identifiable {
+        let count: Int
+        var id: Int { count }
+    }
+
+    static var message: String {
+        String(
+            localized: "Settings.Account.removeLocal.cacheMessage",
+            defaultValue: "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server"
+        )
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var takesFolders = true
+
+    let folders: Folders
+    let onRemove: (Bool) -> Void
+
+    var body: some View {
+        KitFormSheet(
+            title: String(localized: "Settings.Account.removeLocal.sheet", defaultValue: "Remove account"),
+            confirmTitle: String(localized: "Settings.Account.removeLocal.confirm", defaultValue: "Remove"),
+            isDestructive: true,
+            onCancel: { dismiss() },
+            onConfirm: { onRemove(takesFolders) },
+            content: {
+                KitSection(note: Self.message) {
+                    KitToggleRow(
+                        title: String(localized: "Folder.leave.switch", defaultValue: "Remove this account's folders from this device"),
+                        subtitle: String(localized: "Folder.leave.count", defaultValue: "\(folders.count) folders. The account keeps them for its other devices"),
+                        isOn: $takesFolders
+                    )
+                }
+            }
+        )
+    }
+}
+
 /// An account's WebSocket endpoint (`account set {websocket_url}`); empty is TCP, taken at the next connect.
 struct AccountEndpointSheet: View {
     @Environment(\.dismiss) private var dismiss

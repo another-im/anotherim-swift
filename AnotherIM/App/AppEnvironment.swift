@@ -1624,7 +1624,8 @@ extension AppEnvironment {
     /// OMEMO device lists: `account remove` leaves it on them, and contacts go on encrypting to a device that is gone
     /// (libtacky 1.5 `omemo retire`). Asked while the session is up and given a short time: offline, refused or not
     /// answered, the account goes all the same.
-    func removeAccountLocally(_ account: AccountRecord, retiring: Bool = true) async throws {
+    /// `takingFolders`: the folders only this account has go from this device with it.
+    func removeAccountLocally(_ account: AccountRecord, retiring: Bool = true, takingFolders: Bool = false) async throws {
         let runtime = try xmppRuntime()
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
@@ -1639,6 +1640,7 @@ extension AppEnvironment {
         }
         await disablePushRegistration(for: account.bareJID)
         await attachments?.suspendAccount(account.bareJID)
+        if takingFolders { runtime.api.sync.leaveWithFolders(account.bareJID.rawValue) }
         await runtime.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
         avatars.removeAccount(account.bareJID)

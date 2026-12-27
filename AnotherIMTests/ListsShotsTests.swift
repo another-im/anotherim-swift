@@ -308,7 +308,7 @@ extension ListsShotsTests {
         }
     }
 
-    /// the question on a new account, the account page's switch, on and off
+    /// the question on a new account, the account page's switch, on and off, and the sign-out's tick
     func testTheFoldersAccounts() async throws {
         let account = account
         let env = try await environment(root: .main) { frame in
@@ -322,6 +322,7 @@ extension ListsShotsTests {
             await page.setSyncsFolders(isOn)
             try shoot("folder-sync-\(isOn ? "on" : "off")", env: env, height: 1500) { AccountSettingsScreen(viewModel: page) }
         }
+        try shoot("folder-sign-out", env: env) { AccountRemovalSheet(folders: .init(count: 2)) { _ in } }
 
         try await env.api().setFoldersApart(account, .asked)
         await env.askFolderSync()

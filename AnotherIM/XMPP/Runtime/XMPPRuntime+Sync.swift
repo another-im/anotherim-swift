@@ -42,10 +42,12 @@ extension XMPPRuntime {
             if !api.sync.isLoaded(acc) { loadSync(account) }
 
         case .accountRemoved:
-            api.sync.forget(acc)
-            if api.sync.setFoldersApart(acc, nil) {
-                let api = api
-                Task { await api.keepFoldersApart() }
+            let kept = api.sync.forget(acc)
+            let wasApart = api.sync.setFoldersApart(acc, nil)
+            let api = api
+            Task {
+                if let kept { await api.settingSet(TackyAPI.foldersSetting, value: kept) }
+                if wasApart { await api.keepFoldersApart() }
             }
             return api.sync.hasReadFolders ? [foldersEvent(event.raw)] : []
 
@@ -112,6 +114,14 @@ extension XMPPRuntime {
     func setFoldersSync(_ account: BareJID, on isOn: Bool) async throws {
         defer { publish(foldersEvent(TackyEvent(module: "sync", name: "Folders", args: .object(["acc": .string(account.rawValue)])))) }
         try await api.setFoldersSync(account.rawValue, on: isOn)
+    }
+
+    /// The folders of this device that would be left behind by an account signed out now. None unless it is online:
+    /// what was not sent yet would be lost with it.
+    func foldersOnly(of account: BareJID) async -> Int {
+        guard state(for: account).permitsOnlineActions, (try? await api.readFolders()) != nil else { return 0 }
+        for other in (try? await api.accountList()) ?? [] { await api.syncEnsureLoaded(other) }
+        return api.sync.foldersOnly(of: account.rawValue).count
     }
 
     /// Read the account's store whole, off this actor; what changed is told.

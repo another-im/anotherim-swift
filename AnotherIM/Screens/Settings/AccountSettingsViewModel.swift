@@ -182,14 +182,19 @@ final class AccountSettingsViewModel: ObservableObject {
         syncsFolders = sync.foldersApart(bareJID.rawValue) == nil
     }
 
+    /// the folders here that only this account has
+    func foldersToRemove() async -> Int {
+        await (try? appEnv.xmppRuntime())?.foldersOnly(of: bareJID) ?? 0
+    }
+
     /// Forget the account and its local cache; the server keeps it.
-    func removeAccountLocally() async -> Bool {
+    func removeAccountLocally(takingFolders: Bool = false) async -> Bool {
         guard !isWorking, let account else { return false }
         isWorking = true
         defer { isWorking = false }
 
         do {
-            try await appEnv.removeAccountLocally(account)
+            try await appEnv.removeAccountLocally(account, takingFolders: takingFolders)
             return true
         } catch {
             errorMessage = XMPPError.from(error).message

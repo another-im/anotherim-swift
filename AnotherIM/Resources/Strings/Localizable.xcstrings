@@ -496,6 +496,40 @@
         }
       }
     },
+    "Folder.leave.count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld folder. The account keeps it for its other devices"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld folders. The account keeps them for its other devices"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Folder.leave.switch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove this account's folders from this device"
+          }
+        }
+      }
+    },
     "Folder.sync.message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15241,6 +15275,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove account from this device?"
+          }
+        }
+      }
+    },
+    "Settings.Account.removeLocal.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "Settings.Account.removeLocal.sheet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove account"
           }
         }
       }

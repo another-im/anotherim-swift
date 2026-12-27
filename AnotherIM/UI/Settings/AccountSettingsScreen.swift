@@ -21,6 +21,7 @@ struct AccountSettingsScreen: View {
     @State private var showsEndpointSheet = false
     @State private var showsClearHistoryAlert = false
     @State private var showsLocalRemovalAlert = false
+    @State private var foldersToRemove: AccountRemovalSheet.Folders?
     @State private var showsServerDeletionAlert = false
     @State private var showsBackupSheet = false
 
@@ -117,16 +118,16 @@ struct AccountSettingsScreen: View {
         .alert(String(localized: .settingsAccountRemoveLocalTitle), isPresented: $showsLocalRemovalAlert) {
             Button(String(localized: .globalCancel), role: .cancel) {}
             Button(String(localized: .settingsAccountRemoveLocalAction), role: .destructive) {
-                Task {
-                    guard await viewModel.removeAccountLocally() else { return }
-                    dismissAfterRemoval()
-                }
+                removeLocally()
             }
         } message: {
-            Text(String(
-                localized: "Settings.Account.removeLocal.cacheMessage",
-                defaultValue: "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server"
-            ))
+            Text(AccountRemovalSheet.message)
+        }
+        .sharedSheet(item: $foldersToRemove) { folders in
+            AccountRemovalSheet(folders: folders) { takingFolders in
+                foldersToRemove = nil
+                removeLocally(takingFolders: takingFolders)
+            }
         }
         .alert(String(localized: .settingsAccountDeleteServerTitle), isPresented: $showsServerDeletionAlert) {
             Button(String(localized: .globalCancel), role: .cancel) {}
@@ -296,7 +297,10 @@ private extension AccountSettingsScreen {
             }
             .disabled(viewModel.isWorking)
             SettingsActionRow(icon: .removeAccount, title: String(localized: .settingsAccountRemoveLocalAction), isDestructive: true) {
-                showsLocalRemovalAlert = true
+                Task {
+                    let count = await viewModel.foldersToRemove()
+                    if count > 0 { foldersToRemove = .init(count: count) } else { showsLocalRemovalAlert = true }
+                }
             }
             .disabled(viewModel.isWorking || avatars.isUpdating(account.bareJID))
             SettingsActionRow(icon: .deleteAccount, title: String(localized: .settingsAccountDeleteServerAction), isDestructive: true) {
@@ -321,6 +325,13 @@ private extension AccountSettingsScreen {
             await viewModel.publishAvatar(image)
         } catch {
             viewModel.errorMessage = error.localizedDescription
+        }
+    }
+
+    func removeLocally(takingFolders: Bool = false) {
+        Task {
+            guard await viewModel.removeAccountLocally(takingFolders: takingFolders) else { return }
+            dismissAfterRemoval()
         }
     }
 

@@ -159,6 +159,11 @@ struct TackyWorkspaces: Equatable, Sendable {
         removed[id] = ts
     }
 
+    /// out of this list alone: nothing says they were removed
+    mutating func drop(_ ids: Set<String>) {
+        records.removeAll { ids.contains($0.id) }
+    }
+
     /// the named ones in that order, the rest after them
     mutating func order(_ ids: [String]) {
         let place = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })

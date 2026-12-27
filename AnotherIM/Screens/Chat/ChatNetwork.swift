@@ -24,6 +24,9 @@ enum ChatNetwork: String, Equatable, Sendable {
         }
     }
 
+    /// its gateway reads what passes through it; matrix has an encryption of its own, which the app cannot tell yet
+    var readsMessages: Bool { self != .matrix }
+
     /// The network's colour (anotherim-js views/network-marks.ts).
     var color: Color {
         let hex: UInt32 = switch self {

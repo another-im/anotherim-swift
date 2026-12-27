@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 
 /// What libtacky asks the user about OMEMO keys, app-wide.
@@ -89,13 +90,49 @@ struct OMEMOPrompt: Equatable, Sendable, Identifiable {
     }
 }
 
-/// The user's word on a new device (`.later` for either kind leaves it as it is).
+/// The user's word on a new device (`.later` for either kind leaves it as it is, `.comparing` gives way to the
+/// comparison's own sheet).
 enum OMEMOPromptAnswer: Equatable, Sendable {
     case verified
     case blind
     case declined
     case acceptKey
     case later
+    case comparing
+}
+
+/// the questions put off with Later: not asked by themselves again until the device's key is another one. kept as
+/// digests, so who the user writes to is not readable outside the encrypted store
+struct OMEMOLater {
+    static let key = "omemo.later"
+
+    private let defaults: UserDefaults?
+    private var digests: Set<String>
+
+    /// `defaults` nil keeps them for this object's life only
+    init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        digests = Set(defaults?.stringArray(forKey: Self.key) ?? [])
+    }
+
+    func contains(_ prompt: OMEMOPrompt) -> Bool {
+        digests.contains(Self.digest(prompt))
+    }
+
+    mutating func insert(_ prompt: OMEMOPrompt) {
+        digests.insert(Self.digest(prompt))
+        defaults?.set(digests.sorted(), forKey: Self.key)
+    }
+
+    mutating func removeAll() {
+        digests = []
+        defaults?.removeObject(forKey: Self.key)
+    }
+
+    private static func digest(_ prompt: OMEMOPrompt) -> String {
+        let question = "\(prompt.id)|\(prompt.kind == .keyChanged ? "changed" : "new")|\(prompt.fingerprint)"
+        return SHA256.hash(data: Data(question.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
 }
 
 // MARK: - The queue
@@ -106,7 +143,7 @@ extension AppEnvironment {
     /// (a key changed after the device was announced shows the new key).
     func noteOMEMOPrompt(_ prompt: OMEMOPrompt) async {
         let drops = omemoPromptDrops
-        guard let checked = await checkedOMEMOPrompt(prompt), drops == omemoPromptDrops else { return }
+        guard let checked = await checkedOMEMOPrompt(prompt), drops == omemoPromptDrops, !omemoLater.contains(checked) else { return }
         omemoPromptQueue.removeAll { $0.id == checked.id }
         if pendingOMEMOPrompt == nil || pendingOMEMOPrompt?.id == checked.id {
             pendingOMEMOPrompt = checked
@@ -153,6 +190,9 @@ extension AppEnvironment {
             }
 
         case .later:
+            omemoLater.insert(prompt)
+
+        case .comparing:
             break
         }
         if !taken {

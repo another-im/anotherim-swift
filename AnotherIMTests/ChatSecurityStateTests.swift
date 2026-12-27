@@ -8,6 +8,14 @@ final class ChatSecurityStateTests: XCTestCase {
             "fingerprint": "ab", "new_fingerprint": .string(newFingerprint)])
     }
 
+    func testABridgeIsSaidWhateverOMEMOIsAndNothingBeforeItIsKnown() {
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "trusted")], isBridged: true), .bridged)
+        XCTAssertEqual(ChatSecurityState(enabled: nil, devices: nil, isBridged: true), .bridged)
+        XCTAssertTrue(ChatSecurityState.bridged.isShown)
+        XCTAssertNil(ChatHeaderPadlock(security: .bridged))
+        XCTAssertEqual(ChatSecurityState(enabled: false, devices: [], isBridged: nil), .loading)
+    }
+
     func testTheSwitchComesFirst() {
         XCTAssertEqual(ChatSecurityState(enabled: nil, devices: nil), .loading)
         XCTAssertEqual(ChatSecurityState(enabled: false, devices: [row(1, "trusted")]), .disabled)

@@ -499,4 +499,17 @@ extension ScrollEngineBehaviourTests {
         XCTAssertFalse(host.isAtBottom, host.geometry)
         XCTAssertEqual(host.screenY(of: ChatScreenItem.newMessagesID) ?? 0, host.collectionView.adjustedContentInset.top, accuracy: 1, host.geometry)
     }
+
+    /// a strip up under the bar before the first page is in
+    func testTheBarGrowingOverAnEmptyListLetsTheRowsIn() {
+        let host = ScrollEngineHost()
+        self.host = host
+        host.pump(0.1)
+        host.model.insets.top += 22
+        host.pump(0.02)
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 4))
+        host.pump(0.5)
+        XCTAssertEqual(host.visibleRows().last?.id, host.model.items.last?.id, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+    }
 }

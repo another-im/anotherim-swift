@@ -155,6 +155,56 @@ final class OMEMOPromptTests: XCTestCase {
         XCTAssertNil(env.pendingOMEMOPrompt)
     }
 
+    /// each environment is a launch of the app over the same defaults
+    func testLaterIsKeptAcrossALaunchUntilTheKeyIsAnother() async throws {
+        let suite = "OMEMOPromptTests.later"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.removePersistentDomain(forName: suite)
+        let (first, _) = try await makeEnv { _ in [Self.row(1), Self.row(2)] }
+        first.omemoLater = OMEMOLater(defaults: defaults)
+        let prompt = try XCTUnwrap(newDevice("ann@example.org", 1))
+        await first.noteOMEMOPrompt(prompt)
+        try await first.answerOMEMOPrompt(.later)
+        await first.noteOMEMOPrompt(prompt)
+        XCTAssertNil(first.pendingOMEMOPrompt, "the pull after a return from the background")
+        XCTAssertFalse("\(defaults.stringArray(forKey: OMEMOLater.key) ?? [])".contains("ann"), "who is written to is not kept readable")
+
+        let key = Locked(Self.fingerprint)
+        let (second, _) = try await makeEnv { _ in
+            [["device": 1, "fingerprint": .string(key.value), "trust": "undecided", "active": true], Self.row(2)]
+        }
+        second.omemoLater = OMEMOLater(defaults: defaults)
+        await second.noteOMEMOPrompt(prompt)
+        XCTAssertNil(second.pendingOMEMOPrompt)
+        await second.noteOMEMOPrompt(try XCTUnwrap(newDevice("ann@example.org", 2)))
+        XCTAssertEqual(second.pendingOMEMOPrompt?.device, 2, "another device asks for itself")
+        try await second.answerOMEMOPrompt(.later)
+
+        key.value = Self.changed
+        await second.noteOMEMOPrompt(prompt)
+        XCTAssertEqual(second.pendingOMEMOPrompt?.fingerprint, Self.changed, "another key is another question")
+    }
+
+    func testAChangedKeyPutOffIsNotAskedAgain() async throws {
+        let (env, _) = try await makeEnv { _ in [Self.row(1, trust: "compromised", newFingerprint: Self.changed)] }
+        let prompt = try XCTUnwrap(OMEMOPrompt(event("FingerprintChanged", ["jid": "ann@example.org", "device": 1])))
+        await env.noteOMEMOPrompt(prompt)
+        try await env.answerOMEMOPrompt(.later)
+        await env.noteOMEMOPrompt(prompt)
+        XCTAssertNil(env.pendingOMEMOPrompt)
+    }
+
+    func testAComparisonStartedIsNotLater() async throws {
+        let (env, _) = try await makeEnv { _ in [Self.row(1)] }
+        let prompt = try XCTUnwrap(newDevice("ann@example.org", 1))
+        await env.noteOMEMOPrompt(prompt)
+        try await env.answerOMEMOPrompt(.comparing)
+        XCTAssertNil(env.pendingOMEMOPrompt)
+        await env.noteOMEMOPrompt(prompt)
+        XCTAssertNotNil(env.pendingOMEMOPrompt)
+    }
+
     func testADeviceDecidedElsewhereLeavesTheSheet() async throws {
         let decided = Locked(false)
         let (env, _) = try await makeEnv { _ in [Self.row(1, trust: decided.value ? "trusted" : "undecided")] }

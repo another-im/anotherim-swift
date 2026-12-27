@@ -25,6 +25,7 @@ struct ContactInfoScreen: View {
     @State private var showsOfflineCall = false
     @State private var showsQRCode = false
     @State private var startsSecret = false
+    @State private var network: ChatNetwork?
     @State private var secretDevices: SecretDevices?
     @State private var nameDraft = ""
     @State private var sharing: AttachmentFileItem?
@@ -42,7 +43,7 @@ struct ContactInfoScreen: View {
         KitForm {
             headSection
             factsSection
-            secretSection
+            if !isThroughGateway { secretSection }
             sharingSection
             lastSection
             ContactMediaSection(
@@ -61,6 +62,9 @@ struct ContactInfoScreen: View {
         }
         .task {
             await viewModel.omemo?.attach()
+        }
+        .task {
+            network = await avatars.network(of: viewModel.peerJID, account: viewModel.owner)
         }
         .onDisappear {
             viewModel.stop()
@@ -218,6 +222,11 @@ private extension ContactInfoScreen {
                 KitFactRow(caption: String(localized: "ContactInfo.account"), value: viewModel.owner.rawValue) { copy(viewModel.owner.rawValue) }
             }
         }
+    }
+
+    /// whichever the network: no otr goes through a gateway (secret-chats.ts `secretOptions`)
+    var isThroughGateway: Bool {
+        (network ?? GatewayDomains.shared.knownNetwork(of: viewModel.peerJID.rawValue, acc: viewModel.owner.rawValue)) != nil
     }
 
     var secretSection: some View {

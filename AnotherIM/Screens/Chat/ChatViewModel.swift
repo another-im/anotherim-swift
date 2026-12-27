@@ -263,6 +263,8 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var rosterStanding: ChatPresenceGateState.Standing?
     /// the contact's domain is a gateway to another network: the presence gate lets it be written to
     @Published private(set) var isBehindGateway = false
+    /// the chat goes through a bridge that reads it, where OMEMO is not offered; nil while that is asked
+    @Published private(set) var isBridged: Bool?
     private var disappearingChange: AnyCancellable?
     private var presenceChange: AnyCancellable?
     /// A message the screen lands on when it opens, a search hit's (the
@@ -546,13 +548,13 @@ final class ChatViewModel: ObservableObject {
             guard let status = room.state.omemo, status.eligible else { return nil }
             return status.enabled
         }
-        return supportsOMEMO ? omemoEnabled : nil
+        return supportsOMEMO && isBridged == false ? omemoEnabled : nil
     }
 
     /// What the line under the header says; `nil` for a chat without OMEMO.
     var securityState: ChatSecurityState? {
         guard supportsOMEMO else { return nil }
-        return ChatSecurityState(enabled: omemoEnabled, devices: omemoDevices)
+        return ChatSecurityState(enabled: omemoEnabled, devices: omemoDevices, isBridged: isBridged)
     }
 
     var canAttach: Bool {
@@ -630,6 +632,7 @@ final class ChatViewModel: ObservableObject {
             if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
                 Task { [weak self] in await self?.contactRequest.start(runtime: runtime) }
             }
+            Task { [weak self] in await self?.learnBridge() }
             Task { [weak self] in await self?.sendAs.start(runtime: runtime) }
             await observeUploads()
             pins.isSecret = { [weak self] in self?.isSecretChat ?? false }
@@ -2732,7 +2735,7 @@ final class ChatViewModel: ObservableObject {
             Task { await room.setEncryption(!enabled) }
             return
         }
-        guard supportsOMEMO, let current = omemoEnabled, let api = try? appEnv.api() else { return }
+        guard let current = encryptionSwitch, let api = try? appEnv.api() else { return }
         Task { await api.omemoSetEnabled(owner.rawValue, jid: chatJID, enabled: !current) }
     }
 
@@ -2749,11 +2752,32 @@ final class ChatViewModel: ObservableObject {
 
     private func applyOMEMO(enabled: Bool) {
         omemoEnabled = enabled
-        // Keys are fetched ahead of the first send, once per chat and session.
-        if enabled, !omemoPrepared, let api = try? appEnv.api() {
+        settleOMEMO()
+    }
+
+    private func settleOMEMO() {
+        guard let isBridged, omemoEnabled == true, let api = try? appEnv.api() else { return }
+        if isBridged {
+            // on by default until the contact's lists come, or by hand before: off, so what goes out is what the strip
+            // says (omemo-chat.ts `#settleGateway`)
+            Task { await api.omemoSetEnabled(owner.rawValue, jid: chatJID, enabled: false) }
+        } else if !omemoPrepared {
+            // Keys are fetched ahead of the first send, once per chat and session.
             omemoPrepared = true
             Task { await api.omemoPrepareChat(owner.rawValue, jid: chatJID) }
         }
+    }
+
+    /// offline only what is known already counts, and the return online asks again
+    private func learnBridge() async {
+        guard supportsOMEMO else { return }
+        let network = isOnline
+            ? await appEnv.avatars.network(of: peer, account: owner)
+            : GatewayDomains.shared.knownNetwork(of: peer.rawValue, acc: owner.rawValue)
+        let bridged = network?.readsMessages == true
+        guard isBridged != bridged else { return }
+        isBridged = bridged
+        settleOMEMO()
     }
 
     // MARK: - Blocking, mute, calls (header)
@@ -3095,7 +3119,10 @@ final class ChatViewModel: ObservableObject {
             // OMEMO switch and devices as `omemo <Enabled>` and
             // `<TrustList>`; only a stranger's card waits for a session.
             retry()
-            if !wasOnline { await refreshPeerDisplayName() }
+            if !wasOnline {
+                Task { [weak self] in await self?.learnBridge() }
+                await refreshPeerDisplayName()
+            }
         } else if !isOnline {
             // A catch-up cut off by the drop never closes: what it held goes now.
             endCatchup()

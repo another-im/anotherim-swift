@@ -89,6 +89,20 @@ final class KitMenuCoverTests: XCTestCase {
         }
     }
 
+    /// "Encrypted (OMEMO)" beside its tick: two lines, with room over and under them
+    func testALineOfTwoRowsKeepsItsRoom() async throws {
+        var height = CGFloat.zero
+        let item = KitMenuItem(id: "lock", title: "Encrypted (OMEMO)", systemImage: "lock", isChecked: true)
+        let panel = KitMenuPanel(entries: [.item(item)], onNaturalSize: { height = $0.height }, onDismiss: {})
+        let window = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        window.rootViewController = UIHostingController(rootView: panel.environment(\.dynamicTypeSize, .large))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(1))
+        let words = 2 * UIFont.systemFont(ofSize: 17).lineHeight
+        XCTAssertGreaterThanOrEqual(height, words + 2 * SharedStyle.Space.x4 + 2 * SharedStyle.Space.x8)
+    }
+
     private static func scrolls(in view: UIView) -> [UIScrollView] {
         view.subviews.flatMap { ($0 as? UIScrollView).map { [$0] } ?? scrolls(in: $0) }
     }

@@ -211,6 +211,7 @@ struct KitMenuPanel: View {
             }
             .foregroundStyle(item.role == .destructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Text.main)
             .padding(.horizontal, SharedStyle.Space.x20)
+            .padding(.vertical, SharedStyle.Space.x4)
             .frame(minHeight: SharedStyle.Size.menuRow)
             .contentShape(Rectangle())
         }
@@ -243,6 +244,7 @@ struct KitMenuPanel: View {
             }
             .foregroundStyle(SharedStyle.Colors.Text.main)
             .padding(.horizontal, SharedStyle.Space.x20)
+            .padding(.vertical, SharedStyle.Space.x4)
             .frame(minHeight: SharedStyle.Size.menuRow)
             .contentShape(Rectangle())
         }

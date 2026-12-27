@@ -103,6 +103,21 @@ final class MenuShotsTests: XCTestCase {
         }
     }
 
+    /// the padlock's menu: the longest of its lines beside the tick's place and the glyph
+    func testThePadlock() async throws {
+        let lines: [KitMenuEntry] = [
+            .item(KitMenuItem(id: "lock.omemo", title: "Encrypted (OMEMO)", systemImage: "lock", isChecked: true)),
+            .item(KitMenuItem(id: "lock.none", title: "Not encrypted", systemImage: "lock.open")),
+            .item(KitMenuItem(id: "keys", title: "Encryption", systemImage: "key"))
+        ]
+        for (name, style, size) in [("light", UIUserInterfaceStyle.light, DynamicTypeSize.large), ("dark", .dark, .large), ("xxxl", .light, .xxxLarge), ("largest", .light, .accessibility5)] {
+            let window = try show(AnyView(KitMenuPanel(entries: lines, maxWidth: 380) {}.environment(\.dynamicTypeSize, size)), style: style)
+            try await Task.sleep(for: .seconds(1))
+            try draw("padlock-\(name)", window: window)
+            window.isHidden = true
+        }
+    }
+
     // MARK: - Drawing
 
     private func message(

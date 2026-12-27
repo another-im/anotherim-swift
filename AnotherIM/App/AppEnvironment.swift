@@ -57,6 +57,7 @@ final class AppEnvironment: ObservableObject {
     /// The account's own devices verified by comparing: the session on screen, the reminder (OwnVerify.swift).
     private(set) lazy var ownVerify = OwnVerify(api: { [weak self] in try? self?.api() })
     var omemoPromptQueue: [OMEMOPrompt] = []
+    var omemoLater = OMEMOLater(defaults: .standard)
     /// times every question was dropped: one still being checked then is not shown
     var omemoPromptDrops = 0
     /// The `xmpp:` links handed to the app, waiting for a screen that can
@@ -368,13 +369,15 @@ final class AppEnvironment: ObservableObject {
     /// `presence` (the simulator under XCTest cannot put up the sheet).
     static func makeForTesting(transport: any TackyTransport, presence: PresenceKeys = .system) -> AppEnvironment {
         let logger = AppEnvironment.makeLogger()
-        return AppEnvironment(
+        let env = AppEnvironment(
             rootState: .loading,
             runtime: XMPPRuntime(logger: logger, transport: transport),
             runtimeCreationError: nil,
             logger: logger,
             presence: presence
         )
+        env.omemoLater = OMEMOLater()
+        return env
     }
 
     func xmppRuntime() throws -> XMPPRuntime {
@@ -1359,6 +1362,7 @@ extension AppEnvironment {
             forgetMirrors()
             menuBar.setUnread(false)
             Self.eraseLocalCopies()
+            omemoLater.removeAll()
             clientScopeRevision &+= 1
             accountsRevision &+= 1
             await refreshAppState()

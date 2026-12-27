@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// One question about an OMEMO key (`OMEMOPrompt`): what happened, the account, the contact and the device, the
-/// fingerprint to compare, and the answers; Later leaves the device as it is. No swipe closes it.
+/// fingerprint to compare, and the answers; Later leaves the device as it is and is remembered. No swipe closes it.
 struct OMEMOPromptSheet: View {
     @EnvironmentObject private var env: AppEnvironment
     let prompt: OMEMOPrompt
@@ -127,7 +127,7 @@ struct OMEMOPromptSheet: View {
             defer { busy = false }
             do {
                 try await env.ownVerify.start(prompt.account, device: prompt.device)
-                try await env.answerOMEMOPrompt(.later)
+                try await env.answerOMEMOPrompt(.comparing)
             } catch {
                 self.error = XMPPError.from(error).message
             }

@@ -67,6 +67,7 @@ struct KitMenuPanel: View {
 
     var body: some View {
         let shown = expanded.map { id in entries.filter { $0.id == id } } ?? path.last?.children ?? entries
+        let hasTick = shown.contains { if case .item(let item) = $0 { item.isChecked } else { false } }
         ScrollView {
             VStack(spacing: 0) {
                 if let parent = path.last, expanded == nil {
@@ -75,7 +76,7 @@ struct KitMenuPanel: View {
                 }
                 ForEach(shown) { entry in
                     switch entry {
-                    case .item(let item): row(item)
+                    case .item(let item): row(item, hasTick: hasTick)
                     case .separator: separator
                     case .note(_, let text): KitMenuNote(text: text)
                     case .custom(_, let view): view.environment(\.kitMenuExpand, expander(entry.id))
@@ -177,14 +178,16 @@ struct KitMenuPanel: View {
         KitMenuSeparator()
     }
 
-    private func row(_ item: KitMenuItem) -> some View {
+    /// a tick on one line makes room for it on all
+    private func row(_ item: KitMenuItem, hasTick: Bool) -> some View {
         Button {
             act(item)
         } label: {
             HStack(spacing: SharedStyle.Space.x12) {
-                if item.isChecked {
+                if hasTick {
                     Image(systemName: "checkmark")
                         .font(SharedStyle.Fonts.body.weight(.semibold))
+                        .opacity(item.isChecked ? 1 : 0)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.title)

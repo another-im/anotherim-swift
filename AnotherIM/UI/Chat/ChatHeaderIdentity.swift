@@ -17,6 +17,7 @@ struct ChatHeaderIdentity<Avatar: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .kitLargeContent { Text(name) }
         .accessibilityHint(infoLabel)
         .accessibilityIdentifier("chat.header.info")
     }

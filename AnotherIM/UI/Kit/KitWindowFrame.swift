@@ -10,6 +10,11 @@ final class KitWindowFrame {
     /// the environment where the view stands, kept by the probe, for what is shown over the window from it
     private(set) var environment = EnvironmentValues()
 
+    /// it stands under `kitTextCap`: its menu grows with the text, its lifted copy does not
+    var isCapped: Bool {
+        environment.kitFullTypeSize != nil
+    }
+
     var window: UIWindow? {
         view?.window
     }
@@ -17,6 +22,8 @@ final class KitWindowFrame {
     /// the view laid under it, by `KitWindowFrameProbe` or `KitHoldAnchor`
     func place(_ view: UIView, environment: EnvironmentValues) {
         self.view = view
+        // read by name, or a new size under the cap does not bring the view back here
+        _ = environment.kitFullTypeSize
         self.environment = environment
     }
 

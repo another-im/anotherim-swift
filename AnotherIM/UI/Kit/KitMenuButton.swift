@@ -16,6 +16,7 @@ struct KitMenuButton<Label: View>: View {
             label()
         }
         .buttonStyle(.plain)
+        .kitLargeContent(label)
         .background(KitWindowFrameProbe(frame: place))
         .onDisappear { cover.close() }
         .accessibilityAddTraits(.isButton)
@@ -26,7 +27,7 @@ struct KitMenuButton<Label: View>: View {
         var picked: (() -> Void)?
         let lines = entries().map { $0.deferred { picked = $0 } }
         let cover = cover
-        let menu = KitMenuButtonCover(source: place.rect, entries: lines, label: label) { cover.close() }
+        let menu = KitMenuButtonCover(source: place.rect, isCapped: place.isCapped, entries: lines, label: label) { cover.close() }
         cover.open(menu, environment: place.environment, in: place.window) {
             Self.run(picked)
         }
@@ -41,6 +42,7 @@ struct KitMenuButton<Label: View>: View {
 /// the menu's cover: the button's picture where the button stands, and the own menu by it
 private struct KitMenuButtonCover<Label: View>: View {
     let source: CGRect
+    let isCapped: Bool
     let entries: [KitMenuEntry]
     @ViewBuilder let label: () -> Label
     let onDismiss: () -> Void
@@ -55,6 +57,7 @@ private struct KitMenuButtonCover<Label: View>: View {
                 onDismiss: onDismiss
             ) {
                 label()
+                    .kitTextCap(isOn: isCapped)
                     .allowsHitTesting(false)
             }
         }
@@ -124,7 +127,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
         var picked: (() -> Void)?
         let lines = entries.map { $0.deferred { picked = $0 } }
         let cover = cover
-        let menu = KitHoldMenuCover(source: place.rect, staysPut: staysPut, entries: lines, lifted: lifted) { cover.close() }
+        let menu = KitHoldMenuCover(source: place.rect, isCapped: place.isCapped, staysPut: staysPut, entries: lines, lifted: lifted) { cover.close() }
         cover.open(menu, environment: place.environment, in: place.window) {
             KitMenuButton<EmptyView>.run(picked)
         }
@@ -142,6 +145,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
 /// the hold menu's cover: the view where it stands, its corners rounded as a lifted row's, and the own menu by it
 private struct KitHoldMenuCover<Lifted: View>: View {
     let source: CGRect
+    let isCapped: Bool
     let staysPut: Bool
     let entries: [KitMenuEntry]
     let lifted: Lifted
@@ -158,6 +162,7 @@ private struct KitHoldMenuCover<Lifted: View>: View {
                 onDismiss: onDismiss
             ) {
                 lifted
+                    .kitTextCap(isOn: isCapped)
                     // a tab's count stands past its edge
                     .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous).inset(by: staysPut ? -SharedStyle.Fonts.element(SharedStyle.Size.hitTarget) : 0))
                     .allowsHitTesting(false)

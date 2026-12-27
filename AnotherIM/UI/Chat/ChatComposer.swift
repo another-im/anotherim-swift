@@ -52,9 +52,12 @@ struct ChatComposer: View {
     @State private var showsStickers = false
     /// how far the words are scrolled under the sender's picture
     @State private var fieldScroll: CGFloat = 0
-    /// a button's column: a finger's square grown with the text
-    @ScaledMetric(relativeTo: .body) private var column = SharedStyle.Size.hitTarget
+    @ScaledMetric(relativeTo: .body) private var grownColumn = SharedStyle.Size.hitTarget
     @StateObject private var recorder = VoiceRecorder()
+
+    static let largestColumn = UIFontMetrics(forTextStyle: .body).scaledValue(
+        for: SharedStyle.Size.hitTarget, compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraExtraExtraLarge)
+    )
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
@@ -137,6 +140,11 @@ struct ChatComposer: View {
 }
 
 private extension ChatComposer {
+    /// a button's column: a finger's square grown with the text up to `kitTextCap`
+    var column: CGFloat {
+        min(grownColumn, Self.largestColumn)
+    }
+
     /// a reply's banner with a pencil: what is being edited, and the cross that leaves it
     func editingBanner(_ message: TackyMessage) -> some View {
         let title = message.isCaptioned
@@ -160,6 +168,9 @@ private extension ChatComposer {
         HStack(alignment: .bottom, spacing: SharedStyle.Space.x6) {
             if recorder.isLocked {
                 glyphButton("trash", tint: SharedStyle.Colors.Text.sub, action: recorder.cancel)
+                    .accessibilityShowsLargeContentViewer {
+                        Label(String(localized: "Chat.voice.cancel", defaultValue: "Delete the voice message"), systemImage: "trash")
+                    }
                     .accessibilityLabel(String(localized: "Chat.voice.cancel", defaultValue: "Delete the voice message"))
             } else if !recorder.isRecording, !isTextOnly {
                 ChatAttachMenu(
@@ -172,6 +183,7 @@ private extension ChatComposer {
                         .font(SharedStyle.Fonts.glyph)
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
                         .frame(width: column, height: column)
+                        .kitTextCap()
                         .contentShape(Rectangle())
                 }
                 .disabled(!canOpenAttachmentPicker)
@@ -190,6 +202,7 @@ private extension ChatComposer {
 
             if showsMic {
                 VoiceRecordButton(recorder: recorder, isEnabled: isEnabled)
+                    .kitTextCap()
             } else {
                 sendButton
             }
@@ -301,6 +314,7 @@ private extension ChatComposer {
                 }
             }
             .frame(width: column, height: column)
+            .kitTextCap()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -333,6 +347,7 @@ private extension ChatComposer {
                 .font(SharedStyle.Fonts.glyph)
                 .foregroundStyle(tint)
                 .frame(width: column, height: column)
+                .kitTextCap()
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -347,10 +362,14 @@ private extension ChatComposer {
                 .font(SharedStyle.Fonts.glyph)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .frame(width: column, height: column)
+                .kitTextCap()
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled || recorder.isRecording)
+        .accessibilityShowsLargeContentViewer {
+            Label(String(localized: "Stickers.title", defaultValue: "Stickers"), systemImage: "face.smiling")
+        }
         .accessibilityLabel(String(localized: "Stickers.title", defaultValue: "Stickers"))
         .popover(isPresented: $showsStickers, arrowEdge: .bottom) {
             StickerPickerView(library: stickers.library) { item in

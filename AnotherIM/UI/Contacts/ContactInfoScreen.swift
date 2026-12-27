@@ -376,8 +376,10 @@ private extension ContactInfoScreen {
     /// the chat, on the window: out of the modal first where the page is in one
     func openChat() {
         let (owner, peer, name) = (viewModel.owner, viewModel.peerJID, viewModel.displayName)
+        // opened over this very chat, the page only goes
+        if let modal, let under = modal.chat, under.owner == owner, under.chatJID == peer.rawValue { return modal.close(from: router) }
         router.leaveModal(modal) { [env, chatPane] router in
-            router.showChat(in: chatPane, owner: owner, peer: peer, .init(appEnv: env, owner: owner, peer: peer, displayName: name))
+            router.showChat(in: chatPane, owner: owner, peer: peer, replacing: modal?.chat?.peer == peer, .init(appEnv: env, owner: owner, peer: peer, displayName: name))
         }
     }
 
@@ -407,7 +409,7 @@ private extension ContactInfoScreen {
                 let entry = env.heldChatRow?(owner, jid) ?? .secret(jid: jid, name: name)
                 router.leaveModal(modal) { [env, chatPane] router in
                     guard let chat = ChatViewModel(appEnv: env, owner: owner, privateChat: entry) else { return }
-                    router.showChat(in: chatPane, chat)
+                    router.showChat(in: chatPane, replacing: modal?.chat?.peer == peer, chat)
                 }
             } catch {
                 router.showStatusToast(.warning(title: SecretWords.error(error)))

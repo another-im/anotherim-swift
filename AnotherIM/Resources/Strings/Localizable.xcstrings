@@ -232,6 +232,17 @@
         }
       }
     },
+    "SecretChat.gate.nothing" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nothing can be sent until it is started again"
+          }
+        }
+      }
+    },
     "SecretChat.gate.waiting" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -265,6 +276,17 @@
         }
       }
     },
+    "SecretChat.header.endedBy" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ended by %@"
+          }
+        }
+      }
+    },
     "SecretChat.header.noAnswer" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -272,6 +294,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Did not answer"
+          }
+        }
+      }
+    },
+    "SecretChat.header.offline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Offline"
           }
         }
       }
@@ -514,6 +547,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%@ asks you to verify with a shared secret"
+          }
+        }
+      }
+    },
+    "SecretChat.strip.offline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ went offline. Your messages may not arrive"
           }
         }
       }

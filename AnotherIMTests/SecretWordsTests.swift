@@ -22,19 +22,22 @@ final class SecretWordsTests: XCTestCase {
     }
 
     func testTheGateSaysWhyNothingIsWritten() {
-        XCTAssertEqual(SecretWords.gate(.finished(byPeer: true), failure: nil, name: "Ann"), "Ann ended the secret chat")
+        XCTAssertEqual(SecretWords.gate(.finished(byPeer: true), failure: .unreadable, name: "Ann"), "Nothing can be sent until it is started again")
         XCTAssertEqual(SecretWords.gate(.plaintext, failure: nil, name: "Ann"), "The secret chat has ended")
         XCTAssertEqual(SecretWords.gate(.finished(byPeer: false), failure: .noAnswer, name: "Ann"), "Ann did not answer. Their app may be closed")
         XCTAssertEqual(SecretWords.gate(.awaiting, failure: .noAnswer, name: "Ann"), "Waiting for Ann…")
     }
 
     func testTheHeaderAndTheGateTellOneStory() {
-        XCTAssertEqual(SecretWords.header(.plaintext, failure: nil), "Ended")
-        XCTAssertEqual(SecretWords.header(.finished(byPeer: true), failure: nil), "Ended")
-        XCTAssertEqual(SecretWords.header(.plaintext, failure: .noAnswer), "Did not answer")
-        XCTAssertEqual(SecretWords.header(.awaiting, failure: nil), "Waiting…")
-        XCTAssertEqual(SecretWords.header(.encrypted(.manual), failure: nil), "Verified")
-        XCTAssertEqual(SecretWords.header(.encrypted(.untrusted), failure: nil), "Secret chat", "the strip asks to verify")
+        XCTAssertEqual(SecretWords.header(.plaintext, failure: nil, name: "Ann"), "Ended")
+        XCTAssertEqual(SecretWords.header(.finished(byPeer: true), failure: .unreadable, name: "Ann"), "Ended by Ann")
+        XCTAssertEqual(SecretWords.header(.finished(byPeer: false), failure: nil, name: "Ann"), "Ended")
+        XCTAssertEqual(SecretWords.header(.encrypted(.manual), failure: nil, name: "Ann", isAway: true), "Offline")
+        XCTAssertEqual(SecretWords.header(.finished(byPeer: false), failure: nil, name: "Ann", isAway: true), "Ended")
+        XCTAssertEqual(SecretWords.header(.plaintext, failure: .noAnswer, name: "Ann"), "Did not answer")
+        XCTAssertEqual(SecretWords.header(.awaiting, failure: nil, name: "Ann"), "Waiting…")
+        XCTAssertEqual(SecretWords.header(.encrypted(.manual), failure: nil, name: "Ann"), "Verified")
+        XCTAssertEqual(SecretWords.header(.encrypted(.untrusted), failure: nil, name: "Ann"), "Secret chat", "the strip asks to verify")
     }
 
     func testAReplyCarriesItsQuoteInTheWords() {

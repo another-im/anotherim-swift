@@ -89,6 +89,7 @@ extension KitMenuEntry {
 /// menu with the same lines. No lines, no menu.
 private struct KitHoldMenu<Lifted: View>: ViewModifier {
     let lifted: Lifted
+    let staysPut: Bool
     let entries: () -> [KitMenuEntry]
 
     @State private var place = KitWindowFrame()
@@ -119,7 +120,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
         var picked: (() -> Void)?
         let lines = entries.map { $0.deferred { picked = $0 } }
         let cover = cover
-        let menu = KitHoldMenuCover(source: place.rect, entries: lines, lifted: lifted) { cover.close() }
+        let menu = KitHoldMenuCover(source: place.rect, staysPut: staysPut, entries: lines, lifted: lifted) { cover.close() }
         cover.open(menu, environment: place.environment, in: place.window) {
             KitMenuButton<EmptyView>.run(picked)
         }
@@ -137,6 +138,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
 /// the hold menu's cover: the view where it stands, its corners rounded as a lifted row's, and the own menu by it
 private struct KitHoldMenuCover<Lifted: View>: View {
     let source: CGRect
+    let staysPut: Bool
     let entries: [KitMenuEntry]
     let lifted: Lifted
     let onDismiss: () -> Void
@@ -147,11 +149,13 @@ private struct KitHoldMenuCover<Lifted: View>: View {
             KitLiftOverlay(
                 source: source,
                 trailing: KitMenuButtonSide.isTrailing(source, in: space),
+                staysPut: staysPut,
                 entries: entries,
                 onDismiss: onDismiss
             ) {
                 lifted
-                    .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+                    // a tab's count stands past its edge
+                    .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous).inset(by: staysPut ? -SharedStyle.Fonts.element(SharedStyle.Size.hitTarget) : 0))
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -160,8 +164,8 @@ private struct KitHoldMenuCover<Lifted: View>: View {
 }
 
 extension View {
-    /// the own menu on a long press, the system's on the Mac's right click (`KitHoldMenu`)
-    func kitHoldMenu(_ entries: @escaping () -> [KitMenuEntry]) -> some View {
-        modifier(KitHoldMenu(lifted: self, entries: entries))
+    /// the own menu on a long press, the system's on the Mac's right click (`KitHoldMenu`); a tab `staysPut` in its bar
+    func kitHoldMenu(staysPut: Bool = false, _ entries: @escaping () -> [KitMenuEntry]) -> some View {
+        modifier(KitHoldMenu(lifted: self, staysPut: staysPut, entries: entries))
     }
 }

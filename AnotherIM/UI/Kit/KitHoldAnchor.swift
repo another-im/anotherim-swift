@@ -25,6 +25,8 @@ struct KitHoldAnchor: UIViewRepresentable {
     }
 
     private func update(_ view: KitHoldAnchorView, context: Context) {
+        // read by name, or a new text size or scheme does not bring the view back here
+        _ = (context.environment.dynamicTypeSize, context.environment.colorScheme)
         frame.place(view, environment: context.environment)
         view.hold.isEnabled = isEnabled && !KitHoldAnchorView.isMac
         view.hold.onHold = onHold

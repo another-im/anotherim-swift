@@ -393,6 +393,12 @@ final class GatewayDomains {
         return Self.network(type)
     }
 
+    /// The network of the gateway at `domain`, nil within for none; the outer nil while not known.
+    func knownGateway(_ domain: String, acc: String) -> ChatNetwork?? {
+        guard let place = Self.place(of: domain, acc: acc), let type = known[place.key] else { return nil }
+        return .some(Self.network(type))
+    }
+
     private static func network(_ type: String?) -> ChatNetwork? {
         type.map(ChatNetwork.init(gatewayType:))
     }

@@ -21,6 +21,16 @@ final class MediaSafetyTests: XCTestCase {
         XCTAssertNil(PeerImageDecoder.image(from: Data("not a picture".utf8), maxPixelSize: 240, limit: .small))
     }
 
+    @MainActor
+    func testAWideColourPictureIsPublishedWithEightBitsAChannel() throws {
+        // byte 24 of a png is its bit depth: at 16 a 128 px avatar passes the 72 KiB it may have.
+        let wide = try Self.widePicture()
+        XCTAssertEqual(try ProfileAvatarEncoder.encodePNG(wide, edge: 128).data[24], 8)
+        let source = try XCTUnwrap(wide.pngData())
+        XCTAssertEqual(source[24], 16)
+        XCTAssertEqual(try XCTUnwrap(RoomAvatarEncoding.png(from: source))[24], 8)
+    }
+
     func testATinyPictureDeclaringAHugeSizeIsNeverDecoded() async throws {
         // A few hundred bytes whose header says 16 383 px a side: a gigabyte decoded.
         let bomb = StickerPictureTests.png(Self.picture(64, 64), declaringWidth: 16383, height: 16383)
@@ -292,6 +302,19 @@ final class MediaSafetyTests: XCTestCase {
         CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return output as Data
+    }
+
+    /// A 600 px square in display p3, 16 bits a channel, as a phone's camera
+    /// or a mac's screenshot gives.
+    static func widePicture() throws -> UIImage {
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 600, height: 600, bitsPerComponent: 16, bytesPerRow: 0, space: space, bitmapInfo: info
+        ))
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
+        return UIImage(cgImage: try XCTUnwrap(context.makeImage()))
     }
 
     static func write(_ data: Data, extension fileExtension: String) throws -> URL {

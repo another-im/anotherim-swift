@@ -598,6 +598,7 @@ enum RoomAvatarEncoding {
         let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
+        format.preferredRange = .standard
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         return renderer.pngData { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
     }

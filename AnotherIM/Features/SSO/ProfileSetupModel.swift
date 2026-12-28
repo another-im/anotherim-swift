@@ -188,6 +188,7 @@ enum ProfileAvatarEncoder {
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1
         format.opaque = false
+        format.preferredRange = .standard
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: target, height: target), format: format)
         let data = renderer.pngData { _ in
             image.draw(in: CGRect(origin: origin, size: drawn))

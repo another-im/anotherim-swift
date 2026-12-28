@@ -541,6 +541,7 @@ private extension AvatarService {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
+        format.preferredRange = .standard
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: edge, height: edge), format: format)
         let output = renderer.image { _ in
             image.draw(in: CGRect(

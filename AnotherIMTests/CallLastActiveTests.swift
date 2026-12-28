@@ -181,14 +181,13 @@ extension TieredPinGateTests {
         XCTAssertFalse(phone.said.contains(0), "never shown as in use")
     }
 
-    func testACallDeclinedBeforeTheStoreOpensIsKeptAsNow() async throws {
+    func testACallDeclinedBeforeTheStoreOpensLeavesTheTimeAsItWas() async throws {
         let phone = try await phone(split: false)
         let callID = try await ring(phone)
-        let start = Date()
         await phone.calls.handleCallKitAction(.end, callID: callID, actionID: UUID())
         await over(phone)
         XCTAssertEqual(phone.said, [])
-        assertNow(IdleReport.shared.stamps[Self.me], from: start)
+        XCTAssertEqual(IdleReport.shared.stamps, Self.kept)
     }
 
     func testACallPlacedAndLeftIsInUseUntilItEnds() async throws {

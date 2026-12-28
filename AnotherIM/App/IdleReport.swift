@@ -43,13 +43,10 @@ final class IdleReport {
     /// The app went to the background: stamp this environment's enabled
     /// accounts, before their sockets are suspended.
     func wentAway(_ env: AppEnvironment, at date: Date) async {
-        let read = env.privacySettings.accounts
         let sharing = env.accounts.filter { $0.enabled && env.privacySettings.isOn(.shareLastActive, account: $0.bareJID) }.map(\.bareJID.rawValue)
-        // a call declined before the store opened: the accounts stamped last, their choice not read yet
-        let unread = stamps.keys.filter { jid in !sharing.contains(jid) && !read.keys.contains { $0.rawValue == jid } }
         await wentAway(
             at: date,
-            accounts: sharing + unread.sorted(),
+            accounts: sharing,
             inCall: env.calls?.isPersonInCall == true,
             api: env.isStoreOpen ? try? env.api() : nil
         )

@@ -41,9 +41,13 @@ struct MainTabBar: View {
             }
         }
         .padding(SharedStyle.Space.x4)
-        // the glass, even under a pale ground, lets the rows' words be read among the titles: it is left the rim
-        .background(SharedStyle.Colors.Background.light, in: Capsule())
-        .kitGlass(in: Capsule())
+        // the glass, even under a pale ground, lets the rows' words be read among the titles: it is left the rim,
+        // and behind the tabs: round them it draws its edge over the counts that stand out past it
+        .background {
+            Capsule()
+                .fill(SharedStyle.Colors.Background.light)
+                .kitGlass(in: Capsule())
+        }
         .animation(SharedStyle.Motion.bar, value: selectedTab)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityElement(children: .contain)

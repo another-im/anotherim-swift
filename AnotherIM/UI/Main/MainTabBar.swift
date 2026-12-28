@@ -1,8 +1,9 @@
 import SwiftUI
 
 extension View {
-    /// The narrow window's tab bar over the screens: a capsule at the window's foot, behind the keyboard when it is
-    /// up. `room` hears how much of the safe area's foot it takes, for the screens' last lines to stand clear of it.
+    /// The tab bar over the screens: a capsule at the foot of the window or of the wide one's list column, behind the
+    /// keyboard when it is up. `room` hears how much of the safe area's foot it takes, for the screens' last lines to
+    /// stand clear of it.
     func mainTabBar(_ bar: MainTabBar, room: Binding<CGFloat>) -> some View {
         overlay {
             GeometryReader { geometry in
@@ -75,7 +76,7 @@ struct MainTabBar: View {
         return Button {
             onSelect(tab)
         } label: {
-            MainTabFace(tab: tab, badge: badge, isSelected: isSelected)
+            MainItemFace(icon: Text(Image(systemName: tab.icon)), title: tab.title, badge: badge, badgeFill: SharedStyle.Colors.Status.red, isSelected: isSelected)
                 .background {
                     if isSelected {
                         Capsule()
@@ -92,23 +93,40 @@ struct MainTabBar: View {
     }
 }
 
-private struct MainTabFace: View {
-    let tab: MainTab
+/// An icon over a name, its count beside the icon: a tab in the bar, a folder in the rail.
+struct MainItemFace: View {
+    let icon: Text
+    let title: String
     let badge: Int
+    var badgeFill = SharedStyle.Colors.Elements.activeFill
+    /// the count on the icon's corner, where there is no room for it beside the icon
+    var badgeOverlaps = false
+    var titleLines = 1
     let isSelected: Bool
 
     @ScaledMetric(relativeTo: .title3) private var iconHeight = SharedStyle.Rail.iconHeight
 
     var body: some View {
         VStack(spacing: SharedStyle.Space.x2) {
-            Image(systemName: tab.icon)
+            icon
                 .symbolVariant(isSelected ? .fill : .none)
                 .font(SharedStyle.Fonts.title3)
-                .frame(height: iconHeight)
-                .railBadge(badge, fill: SharedStyle.Colors.Status.red)
-            Text(tab.title)
+                .frame(height: SharedStyle.isMac ? SharedStyle.Fonts.element(SharedStyle.Rail.iconHeight) : iconHeight)
+                .overlay(alignment: .topTrailing) {
+                    if badge > 0 {
+                        Color.clear
+                            .frame(width: 0, height: 0)
+                            .overlay(alignment: badgeOverlaps ? .center : .leading) {
+                                KitCountBadge(count: UInt64(badge), fill: badgeFill)
+                                    .fixedSize()
+                            }
+                            .offset(y: badgeOverlaps ? SharedStyle.Space.x4 : 0)
+                    }
+                }
+            Text(title)
                 .font(SharedStyle.Fonts.caption2.weight(isSelected ? .semibold : .regular))
-                .lineLimit(1)
+                .lineLimit(titleLines)
+                .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.8)
         }
         .foregroundStyle(isSelected ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)

@@ -344,14 +344,12 @@ extension SharedStyle {
         static let previewLines = 2
     }
 
-    /// The wide window's rail (`MainRail`).
+    /// The wide window's rail (`MainRail`) and an item of it or of the tab bar (`MainItemFace`).
     enum Rail {
         static let width: CGFloat = isMac ? 80 : 76
-        static let iconSize: CGFloat = isMac ? 18 : 20
         static let iconHeight: CGFloat = isMac ? 22 : 26
-        /// Above and below an item's icon and title, and between the two.
+        /// Above and below an item's icon and title.
         static let itemPadding: CGFloat = Space.x4
-        static let titleSpacing: CGFloat = isMac ? 2 : 4
     }
 
     /// A message's bubble (`ChatMessageRow`): the same room over

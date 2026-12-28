@@ -19,8 +19,8 @@ import SwiftUI
 /// The window. Below `wideWidth` -- a phone, a narrow Mac or iPad window --
 /// there is room for one pane: the tabs on a floating bar, a chat pushed
 /// over them. A wide one is laid out as Telegram for macOS lays out its
-/// window: a rail of the tabs, the selected tab's
-/// list, the open chat, and the chat's info as a panel at the right.
+/// window: a rail of the folders, the selected tab's list with the tabs'
+/// bar at its foot, the open chat, and the chat's info as a panel at the right.
 ///
 /// The models are made here, once, so a resize across the line keeps them;
 /// the list's stack keeps one place in the tree in both layouts. A chat open
@@ -41,18 +41,19 @@ struct MainScreen: View {
     /// the accounts revision is acted on here (`onReceive`).
     private let appEnv: AppEnvironment
     @StateObject private var models: MainModels
-    @State private var selectedTab: MainTab = .chats
+    @State private var selectedTab: MainTab
     @State private var pane = ChatPane()
     @State private var settingsPane = SettingsPane()
     /// ⌘F's so far (`MainCommands`), for the chat list's search field.
     @State private var searchRequests = 0
-    /// The rail's or the tab bar's selected item clicked again so far, per tab, for its list (`listTopRequests`).
+    /// The tab bar's selected item tapped again so far, per tab, for its list (`listTopRequests`).
     @State private var listTopRequests: [MainTab: Int] = [:]
     @State private var showsFolders = false
     @Environment(\.callBarShown) private var callBarShown
 
-    init(appEnv: AppEnvironment) {
+    init(appEnv: AppEnvironment, selectedTab: MainTab = .chats) {
         self.appEnv = appEnv
+        _selectedTab = State(initialValue: selectedTab)
         _models = StateObject(wrappedValue: MainModels(appEnv: appEnv))
     }
 
@@ -76,10 +77,7 @@ struct MainScreen: View {
                     MainRail(
                         selectedTab: $selectedTab,
                         chats: models.chats,
-                        calls: models.calls,
-                        topRoom: titlebarRoom,
-                        onReselect: reselect,
-                        chatsMenu: chatsMenu
+                        topRoom: titlebarRoom
                     )
                     .frame(width: Self.railWidth)
                     PaneSeparator()

@@ -6,9 +6,8 @@ extension ChatsListViewModel {
         folders.filter { !$0.builtin }
     }
 
-    /// the count beside a folder's name; All's is the Chats tab's own
     func unreadCount(of folder: ChatListFolder) -> Int {
-        folder.id == ChatListFolder.allID ? 0 : folderUnreadCounts[folder.id] ?? 0
+        folder.unread(in: folderUnreadCounts)
     }
 
     /// a folder picked from outside the list: an open search, which looks past the folders, gives way to it

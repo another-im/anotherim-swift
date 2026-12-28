@@ -73,8 +73,14 @@ struct ChatBridgeTabs {
             .map { domain, network in
                 let name = name(domain, network)
                 let isTaken = network != .bridge && names.filter { $0 == name.lowercased() }.count > 1
-                return Tab(domain: domain, folder: ChatListFolder(id: "bridge." + domain, name: isTaken ? "\(name) · \(domain)" : name, builtin: true))
+                let title = isTaken ? "\(name) · \(domain)" : name
+                return Tab(domain: domain, folder: ChatListFolder(id: "bridge." + domain, name: title, builtin: true, icon: .network(network)))
             }
+    }
+
+    /// the bridge an own folder shows alone
+    func network(of tag: TackyTypes.Tag) -> ChatNetwork? {
+        ChatFolderRules(tag.filter.raw).onlyDomain.flatMap { networks[$0] }
     }
 
     // MARK: - This device's copy

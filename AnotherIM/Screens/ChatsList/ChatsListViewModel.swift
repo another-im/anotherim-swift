@@ -83,6 +83,8 @@ final class ChatsListViewModel: ObservableObject {
     @Published var folders: [ChatListFolder] = ChatListFolder.builtIn
     /// The folder drawn, this device's (`tags active`); a search ignores it.
     @Published private(set) var activeFolderID = ChatListFolder.allID
+    /// the open folder tapped again so far, for its list to go to the top
+    @Published var folderTopRequests = 0
     /// Per folder, how many of its chats have something unread that alerts.
     @Published private(set) var folderUnreadCounts: [String: Int] = [:]
     /// Messages the search found (`message search`, local), newest first.
@@ -1100,10 +1102,10 @@ private extension ChatsListViewModel {
     /// The strip put together: the built-in folders, the bridges' tabs, the user's own. True when it changed.
     @discardableResult
     func settleFolders() -> Bool {
-        let builtIn = folderTags.isEmpty ? ChatListFolder.builtIn : folderTags.filter(\.builtin).map(ChatListFolder.init)
+        let builtIn = folderTags.isEmpty ? ChatListFolder.builtIn : folderTags.filter(\.builtin).map { ChatListFolder($0) }
         let own = folderTags.filter { !$0.builtin }
         let tabs = bridges.tabs(besides: own)
-        let list = builtIn + tabs.map(\.folder) + own.map(ChatListFolder.init)
+        let list = builtIn + tabs.map(\.folder) + own.map { ChatListFolder($0, network: bridges.network(of: $0)) }
         let filters = own.map { ($0.id, $0.filter.raw) } + tabs.map { ($0.folder.id, ["domains": [.string($0.domain)]]) }
         folderFilters = Dictionary(filters.map { ($0.0, ChatListTagFilter.Compiled($0.1)) }, uniquingKeysWith: { _, last in last })
         guard folders != list else { return false }

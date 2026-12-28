@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The chat list's folders in a row that scrolls sideways: capsules, the open one filled with the accent, or, on the
-/// phone (`isUnderlined`), words, the open one underlined. Tapped again the open one asks its list to go to the top
-/// (style guide 4в2). Swiping the pages under them is the screen's.
+/// The chat list's folders in a row that scrolls sideways: words, the open one underlined. Tapped again the open one
+/// asks its list to go to the top (style guide 4в2). Swiping the pages under them is the screen's.
 struct KitTabs<ID: Hashable>: View {
     struct Tab: Identifiable {
         let id: ID
@@ -12,7 +11,6 @@ struct KitTabs<ID: Hashable>: View {
 
     let tabs: [Tab]
     @Binding var selection: ID
-    var isUnderlined = false
     var onReselect: (ID) -> Void = { _ in }
     /// a tab's own menu on a hold, the Mac's right click
     var menu: ((ID) -> [KitMenuEntry])?
@@ -22,15 +20,14 @@ struct KitTabs<ID: Hashable>: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: isUnderlined ? SharedStyle.Space.x24 : SharedStyle.Space.x8) {
+                HStack(spacing: SharedStyle.Space.x24) {
                     ForEach(tabs) { tab in
                         button(tab)
                             .id(tab.id)
                     }
                 }
                 .padding(.horizontal, SharedStyle.Space.x16)
-                .padding(.vertical, isUnderlined ? 0 : SharedStyle.Space.x6)
-                .animation(isUnderlined ? SharedStyle.Motion.bar : nil, value: selection)
+                .animation(SharedStyle.Motion.bar, value: selection)
             }
             .wheelScrollsSideways()
             .onChange(of: selection) { _, id in
@@ -57,11 +54,7 @@ struct KitTabs<ID: Hashable>: View {
                 selection = tab.id
             }
         } label: {
-            if isUnderlined {
-                word(tab, isSelected: isSelected)
-            } else {
-                capsule(tab, isSelected: isSelected)
-            }
+            word(tab, isSelected: isSelected)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title)
@@ -89,26 +82,6 @@ struct KitTabs<ID: Hashable>: View {
             }
         }
         .contentShape(Rectangle())
-    }
-
-    private func capsule(_ tab: Tab, isSelected: Bool) -> some View {
-        HStack(spacing: SharedStyle.Space.x6) {
-            Text(tab.title)
-                .font(SharedStyle.Fonts.subheadline.weight(.semibold))
-                .lineLimit(1)
-            if tab.unread > 0 {
-                Text(tab.unread > 999 ? "999+" : String(tab.unread))
-                    .font(SharedStyle.Fonts.badge)
-                    .monospacedDigit()
-                    .padding(SharedStyle.Label.badge)
-                    .background(isSelected ? Color.white.opacity(0.25) : SharedStyle.Colors.Elements.activeFill, in: Capsule())
-                    .foregroundStyle(.white)
-            }
-        }
-        .foregroundStyle(isSelected ? .white : SharedStyle.Colors.Text.main)
-        .padding(SharedStyle.Label.chip)
-        .background(isSelected ? AnyShapeStyle(SharedStyle.Colors.Elements.activeFill) : AnyShapeStyle(.fill.tertiary), in: Capsule())
-        .contentShape(Capsule())
     }
 }
 

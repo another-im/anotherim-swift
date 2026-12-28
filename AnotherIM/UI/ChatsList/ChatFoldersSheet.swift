@@ -21,8 +21,8 @@ enum ChatFolderSheet: Identifiable {
     }
 }
 
-/// The menu of the Chats tab held in the tab bar or the rail: the strip's folders with the strip's counts, the open one
-/// ticked, then the way to their list.
+/// The menu of the Chats tab held in the tab bar: the strip's folders with the strip's counts, the open one ticked, then
+/// the way to their list; and a folder's own, held in the strip or the rail.
 enum ChatFolderMenu {
     static func entries(
         _ folders: [ChatListFolder], active: String, unread: (ChatListFolder) -> Int,
@@ -33,8 +33,29 @@ enum ChatFolderMenu {
         } + [.separator("folders"), editItem(onEdit)]
     }
 
-    static func editItem(_ action: @escaping () -> Void) -> KitMenuEntry {
-        .item(KitMenuItem(id: "folders.edit", title: String(localized: "Folder.menu.list", defaultValue: "Edit folders…"), systemImage: "folder", action: action))
+    /// an own folder is changed or deleted, a built-in one only leads to the list of them
+    static func entries(of folder: ChatListFolder, onSheet: @escaping (ChatFolderSheet) -> Void, onDelete: @escaping (ChatListFolder) -> Void) -> [KitMenuEntry] {
+        guard !folder.builtin else { return [editItem { onSheet(.list) }] }
+        return [
+            .item(KitMenuItem(id: "folder.edit", title: String(localized: "Folder.menu.edit", defaultValue: "Edit folder…"), systemImage: "pencil") {
+                onSheet(.editor(folder))
+            }),
+            .separator("folder.delete"),
+            .item(KitMenuItem(
+                id: "folder.delete",
+                title: String(localized: "Folder.menu.delete", defaultValue: "Delete folder…"),
+                systemImage: "trash",
+                role: .destructive
+            ) { onDelete(folder) })
+        ]
+    }
+
+    static var editTitle: String {
+        String(localized: "Folder.menu.list", defaultValue: "Edit folders…")
+    }
+
+    private static func editItem(_ action: @escaping () -> Void) -> KitMenuEntry {
+        .item(KitMenuItem(id: "folders.edit", title: editTitle, systemImage: "folder", action: action))
     }
 }
 

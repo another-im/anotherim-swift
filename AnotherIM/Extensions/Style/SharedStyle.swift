@@ -75,7 +75,7 @@ enum SharedStyle {
 
         enum ChatBackground {
             /// the accent a breath over grey in the light theme, so our bubble stands off it
-            static let base = AppAccent.color(light: \.lightGround, darkHex: 0x242424)
+            static let base = AppAccent.color(light: \.lightGround, darkHex: 0x1B1B1B)
             static let overlay = Color(.Material.Chat.Background.overlay)
         }
 

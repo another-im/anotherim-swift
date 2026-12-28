@@ -118,8 +118,8 @@ struct MainRail: View {
             Divider()
                 .padding(.horizontal, SharedStyle.Space.x8)
                 .padding(.vertical, SharedStyle.Space.x4)
-            item(tab: .contacts)
             item(tab: .calls, badge: Int(clamping: calls.totalUnseenMissedCount))
+            item(tab: .contacts)
             Spacer(minLength: 0)
             item(tab: .settings)
         }

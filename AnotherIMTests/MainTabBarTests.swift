@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class MainTabBarTests: XCTestCase {
     func testTheBarHoldsEveryTabInItsOrder() {
-        XCTAssertEqual(MainTab.bar, [.chats, .contacts, .calls, .settings])
+        XCTAssertEqual(MainTab.bar, [.calls, .contacts, .chats, .settings])
     }
 
     func testAListEndsOverTheBarAndTheSystemsBarIsHidden() async throws {
@@ -75,7 +75,9 @@ final class MainTabBarTests: XCTestCase {
         let tab = place(chats)
         XCTAssertTrue(rowHolds.contains { place($0).contains(CGPoint(x: tab.midX, y: tab.midY)) }, "a row under the tab")
         XCTAssertEqual(answering(CGPoint(x: tab.midX, y: tab.midY)), [chats])
-        for x in stride(from: tab.maxX + 4, to: window.bounds.width - tab.minX, by: 10) {
+        let first = tab.minX - tab.width * CGFloat(try XCTUnwrap(MainTab.bar.firstIndex(of: .chats)))
+        XCTAssertGreaterThan(first, 0)
+        for x in stride(from: first + 4, to: window.bounds.width - first, by: 10) where !(tab.minX - 4 ... tab.maxX + 4).contains(x) {
             XCTAssertEqual(answering(CGPoint(x: x, y: tab.midY)), [], "\(x)")
         }
         let row = try XCTUnwrap(rowHolds.first { place($0).maxY < tab.minY && place($0).minY > 200 })

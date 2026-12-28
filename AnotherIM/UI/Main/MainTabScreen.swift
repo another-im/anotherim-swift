@@ -190,7 +190,7 @@ enum MainTab: Hashable, CaseIterable {
     case settings
 
     /// the narrow window's tabs, in the bar's order
-    static let bar: [MainTab] = [.chats, .contacts, .calls, .settings]
+    static let bar: [MainTab] = [.calls, .contacts, .chats, .settings]
 
     var title: String {
         switch self {

@@ -83,6 +83,8 @@ struct KitTabs<ID: Hashable>: View {
         .overlay(alignment: .bottom) {
             if isSelected {
                 KitUnderline()
+                    // out past the word: a count's round end leaves air on its side, the word's first letter none
+                    .padding(.horizontal, -SharedStyle.Space.x8)
                     .matchedGeometryEffect(id: "underline", in: underline)
             }
         }

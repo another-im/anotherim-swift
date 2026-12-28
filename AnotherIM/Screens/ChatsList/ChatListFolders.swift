@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// One folder over the chat list: a backend tag (`tags list`, tags.tcl).
 /// The built-in three (`all`, `unread`, `groupchats`) are judged here from
@@ -11,23 +11,33 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
     static let groupsID = "groupchats"
 
     static let builtIn = [
-        ChatListFolder(id: allID, name: "All", builtin: true),
-        ChatListFolder(id: unreadID, name: "Unread", builtin: true),
-        ChatListFolder(id: groupsID, name: "Groups", builtin: true)
+        ChatListFolder(id: allID, name: "All", builtin: true, icon: .system("tray.full")),
+        ChatListFolder(id: unreadID, name: "Unread", builtin: true, icon: .system("message.badge")),
+        ChatListFolder(id: groupsID, name: "Groups", builtin: true, icon: .system("person.2"))
     ]
 
     let id: String
     let name: String
     let builtin: Bool
+    let icon: ChatFolderIcon
 
-    init(id: String, name: String, builtin: Bool) {
+    init(id: String, name: String, builtin: Bool, icon: ChatFolderIcon = .folder) {
         self.id = id
         self.name = name
         self.builtin = builtin
+        self.icon = icon
     }
 
-    init(_ tag: TackyTypes.Tag) {
-        self.init(id: tag.id, name: tag.name, builtin: tag.builtin)
+    /// `network` is the bridge's an own folder shows alone
+    init(_ tag: TackyTypes.Tag, network: ChatNetwork? = nil) {
+        let builtIn = Self.builtIn.first { tag.builtin && $0.id == tag.id }?.icon
+        let own = tag.filter.symbol.flatMap(ChatFolderIcon.init(symbol:)) ?? network.map(ChatFolderIcon.network)
+        self.init(id: tag.id, name: tag.name, builtin: tag.builtin, icon: builtIn ?? own ?? .folder)
+    }
+
+    /// the count beside its name; All's is the Chats tab's own
+    func unread(in counts: [String: Int]) -> Int {
+        id == Self.allID ? 0 : counts[id] ?? 0
     }
 
     /// A built-in's name comes in English and is the host's to translate, by its id.
@@ -38,6 +48,31 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
         case Self.unreadID: return String(localized: "ChatsList.folder.unread", defaultValue: "Unread")
         case Self.groupsID: return String(localized: "ChatsList.folder.groups", defaultValue: "Groups")
         default: return name
+        }
+    }
+}
+
+/// What stands over a folder's name in the wide window's rail.
+enum ChatFolderIcon: Equatable, Sendable {
+    case system(String)
+    case network(ChatNetwork)
+    /// the glyph anotherim-js's editor gave the folder, synced with it (tags-0.md `symbol`)
+    case glyph(String)
+
+    static let folder = Self.system("folder")
+
+    init?(symbol: String) {
+        guard let glyph = symbol.trimmingCharacters(in: .whitespaces).first else { return nil }
+        // drawn as text, as anotherim-js draws it, never as a colour emoji
+        self = .glyph(String(String.UnicodeScalarView(glyph.unicodeScalars.filter { !$0.properties.isVariationSelector })) + "\u{FE0E}")
+    }
+
+    /// a glyph is drawn larger: the font's are smaller than the symbols of its size
+    @MainActor var text: Text {
+        switch self {
+        case .system(let name): Text(Image(systemName: name))
+        case .network(let network): Text(network.image)
+        case .glyph(let glyph): Text(verbatim: glyph).font(SharedStyle.Fonts.title)
         }
     }
 }

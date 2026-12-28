@@ -218,7 +218,7 @@ extension EnvironmentValues {
     /// look of Telegram for macOS's -- their titles at the leading edge, bare
     /// buttons, a search field over the list, the folders in the rail.
     @Entry var isWideWindow = false
-    /// The rail's or the tab bar's selected item clicked again so far: the list shown sent back to its top
+    /// The tab bar's selected item tapped again so far: the list shown sent back to its top
     /// (`scrollsToTop(on:)`).
     @Entry var listTopRequests = 0
     /// Set on the page at the root of the info panel: it closes the panel

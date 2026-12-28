@@ -3,7 +3,7 @@ import SwiftfulRouting
 import SwiftUI
 
 /// The chat list on the kit: the own bar with the search and the new chat menu in its line and the folders under it
-/// (in the wide window a title in the line, the search and the folders under it), the rows, the messages a search
+/// (in the wide window a title in the line, the search under it, the folders in the rail), the rows, the messages a search
 /// found. One subscriber, the list's model; every row is fed values and drawn again only when they change.
 struct ChatsListScreen: View {
     @EnvironmentObject var env: AppEnvironment
@@ -23,8 +23,6 @@ struct ChatsListScreen: View {
     @State var deletedFolder: ChatListFolder?
     /// the row whose swipe is open on its buttons, and on which side: one at a time
     @State var swipedRow: KitSwipe.Open?
-    /// the open folder tapped again so far
-    @State private var folderTopRequests = 0
     /// the list stands at its start, for the Chats tab tapped again (`ChatListRetap`)
     @State private var isAtTop = true
     /// a tab the list slides to as a swipe would take it there
@@ -68,7 +66,7 @@ struct ChatsListScreen: View {
                 isAtTop = top
             }
             .onChange(of: listTopRequests) { retap(proxy) }
-            .onChange(of: folderTopRequests) { toTop(proxy) }
+            .onChange(of: viewModel.folderTopRequests) { toTop(proxy) }
             .onChange(of: viewModel.isSearchOpen) { _, isOpen in searchOpened(isOpen, proxy) }
         }
         .background(SharedStyle.Colors.Background.light)
@@ -326,7 +324,7 @@ struct ChatsListScreen: View {
 }
 
 extension ChatsListScreen {
-    /// the wide window's notices stand over its search and folders, the phone's under its folders
+    /// the wide window's notices stand over its search, the phone's under its folders
     private var strip: some View {
         VStack(spacing: 0) {
             if isWideWindow {
@@ -334,7 +332,6 @@ extension ChatsListScreen {
                 searchField
                     .padding(.horizontal, SharedStyle.Space.x16)
                     .padding(.vertical, SharedStyle.Space.x6)
-                folders
             } else {
                 folders
                 notices
@@ -361,8 +358,7 @@ extension ChatsListScreen {
                     get: { viewModel.activeFolderID },
                     set: { id in selectSwipedTab(id) }
                 ),
-                isUnderlined: !isWideWindow,
-                onReselect: { _ in folderTopRequests += 1 },
+                onReselect: { _ in viewModel.folderTopRequests += 1 },
                 menu: folderMenu
             )
         }

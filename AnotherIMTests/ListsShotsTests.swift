@@ -293,10 +293,8 @@ extension ListsShotsTests {
             ChatFolderPicker(viewModel: model, side: .shown, rules: model.rules(ofFolder: "b")) { _ in }
         }
         try shoot("folder-strip", env: env) { ChatsListScreen(viewModel: model, onNewChat: {}) }
-        for wide in [false, true] {
-            for (suffix, style, size) in [("light", UIUserInterfaceStyle.light, DynamicTypeSize.large), ("dark", .dark, .large), ("largest", .light, .accessibility5)] {
-                try await shootTheChatsTabHeld("chats-tab-held\(wide ? "-wide" : "")-\(suffix)", env: env, wide: wide, style: style, size: size)
-            }
+        for (suffix, style, size) in [("light", UIUserInterfaceStyle.light, DynamicTypeSize.large), ("dark", .dark, .large), ("largest", .light, .accessibility5)] {
+            try await shootTheChatsTabHeld("chats-tab-held-\(suffix)", env: env, style: style, size: size)
         }
         let screen = ChatsListScreen(viewModel: model, onNewChat: {})
         try shoot("folder-menu", env: env) {
@@ -341,19 +339,14 @@ extension ListsShotsTests {
         }
     }
 
-    /// the Chats tab of the bar, or of the wide window's rail, held by its own recognizer: the window and the menu's over it
-    private func shootTheChatsTabHeld(_ name: String, env: AppEnvironment, wide: Bool, style: UIUserInterfaceStyle, size: DynamicTypeSize) async throws {
+    /// the Chats tab of the bar held by its own recognizer: the window and the menu's over it
+    private func shootTheChatsTabHeld(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: DynamicTypeSize) async throws {
         let shell = Shell(env: env)
         await shell.activate()
-        let rail = MainRail(selectedTab: .constant(.chats), chats: shell.chats, calls: shell.calls, chatsMenu: {
-            ChatFolderMenu.entries($0, active: $1, unread: shell.chats.unreadCount, onSelect: { _ in }, onEdit: {})
-        })
-        let host = UIHostingController(rootView: RouterView { _ in
-            if wide { HStack(spacing: 0) { rail.frame(width: MainScreen.railWidth); Spacer() } } else { shell.screen(.chats) }
-        }
-        .environmentObject(env)
-        .environmentObject(env.avatars)
-        .environment(\.dynamicTypeSize, size))
+        let host = UIHostingController(rootView: RouterView { _ in shell.screen(.chats) }
+            .environmentObject(env)
+            .environmentObject(env.avatars)
+            .environment(\.dynamicTypeSize, size))
         host.overrideUserInterfaceStyle = style
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

@@ -1,10 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// The four tabs. On a phone and in a narrow window, a floating capsule (`MainTabBar`) over the system's tab view,
-/// its own bar hidden; in the wide window the rail picks the tab and the list column shows it. Each tab is built the
-/// first time it is shown and kept, so its list stays where it was left; the selected tab tapped again sends
-/// its own list to the top (style guide 4в2). The models are `MainScreen`'s, which also follows their events.
+/// The four tabs under a floating capsule (`MainTabBar`): over the system's tab view, its own bar hidden, on a phone and
+/// in a narrow window, at the foot of the list column in the wide one. Each tab is built the first time it is shown
+/// and kept, so its list stays where it was left; the selected tab tapped again sends its own list to the top
+/// (style guide 4в2). The models are `MainScreen`'s, which also follows their events.
 struct MainTabScreen: View {
     @Environment(\.isWideWindow) private var isWideWindow
     @Binding var selectedTab: MainTab
@@ -18,7 +18,7 @@ struct MainTabScreen: View {
     /// the strip's folders and the open one, for the Chats tab's menu
     @State private var folders: [ChatListFolder] = []
     @State private var activeFolder = ChatListFolder.allID
-    /// how much of the narrow window's foot the floating bar takes
+    /// how much of the foot the floating bar takes
     @State private var barRoom: CGFloat = 0
     /// the selected tab tapped again so far, per tab: each list hears its own alone
     var listTopRequests: [MainTab: Int] = [:]
@@ -29,40 +29,11 @@ struct MainTabScreen: View {
     @State private var shown: Set<MainTab> = []
 
     var body: some View {
-        if isWideWindow {
-            wideTabs
-        } else {
-            tabBar
-                .onReceive(chats.$totalUnreadCount) { unread = Int(clamping: $0) }
-                .onReceive(chats.$folders.removeDuplicates()) { folders = $0 }
-                .onReceive(chats.$activeFolderID.removeDuplicates()) { activeFolder = $0 }
-                .onReceive(calls.$totalUnseenMissedCount) { missed = Int(clamping: $0) }
-        }
-    }
-
-    private var wideTabs: some View {
-        ZStack {
-            ForEach(MainTab.allCases.filter { shown.contains($0) || $0 == selectedTab }, id: \.self) { tab in
-                let isSelected = tab == selectedTab
-                screen(for: tab)
-                    .opacity(isSelected ? 1 : 0)
-                    .allowsHitTesting(isSelected)
-                    .accessibilityHidden(!isSelected)
-            }
-        }
-        .onChange(of: selectedTab, initial: true) { _, tab in
-            shown.insert(tab)
-        }
-    }
-
-    private var tabBar: some View {
-        TabView(selection: $selectedTab) {
-            ForEach(MainTab.bar, id: \.self) { tab in
-                Tab(value: tab) {
-                    screen(for: tab)
-                        .safeAreaPadding(.bottom, barRoom)
-                        .toolbarVisibility(.hidden, for: .tabBar)
-                }
+        Group {
+            if isWideWindow {
+                wideTabs
+            } else {
+                narrowTabs
             }
         }
         .mainTabBar(MainTabBar(
@@ -74,6 +45,38 @@ struct MainTabScreen: View {
                 selectedTab = tab
             }
         ), room: $barRoom)
+        .onReceive(chats.$totalUnreadCount) { unread = Int(clamping: $0) }
+        .onReceive(chats.$folders.removeDuplicates()) { folders = $0 }
+        .onReceive(chats.$activeFolderID.removeDuplicates()) { activeFolder = $0 }
+        .onReceive(calls.$totalUnseenMissedCount) { missed = Int(clamping: $0) }
+    }
+
+    private var wideTabs: some View {
+        ZStack {
+            ForEach(MainTab.allCases.filter { shown.contains($0) || $0 == selectedTab }, id: \.self) { tab in
+                let isSelected = tab == selectedTab
+                screen(for: tab)
+                    .safeAreaPadding(.bottom, barRoom)
+                    .opacity(isSelected ? 1 : 0)
+                    .allowsHitTesting(isSelected)
+                    .accessibilityHidden(!isSelected)
+            }
+        }
+        .onChange(of: selectedTab, initial: true) { _, tab in
+            shown.insert(tab)
+        }
+    }
+
+    private var narrowTabs: some View {
+        TabView(selection: $selectedTab) {
+            ForEach(MainTab.bar, id: \.self) { tab in
+                Tab(value: tab) {
+                    screen(for: tab)
+                        .safeAreaPadding(.bottom, barRoom)
+                        .toolbarVisibility(.hidden, for: .tabBar)
+                }
+            }
+        }
     }
 
     private func screen(for tab: MainTab) -> some View {
@@ -99,97 +102,13 @@ struct MainTabScreen: View {
     }
 }
 
-/// The wide window's rail: the chats, the contacts and the calls, the settings at the foot; the folders are the
-/// list's capsules (style guide 4в13, "оставляй как у нас"). The item already open clicked again sends its list
-/// to the top (style guide 4в2).
-struct MainRail: View {
-    @Binding var selectedTab: MainTab
-    @ObservedObject var chats: ChatsListViewModel
-    @ObservedObject var calls: CallsListViewModel
-    /// left free at the top for the Mac's traffic lights
-    var topRoom: CGFloat = 0
-    var onReselect: (MainTab) -> Void = { _ in }
-    var chatsMenu: ([ChatListFolder], String) -> [KitMenuEntry] = { _, _ in [] }
-
-    var body: some View {
-        VStack(spacing: SharedStyle.Space.x4) {
-            item(tab: .chats, badge: Int(clamping: chats.totalUnreadCount))
-                .kitHoldMenu(staysPut: true) { chatsMenu(chats.folders, chats.activeFolderID) }
-            Divider()
-                .padding(.horizontal, SharedStyle.Space.x8)
-                .padding(.vertical, SharedStyle.Space.x4)
-            item(tab: .calls, badge: Int(clamping: calls.totalUnseenMissedCount))
-            item(tab: .contacts)
-            Spacer(minLength: 0)
-            item(tab: .settings)
-        }
-        .padding(.vertical, SharedStyle.Space.x16)
-        .padding(.top, topRoom)
-        .padding(.horizontal, SharedStyle.Space.x4)
-        .frame(maxHeight: .infinity)
-        .background(SharedStyle.Colors.Background.light)
-    }
-
-    private func item(tab: MainTab, badge: Int = 0) -> some View {
-        let isSelected = selectedTab == tab
-        return Button {
-            if isSelected {
-                onReselect(tab)
-            } else {
-                selectedTab = tab
-            }
-        } label: {
-            VStack(spacing: SharedStyle.Rail.titleSpacing) {
-                Image(systemName: tab.icon)
-                    .font(SharedStyle.Fonts.title3)
-                    .frame(minHeight: SharedStyle.Fonts.element(SharedStyle.Rail.iconHeight))
-                    .railBadge(badge)
-                Text(tab.title)
-                    .font(SharedStyle.Fonts.caption2)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(isSelected ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, SharedStyle.Rail.itemPadding)
-            .background {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
-                        .fill(SharedStyle.Colors.Elements.active.opacity(0.12))
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(tab.title)
-        .accessibilityValue(badge > 0 ? String(localized: "ChatsList.folder.unreadCount", defaultValue: "\(badge) unread") : "")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-extension View {
-    /// a tab's count beside its icon's top corner, out past it rather than over it
-    func railBadge(_ count: Int, fill: Color = SharedStyle.Colors.Elements.activeFill) -> some View {
-        overlay(alignment: .topTrailing) {
-            if count > 0 {
-                Color.clear
-                    .frame(width: 0, height: 0)
-                    .overlay(alignment: .leading) {
-                        KitCountBadge(count: UInt64(count), fill: fill)
-                            .fixedSize()
-                    }
-            }
-        }
-    }
-}
-
 enum MainTab: Hashable, CaseIterable {
     case chats
     case calls
     case contacts
     case settings
 
-    /// the narrow window's tabs, in the bar's order
+    /// in the bar's order
     static let bar: [MainTab] = [.calls, .contacts, .chats, .settings]
 
     var title: String {

@@ -83,6 +83,8 @@ final class ChatsListViewModel: ObservableObject {
     @Published var folders: [ChatListFolder] = ChatListFolder.builtIn
     /// The folder drawn, this device's (`tags active`); a search ignores it.
     @Published private(set) var activeFolderID = ChatListFolder.allID
+    /// the open folder tapped again so far, for its list to go to the top
+    @Published var folderTopRequests = 0
     /// Per folder, how many of its chats have something unread that alerts.
     @Published private(set) var folderUnreadCounts: [String: Int] = [:]
     /// Messages the search found (`message search`, local), newest first.

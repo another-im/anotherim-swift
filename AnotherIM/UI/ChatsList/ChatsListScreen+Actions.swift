@@ -48,23 +48,9 @@ extension ChatsListScreen {
         }
     }
 
-    /// a folder's tab held: an own one is changed or deleted, a built-in one only leads to the list of them
     func folderMenu(_ id: String) -> [KitMenuEntry] {
-        guard let folder = viewModel.ownFolders.first(where: { $0.id == id }) else {
-            return [ChatFolderMenu.editItem { folderSheet = .list }]
-        }
-        return [
-            .item(KitMenuItem(id: "folder.edit", title: String(localized: "Folder.menu.edit", defaultValue: "Edit folder…"), systemImage: "pencil") {
-                folderSheet = .editor(folder)
-            }),
-            .separator("folder.delete"),
-            .item(KitMenuItem(
-                id: "folder.delete",
-                title: String(localized: "Folder.menu.delete", defaultValue: "Delete folder…"),
-                systemImage: "trash",
-                role: .destructive
-            ) { deletedFolder = folder })
-        ]
+        guard let folder = viewModel.folders.first(where: { $0.id == id }) else { return [] }
+        return ChatFolderMenu.entries(of: folder, onSheet: { folderSheet = $0 }, onDelete: { deletedFolder = $0 })
     }
 
     private func open(_ item: ChatListItem) {

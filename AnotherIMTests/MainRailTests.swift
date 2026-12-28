@@ -1,0 +1,178 @@
+import SwiftUI
+import XCTest
+@testable import AnotherIM
+
+/// The wide window: the folders in the rail, each with its icon, and the tabs' bar at the foot of the list column.
+/// Drawn into PNGs too, only with LISTS_SHOTS_DIR set.
+@MainActor
+final class MainRailTests: XCTestCase {
+    private nonisolated static let account = "me@rail.example"
+    private var transport = FakeTransport()
+
+    func testAFoldersIcon() throws {
+        func own(_ filter: JSONValue, network: ChatNetwork? = nil) -> ChatFolderIcon {
+            ChatListFolder(TackyTypes.Tag(builtin: false, filter: TackyTypes.TagFilter(fromWire: filter), id: "a", name: "Work"), network: network).icon
+        }
+        XCTAssertEqual(own([:]), .folder)
+        XCTAssertEqual(own(["symbol": " "]), .folder)
+        XCTAssertEqual(own([:], network: .signal), .network(.signal))
+        XCTAssertEqual(own(["symbol": "⚙"], network: .signal), .glyph("⚙\u{FE0E}"), "the one picked in anotherim-js")
+        XCTAssertEqual(own(["symbol": "☀\u{FE0F}"]), .glyph("☀\u{FE0E}"), "never a colour emoji")
+        let builtIn = ["all", "unread", "groupchats"].map {
+            ChatListFolder(TackyTypes.Tag(builtin: true, filter: TackyTypes.TagFilter(fromWire: [:]), id: $0, name: "")).icon
+        }
+        XCTAssertEqual(builtIn, ChatListFolder.builtIn.map(\.icon))
+    }
+
+    func testTheRailHoldsTheFoldersAndTheListEndsOverTheBar() async throws {
+        let env = try await environment()
+        let window = try show(env, style: .light, size: .large)
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(3))
+        let rail = holds(in: window).filter { $0.midX < MainScreen.railWidth }
+        XCTAssertEqual(rail.count, 7, "All, Unread, Groups, Telegram, WhatsApp and the two own")
+        let bar = try XCTUnwrap(holds(in: window).first { $0.midX > MainScreen.railWidth && $0.width < SharedStyle.Rail.width * 1.5 }, "the Chats tab")
+        XCTAssertGreaterThan(bar.minY, window.bounds.midY)
+        XCTAssertLessThan(bar.maxX, MainScreen.railWidth + MainScreen.listWidth, "over the list, not the chat")
+        let list = try XCTUnwrap(Self.descendants(of: window).compactMap { $0 as? UIScrollView }.first {
+            abs($0.bounds.width - MainScreen.listWidth) < 1 && $0.bounds.height > window.bounds.height / 2
+        })
+        XCTAssertGreaterThanOrEqual(list.adjustedContentInset.bottom, window.bounds.maxY - bar.minY)
+    }
+
+    func testAFolderPickedBringsTheChatsUpAndPickedAgainGoesToTheTop() async throws {
+        let chats = ChatsListViewModel(appEnv: try await environment())
+        var tab = MainTab.contacts
+        let rail = MainRail(selectedTab: Binding(get: { tab }, set: { tab = $0 }), chats: chats)
+        chats.isSearchOpen = true
+        rail.pick(ChatListFolder.unreadID)
+        XCTAssertEqual(tab, .chats)
+        XCTAssertEqual(chats.activeFolderID, ChatListFolder.unreadID)
+        XCTAssertFalse(chats.isSearchOpen, "a search looks past the folders")
+        XCTAssertEqual(chats.folderTopRequests, 0)
+        rail.pick(ChatListFolder.unreadID)
+        XCTAssertEqual(chats.folderTopRequests, 1)
+        tab = .settings
+        rail.pick(ChatListFolder.unreadID)
+        XCTAssertEqual(tab, .chats)
+        XCTAssertEqual(chats.folderTopRequests, 1, "only brought up")
+    }
+
+    func testTheShots() async throws {
+        guard let path = ProcessInfo.processInfo.environment["LISTS_SHOTS_DIR"] else { throw XCTSkip("no LISTS_SHOTS_DIR") }
+        let dir = URL(fileURLWithPath: path)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for (suffix, style, size) in [("light", UIUserInterfaceStyle.light, DynamicTypeSize.large), ("dark", .dark, .large), ("largest", .light, .accessibility5)] {
+            for tab in MainTab.bar {
+                let window = try show(try await environment(folder: "a"), tab: tab, style: style, size: size)
+                try await Task.sleep(for: .seconds(3))
+                try Self.draw([window]).write(to: dir.appendingPathComponent("wide-\(tab)-\(suffix).png"))
+                defer { window.isHidden = true }
+                guard tab == .chats else { continue }
+                let scene = try XCTUnwrap(window.windowScene)
+                let before = Set(scene.windows.map(ObjectIdentifier.init))
+                let folders = recognizers(in: window).filter { place($0).midX < MainScreen.railWidth }.sorted { place($0).minY < place($1).minY }
+                try XCTUnwrap(folders.last).onHold()
+                try await Task.sleep(for: .seconds(1.5))
+                let covers = scene.windows.filter { !before.contains(ObjectIdentifier($0)) }
+                XCTAssertFalse(covers.isEmpty, "no menu")
+                try Self.draw([window] + covers).write(to: dir.appendingPathComponent("wide-folder-held-\(suffix).png"))
+                covers.forEach { $0.isHidden = true }
+            }
+        }
+    }
+
+    // MARK: - The window
+
+    private func environment(folder: String = ChatListFolder.allID) async throws -> AppEnvironment {
+        let store = FakeSyncStore([TackyAPI.workspacesKey: #"""
+        {"workspaces":[{"id":"a","name":"Family","ts":1,"filter":{"groups":["Family"]}},{"id":"b","name":"Work projects","ts":1,"filter":{"symbol":"⚙","types":["groups"]}}]}
+        """#])
+        let now = Date().timeIntervalSince1970 * 1_000_000
+        func person(_ index: Int) -> JSONValue {
+            let domain = index % 7 == 2 ? "telegram.rail.example" : index % 11 == 3 ? "whatsapp.rail.example" : "rail.example"
+            return [
+                "jid": .string("person\(index)@\(domain)"), "name": .string("Person \(index)"), "last_activity": .number(now - Double(index) * 60_000_000),
+                "unread": .number(index % 5 == 2 ? 3 : 0), "groups": index % 4 == 1 ? ["Family"] : [],
+                "last_message": ["id": .string("m\(index)"), "timestamp": .number(now), "content": ["type": "text", "body": .string("Message number \(index)")]]
+            ]
+        }
+        let rows = JSONValue.array((0 ..< 24).map(person))
+        let calls = JSONValue.array((0 ..< 6).map { index in
+            [
+                "timestamp": .number(now - Double(index) * 60_000_000), "jid": .string("person\(index)@rail.example"), "id": .string("call-\(index)"),
+                "content": ["type": "call", "state": index < 2 ? "missed" : "ended", "direction": "in", "duration_ms": 70000]
+            ]
+        })
+        let services: JSONValue = .array(["telegram", "whatsapp"].map {
+            ["jid": .string("\($0).rail.example"), "features": ["jabber:iq:register"], "identities": [["category": "gateway", "type": .string($0)]]]
+        })
+        let transport = FakeTransport()
+        self.transport = transport
+        transport.answerRequests { frame in
+            if let answer = store.reply(frame) { return answer }
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": return [.string(Self.account)]
+            case "account get": return ["jid": .string(Self.account), "enabled": true]
+            case "chatlist get", "roster get": return rows
+            case "calls history": return calls
+            case "search services": return services
+            case "gateway registration": return ["registered": true]
+            case "blocking list": return []
+            case "setting get" where frame.args["key"].stringValue == TackyAPI.activeFolderSetting: return .string(folder)
+            case "nick get", "setting get": return ""
+            default: return .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport, rootState: .main)
+        try await env.xmppRuntime().start()
+        _ = try await env.reloadAccounts()
+        return env
+    }
+
+    private func show(_ env: AppEnvironment, tab: MainTab = .chats, style: UIUserInterfaceStyle, size: DynamicTypeSize) throws -> UIWindow {
+        let host = UIHostingController(
+            rootView: MainScreen(appEnv: env, selectedTab: tab)
+                .environmentObject(env)
+                .environmentObject(env.avatars)
+                .environment(\.dynamicTypeSize, size)
+        )
+        let window = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        // a phone's is drawn past its screen
+        let size = MainScreen.firstMacWindowSize
+        window.frame.size = CGSize(width: window.frame.width < MainScreen.wideWidth ? size.width : window.frame.width, height: min(window.frame.height, size.height))
+        window.overrideUserInterfaceStyle = style
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        let transport = transport
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            transport.emit("conn", "State", ["acc": .string(Self.account), "state": "connected"])
+            transport.emit("sync", "Synced", ["acc": .string(Self.account)])
+        }
+        return window
+    }
+
+    private func recognizers(in window: UIWindow) -> [KitHoldRecognizer] {
+        (window.gestureRecognizers ?? []).compactMap { $0 as? KitHoldRecognizer }
+    }
+
+    private func place(_ hold: KitHoldRecognizer) -> CGRect {
+        hold.anchor.map { $0.convert($0.bounds, to: nil) } ?? .zero
+    }
+
+    private func holds(in window: UIWindow) -> [CGRect] {
+        recognizers(in: window).map(place).filter { $0.width > 0 }
+    }
+
+    private static func draw(_ windows: [UIWindow]) throws -> Data {
+        let image = UIGraphicsImageRenderer(bounds: windows[0].bounds).image { _ in
+            for window in windows { window.drawHierarchy(in: window.frame, afterScreenUpdates: true) }
+        }
+        return try XCTUnwrap(image.pngData())
+    }
+
+    private static func descendants(of view: UIView) -> [UIView] {
+        view.subviews + view.subviews.flatMap(descendants)
+    }
+}

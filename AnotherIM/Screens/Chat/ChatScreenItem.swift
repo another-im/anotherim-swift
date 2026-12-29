@@ -113,6 +113,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var isRefusedByOpenRoom = false
         /// the same in a lobby that waits for the user's word: nothing goes in the clear before it
         var isHeldByLobby = false
+        /// Of a row too long for the server: a change brings or takes its buttons (`ChatRowMarks`).
+        var longRules = ChatLongRules()
     }
 
     let message: TackyMessage
@@ -124,6 +126,16 @@ struct ChatMessageContainerItem: Equatable, Sendable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.message == rhs.message && lhs.config == rhs.config
     }
+}
+
+/// What the chat lets our words too long for the server do.
+struct ChatLongRules: Equatable, Sendable {
+    var canWrite = true
+    /// words that were encrypted would be again
+    var canSeal = true
+    var canAttach = true
+    /// `asTextFileID` of those too long even in parts
+    var unsplittable: Set<String> = []
 }
 
 // MARK: - Bubble joins

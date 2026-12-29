@@ -137,7 +137,7 @@ final class TackyAPITests: XCTestCase {
 
     func testMessageSendFileSendsTheDashedThumbKeys() async throws {
         let (api, transport) = try await makeAPI()
-        await api.messageSendFile(
+        try await api.messageSendFile(
             "ann@example.org",
             chat: "reed@example.org",
             url: "https://files.example.org/a.png",
@@ -161,7 +161,7 @@ final class TackyAPITests: XCTestCase {
         XCTAssertNil(frame.args.objectValue["duration"])
         XCTAssertNil(frame.args.objectValue["reply_to_ts"])
 
-        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
+        try await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
         let voice = try XCTUnwrap(transport.last("message", "send_file"))
         XCTAssertEqual(voice.args["kind"], "voice")
         XCTAssertEqual(voice.args["duration"], 1500)
@@ -171,7 +171,7 @@ final class TackyAPITests: XCTestCase {
 
     func testAFileAndAnAlbumGoAsAReply() async throws {
         let (api, transport) = try await makeAPI()
-        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "r-file")
+        try await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "r-file")
         let file = try XCTUnwrap(transport.last("message", "send_file"))
         XCTAssertEqual(file.args["reply_to_id"], "r-file")
         XCTAssertEqual(file.args["caption"], "this one")
@@ -184,7 +184,7 @@ final class TackyAPITests: XCTestCase {
         await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], silent: true)
         XCTAssertEqual(transport.last("message", "send_album")?.args["silent"].boolValue, true)
 
-        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.png", options: ChatSendOptions(silent: true, spoiler: "kompot"))
+        try await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.png", options: ChatSendOptions(silent: true, spoiler: "kompot"))
         let hidden = try XCTUnwrap(transport.last("message", "send_file"))
         XCTAssertEqual(hidden.args["silent"].boolValue, true)
         XCTAssertEqual(hidden.args["spoiler"].boolValue, true)

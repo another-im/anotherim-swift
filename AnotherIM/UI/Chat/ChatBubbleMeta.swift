@@ -200,6 +200,21 @@ struct ChatReactions: View {
 
 // MARK: - Failed line
 
+/// What can be done with our words too long for the server; nil and 0 where it cannot.
+struct ChatLongWays {
+    var asFile: (() -> Void)?
+    var parts = 0
+    var split: () -> Void = {}
+
+    var isEmpty: Bool { asFile == nil && parts == 0 }
+
+    static var fileTitle: String { String(localized: "Chat.message.actions.sendAsFile", defaultValue: "Send as a file") }
+
+    static func splitTitle(_ parts: Int) -> String {
+        String(localized: "Chat.message.actions.split", defaultValue: "Split into \(parts) messages")
+    }
+}
+
 /// A send that did not get out, under the bubble: why, in libtacky's words or the reason's, and Retry beside it.
 struct ChatFailedLine: View {
     let message: TackyMessage
@@ -209,25 +224,55 @@ struct ChatFailedLine: View {
     var isOpenRoom = false
     /// refused in a lobby that waits for the user's word: its menu has no "Send without encryption…"
     var isHeldByLobby = false
+    /// too long to send: what can be done instead
+    var longWays = ChatLongWays()
     let canRetry: Bool
     let onRetry: () -> Void
     var onUnblock: () -> Void = {}
 
     var body: some View {
-        HStack(spacing: SharedStyle.Space.x6) {
-            Text(isBlocked ? Self.blocked : Self.reason(message, isOpenRoom: isOpenRoom, isHeldByLobby: isHeldByLobby))
-                .font(SharedStyle.Fonts.caption)
-                .foregroundStyle(SharedStyle.Colors.Status.red)
-                .multilineTextAlignment(.trailing)
-            if isBlocked {
-                pill(BlockQuestion.unblock, action: onUnblock)
-                    .accessibilityIdentifier("chat.message.unblock")
-            } else if canRetry {
-                pill(String(localized: .chatMessageActionsRetry), action: onRetry)
-                    .accessibilityIdentifier("chat.message.retry")
+        Group {
+            if longWays.isEmpty || isBlocked {
+                HStack(spacing: SharedStyle.Space.x6) {
+                    why
+                    if isBlocked {
+                        pill(BlockQuestion.unblock, action: onUnblock)
+                            .accessibilityIdentifier("chat.message.unblock")
+                    } else if canRetry {
+                        retry
+                    }
+                }
+            } else {
+                // the buttons in one piece: beside the words where they fit, else under them
+                ChatBubbleLines(alignment: .trailing) {
+                    why
+                    ChatBubbleLines(alignment: .trailing) {
+                        if canRetry { retry }
+                        if let asFile = longWays.asFile {
+                            pill(ChatLongWays.fileTitle, action: asFile)
+                                .accessibilityIdentifier("chat.message.sendAsFile")
+                        }
+                        if longWays.parts > 0 {
+                            pill(ChatLongWays.splitTitle(longWays.parts), action: longWays.split)
+                                .accessibilityIdentifier("chat.message.split")
+                        }
+                    }
+                }
             }
         }
         .padding(.horizontal, SharedStyle.Space.x6)
+    }
+
+    private var why: some View {
+        Text(isBlocked ? Self.blocked : Self.reason(message, isOpenRoom: isOpenRoom, isHeldByLobby: isHeldByLobby))
+            .font(SharedStyle.Fonts.caption)
+            .foregroundStyle(SharedStyle.Colors.Status.red)
+            .multilineTextAlignment(.trailing)
+    }
+
+    private var retry: some View {
+        pill(String(localized: .chatMessageActionsRetry), action: onRetry)
+            .accessibilityIdentifier("chat.message.retry")
     }
 
     private func pill(_ title: String, action: @escaping () -> Void) -> some View {
@@ -235,8 +280,9 @@ struct ChatFailedLine: View {
             Text(title)
                 .font(SharedStyle.Fonts.caption.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.white)
+                .multilineTextAlignment(.center)
                 .padding(SharedStyle.Label.pill)
-                .background(SharedStyle.Colors.Status.red, in: Capsule())
+                .background(SharedStyle.Colors.Status.red, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.field))
                 .frame(minHeight: SharedStyle.Size.hitTarget)
                 .contentShape(Rectangle())
         }
@@ -253,15 +299,15 @@ struct ChatFailedLine: View {
                 ? String(localized: "Chat.message.failed.roomHeld.file", defaultValue: "Not sent: this group can no longer be encrypted. Disable encryption and send it again")
                 : String(localized: "Chat.message.failed.roomHeld", defaultValue: "Not sent: this group can no longer be encrypted. Hold to send without encryption")
         }
-        // a room's private message from outside the room, a room that never said what it is: our words, not the error's
-        if !message.error.isEmpty, !["not-in-room", "room_unknown"].contains(message.failReason), !message.isRefusedByBlock { return message.error }
+        // a room's private message from outside the room, a room that never said what it is, a stanza too large: our words, not the error's
+        if !message.error.isEmpty, !["not-in-room", "room_unknown", "too-large"].contains(message.failReason), !message.isRefusedByBlock { return message.error }
         switch message.failReason {
         case "upload": return String(localized: "Chat.message.failed.upload", defaultValue: "Upload failed")
         case "otr": return String(localized: "SecretChat.failed.notEncrypted", defaultValue: "Not sent: the secret chat had ended")
         case "otr_fingerprint_changed": return String(localized: "SecretChat.failed.keyChanged", defaultValue: "Not sent: their key changed")
         case "encrypt": return String(localized: "Chat.message.failed.encrypt", defaultValue: "Could not encrypt")
         case "policy-violation": return String(localized: "Chat.message.failed.refused", defaultValue: "The server refused it")
-        case "too-large": return String(localized: "Chat.message.failed.tooLarge", defaultValue: "Too long for your server")
+        case "too-large": return TackyMessage.tooLongWords
         case "delivery": return String(localized: "Chat.message.failed.delivery", defaultValue: "Could not deliver")
         case "declined": return String(localized: "Chat.message.failed.declined", defaultValue: "Declined by the contact")
         case "not-in-room": return String(localized: "Chat.message.failed.notInRoom", defaultValue: "Not sent: you are not in this room")

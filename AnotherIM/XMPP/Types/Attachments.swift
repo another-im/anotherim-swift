@@ -127,6 +127,8 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
     let voiceDurationMilliseconds: Int64?
     /// The file is the app's own temporary copy, removed once sent.
     let temporary: Bool
+    /// a message's own words as a file (`TackyMessage.asTextFile`), and whether they were encrypted; nil for any other file
+    let wordsSealed: Bool?
 
     init(
         id: String = UUID().uuidString.lowercased(),
@@ -136,7 +138,8 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
         size: Int64,
         caption: String? = nil,
         voiceDurationMilliseconds: Int64? = nil,
-        temporary: Bool = false
+        temporary: Bool = false,
+        wordsSealed: Bool? = nil
     ) {
         self.id = id
         self.source = source
@@ -146,6 +149,7 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
         self.caption = caption
         self.voiceDurationMilliseconds = voiceDurationMilliseconds
         self.temporary = temporary
+        self.wordsSealed = wordsSealed
     }
 
     /// A file on disk; the size is read from it and the type from its

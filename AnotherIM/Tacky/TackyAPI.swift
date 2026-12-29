@@ -768,6 +768,7 @@ extension TackyAPI {
     }
 
     /// Send a share whose bytes are already on a server; the row arrives as `message New`.
+    /// `confirmed` waits for libtacky to have it, and throws what it refused with.
     func messageSendFile(
         _ acc: String,
         chat: String,
@@ -783,9 +784,10 @@ extension TackyAPI {
         hash: String? = nil,
         caption: String = "",
         replyToID: String? = nil,
-        options: ChatSendOptions = ChatSendOptions()
-    ) async {
-        await backend.tell(TackyWire.Message.sendFile(
+        options: ChatSendOptions = ChatSendOptions(),
+        confirmed: Bool = false
+    ) async throws {
+        let frame = TackyWire.Message.sendFile(
             acc: acc,
             chat: chat,
             caption: caption.isEmpty ? nil : caption,
@@ -803,7 +805,9 @@ extension TackyAPI {
             thumbHeight: thumbHeight,
             thumbWidth: thumbWidth,
             url: url
-        ))
+        )
+        guard confirmed else { return await backend.tell(frame) }
+        _ = try await backend.request(frame)
     }
 
     /// MEDIA.md §5.1: the chat's media rows of one kind, newest first.

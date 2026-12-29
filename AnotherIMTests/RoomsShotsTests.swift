@@ -99,7 +99,7 @@ final class RoomsShotsTests: XCTestCase {
         try await shootAll("muc2-notify", env: env, large: false) {
             Muc2ChannelNotifySheet(api: try? env.api(), owner: muxOwner, room: muxRoom, channel: channel, roomHasDefaults: true)
         }
-        try await shootAll("muc2-new-channel", env: env, large: false) { Muc2NewChannelSheet { _, _, _ in "" } }
+        try await shootAll("muc2-new-channel", env: env, large: false) { Muc2NewChannelSheet(offersClear: { true }, create: { _, _, _, _ in "" }) }
         try await shootAll("muc2-join-sheet", env: env, large: false) { Muc2JoinSheet(store: store, onJoined: { _, _ in }) }
     }
 

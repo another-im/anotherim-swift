@@ -34,15 +34,15 @@ extension TackyAPI {
         try await backend.call(TackyWire.Mux.permissions(acc: acc, jid: jid))
     }
 
-    /// Make a room; answers its JID and the channels made with it.
+    /// Make a room; answers its JID and the channels made with it. `encryption` omemo or none, nil for the service's choice.
     func muc2Create(
         _ acc: String, service: String, name: String, slug: String? = nil, description: String? = nil,
-        isPublic: Bool, joinModel: String, template: String
+        isPublic: Bool, joinModel: String, template: String, encryption: String? = nil
     ) async throws -> TackyTypes.MuxCreated {
         try await backend.call(TackyWire.Mux.create(
             acc: acc, name: name, service: service,
             description: description.flatMap { $0.isEmpty ? nil : $0 },
-            joinModel: joinModel, public: isPublic,
+            encryption: encryption, joinModel: joinModel, public: isPublic,
             slug: slug.flatMap { $0.isEmpty ? nil : $0 }, template: template
         ))
     }
@@ -92,10 +92,10 @@ extension TackyAPI {
 
     /// Make a channel (`kind` text, voice or feed); answers the room and the channel made.
     func muc2CreateChannel(
-        _ acc: String, room: String, slug: String, name: String, kind: String, category: String? = nil
+        _ acc: String, room: String, slug: String, name: String, kind: String, category: String? = nil, encryption: String? = nil
     ) async throws -> TackyTypes.MuxCreated {
         try await backend.call(TackyWire.Mux.createChannel(
-            acc: acc, room: room, slug: slug, category: category.flatMap { $0.isEmpty ? nil : $0 }, kind: kind, name: name
+            acc: acc, room: room, slug: slug, category: category.flatMap { $0.isEmpty ? nil : $0 }, encryption: encryption, kind: kind, name: name
         ))
     }
 

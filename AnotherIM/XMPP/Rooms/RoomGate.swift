@@ -65,6 +65,36 @@ extension RoomPresentation {
         return Gate(kind: .visitor, why: String(localized: "Rooms.gate.visitor", defaultValue: "Only members with a voice can write here"))
     }
 
+    /// whether the event puts us out of the room to stay: we left, were put out or refused at the door, or the room is no
+    /// more. a dropped stream and a service that restarts do not: the room is joined again by itself
+    static func isOut(by event: RoomEvent, account: String) -> Bool {
+        var isWanted = true
+        switch event {
+        case .left(_, _, let involuntary, _): isWanted = involuntary
+        case .destroyed, .gone, .bookmarkState: break
+        default: return false
+        }
+        var state = RoomState(room: event.room, account: account)
+        state.apply(event)
+        return isOut(state, autojoin: isWanted)
+    }
+
+    /// the same of the room's row, which alone tells of a leave asked for while we were out already
+    static func isOut(_ entry: ChatEntry, account: String) -> Bool {
+        guard entry.isRoom else { return false }
+        var state = RoomState(room: RoomAddress.room(entry.jid), account: account)
+        state.apply(entry: entry)
+        return isOut(state, autojoin: entry.autojoin)
+    }
+
+    private static func isOut(_ state: RoomState, autojoin: Bool) -> Bool {
+        guard state.exit != .serviceShutdown else { return false }
+        switch gate(state, autojoin: autojoin, isOnline: true, verifying: false)?.kind {
+        case .destroyed, .notJoined, .joinFailed(.banned), .joinFailed(.membersOnly): return true
+        default: return false
+        }
+    }
+
     /// What a room row's menu says over its actions (anotherim-js
     /// state/chat-actions.ts `roomStatusLine`, after `ChatRowMenu.qml`):
     /// a refused join and why, a join on its way, a room cut off. States

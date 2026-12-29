@@ -274,6 +274,7 @@ struct ChatScreen: View {
         .onChange(of: isChatPaneCovered) {
             showOrCover()
         }
+        .onChange(of: isOnTop ? env.webxdc.parcel?.id : nil, initial: true) { takeParcel() }
     }
 
     private func showOrCover() {
@@ -1455,8 +1456,12 @@ private extension ChatScreen {
         let sender = message.isOutgoing
             ? String(localized: "Webxdc.sentByYou", defaultValue: "Sent by you") : String(localized: "Webxdc.from", defaultValue: "from \(name)")
         let doors = WebxdcDoors(
-            toChat: { [viewModel, env] text, file in
-                viewModel.takeFromApp(text, file, allowsFiles: env.attachmentSettings.accessFromFiles, limit: Self.attachmentLimit)
+            // the app may be back over another chat by then: its own comes forward and takes it
+            toChat: { [env, place = card.place] text, file in
+                env.webxdc.send(text, file, to: place)
+                let chat = WebxdcRules.chatKey(place.chat)
+                env.noticeTaps.receive(thread: AppPushThread.identifier(account: place.account, chat: chat, isPrivate: chat.contains("/")))
+                return true
             },
             openLink: { [env] url in
                 if url.scheme?.lowercased() == "xmpp" {
@@ -1468,11 +1473,20 @@ private extension ChatScreen {
         )
         Task {
             do {
-                guard let runner = try await env.webxdc.open(card, path: path, sender: sender, doors: doors) else { return }
-                router.showScreen(.fullScreenCover) { cover in WebxdcScreen(router: cover, runner: runner) }
+                try await env.webxdc.open(card, path: path, sender: sender, doors: doors)
             } catch {
                 router.showStatusToast(.warning(title: WebxdcHost.words(error)))
             }
+        }
+    }
+
+    func takeParcel() {
+        guard isOnTop, let parcel = env.webxdc.takeParcel(account: viewModel.owner.rawValue, chat: viewModel.chatJID) else { return }
+        guard viewModel.takeFromApp(
+            parcel.text, parcel.file, allowsFiles: env.attachmentSettings.accessFromFiles, limit: Self.attachmentLimit
+        ) else {
+            router.showStatusToast(.warning(title: viewModel.appRefusal ?? String(localized: "Webxdc.toChat.refused", defaultValue: "The file could not be added")))
+            return
         }
     }
 

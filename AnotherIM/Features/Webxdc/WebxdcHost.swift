@@ -38,17 +38,34 @@ final class WebxdcCard {
     }
 }
 
+/// what an app put into the message box, on its way to the chat's screen
+struct WebxdcParcel: Identifiable {
+    let id = UUID()
+    let place: WebxdcPlace
+    let text: String
+    let file: PickedAttachment?
+}
+
+/// an app closed because we are not in its group any more
+struct WebxdcGoodbyeNote: Equatable {
+    let id = UUID()
+    let name: String
+}
+
 /// the apps in chats: their cards, the one that runs, and what they keep on this device (anotherim-js state/webxdc.ts)
 @MainActor
+@Observable
 final class WebxdcHost {
     private let api: () throws -> TackyAPI
     private let logger: AppLogger
     private let defaults: UserDefaults
     private let joinPatience: Duration
-    private var cards: [WebxdcPlace: WebxdcCard] = [:]
+    @ObservationIgnored private var cards: [WebxdcPlace: WebxdcCard] = [:]
     private(set) var running: WebxdcRunner?
+    private(set) var parcel: WebxdcParcel?
+    private(set) var goodbye: WebxdcGoodbyeNote?
     /// apps asked for since the last closing of everything: one on its way then is not opened
-    private var closings = 0
+    @ObservationIgnored private var closings = 0
 
     init(api: @escaping () throws -> TackyAPI, logger: AppLogger = AppLogger(), defaults: UserDefaults = .standard, joinPatience: Duration = .seconds(10)) {
         self.api = api
@@ -136,9 +153,18 @@ final class WebxdcHost {
 
     // MARK: - Running
 
-    /// nil when it was called off meanwhile
+    /// the one over the whole screen, and the one put aside: one app runs, so never both
+    var shown: WebxdcRunner? { running.flatMap { $0.webView != nil && !$0.isMinimized ? $0 : nil } }
+    var minimized: WebxdcRunner? { running.flatMap { $0.webView != nil && $0.isMinimized ? $0 : nil } }
+
+    /// the one put aside comes back as it was; another one takes its place. nil when it was called off meanwhile
+    @discardableResult
     func open(_ card: WebxdcCard, path: String, sender: String, doors: WebxdcDoors) async throws -> WebxdcRunner? {
         guard !card.isOpening else { return nil }
+        if let minimized, minimized.place.instance == card.place.instance {
+            minimized.restore()
+            return minimized
+        }
         card.isOpening = true
         defer { card.isOpening = false }
         let round = closings
@@ -181,6 +207,18 @@ final class WebxdcHost {
         closings += 1
         running?.stop()
         running = nil
+        parcel = nil
+    }
+
+    func send(_ text: String, _ file: PickedAttachment?, to place: WebxdcPlace) {
+        parcel = WebxdcParcel(place: place, text: text, file: file)
+    }
+
+    /// what waits for this chat's message box, once
+    func takeParcel(account: String, chat: String) -> WebxdcParcel? {
+        guard let parcel, parcel.place.isIn(account: account, chat: chat) else { return nil }
+        self.parcel = nil
+        return parcel
     }
 
     static func words(_ error: any Error) -> String {
@@ -196,7 +234,9 @@ final class WebxdcHost {
 
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .webxdcUpdate, .webxdcRealtime, .messageRetracted, .omemoEnabled, .accountRemoved, .storageLocked, .storageUnlocked: true
+        case .webxdcUpdate, .webxdcRealtime, .messageRetracted, .messageDeleted, .messageCleared, .omemoEnabled: true
+        case .accountRemoved, .accountDisabled, .storageLocked, .storageUnlocked, .chatListItem: true
+        case .room(.left), .room(.destroyed), .room(.gone), .room(.bookmarkState): true
         case .messageEdited(_, let message): !message.thread.isEmpty
         default: false
         }
@@ -207,7 +247,10 @@ final class WebxdcHost {
         let account = event.account?.rawValue ?? ""
         switch event.kind {
         case .webxdcUpdate(let update):
-            if let running, isOf(running.place, account: update.acc, chat: update.jid, app: update.appId) { running.pump() }
+            if let running, isOf(running.place, account: update.acc, chat: update.jid, app: update.appId) {
+                running.pump()
+                Task { await running.noteUpdate(update.serial) }
+            }
             for card in cards.values where isOf(card.place, account: update.acc, chat: update.jid, app: update.appId) { refresh(card) }
 
         case .webxdcRealtime(let data):
@@ -219,6 +262,12 @@ final class WebxdcHost {
             if let running, running.place.isIn(account: account, chat: jid), running.place.messageID == id { running.stop() }
             cards = cards.filter { !($0.key.isIn(account: account, chat: jid) && $0.key.messageID == id) }
 
+        case .messageDeleted(let jid, let ids):
+            if let running, running.place.isIn(account: account, chat: jid), ids.contains(running.place.messageID) { running.stop() }
+
+        case .messageCleared(let jid):
+            if let running, running.place.account == account, jid.isEmpty || running.place.isIn(account: account, chat: jid) { running.stop() }
+
         case .messageEdited(let jid, let message):
             appChanged(account: account, chat: jid, app: message.thread)
 
@@ -226,10 +275,19 @@ final class WebxdcHost {
             if let running, running.place.isIn(account: account, chat: jid), running.isEncrypted != enabled { running.stop() }
             for card in cards.values where card.place.isIn(account: account, chat: jid) { again(card) }
 
+        case .room(let said):
+            if RoomPresentation.isOut(by: said, account: account) { leftRoom(said.room, account: account) }
+
+        case .chatListItem(let row):
+            if RoomPresentation.isOut(row, account: account) { leftRoom(RoomAddress.room(row.jid), account: account) }
+
         case .accountRemoved:
             if running?.place.account == account { closeAll() }
             cards = cards.filter { $0.key.account != account }
             forget(account: account)
+
+        case .accountDisabled:
+            if running?.place.account == account { closeAll() }
 
         case .storageLocked where !staysOpen:
             closeAll()
@@ -241,6 +299,13 @@ final class WebxdcHost {
         default:
             break
         }
+    }
+
+    /// its moves would reach nobody, and nobody's would come
+    private func leftRoom(_ room: String, account: String) {
+        guard let running, !running.hasEnded, running.place.account == account, running.place.room.map(RoomAddress.room) == room else { return }
+        running.stop()
+        goodbye = WebxdcGoodbyeNote(name: running.app.name)
     }
 
     private func isOf(_ place: WebxdcPlace, account: String, chat: String, app: String) -> Bool {

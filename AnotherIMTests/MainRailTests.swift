@@ -8,6 +8,7 @@ import XCTest
 final class MainRailTests: XCTestCase {
     private nonisolated static let account = "me@rail.example"
     private var transport = FakeTransport()
+    private var apps: [WebxdcFakeApp] = []
 
     func testAFoldersIcon() throws {
         func own(_ filter: JSONValue, network: ChatNetwork? = nil) -> ChatFolderIcon {
@@ -38,6 +39,26 @@ final class MainRailTests: XCTestCase {
             abs($0.bounds.width - MainScreen.listWidth) < 1 && $0.bounds.height > window.bounds.height / 2
         })
         XCTAssertGreaterThanOrEqual(list.adjustedContentInset.bottom, window.bounds.maxY - bar.minY)
+    }
+
+    func testAnAppPutAsideTakesItsRoomFromTheListAlone() async throws {
+        let env = try await environment()
+        let window = try show(env, style: .light, size: .large)
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(3))
+        func columns() -> (rail: CGRect, tabs: CGRect) {
+            let all = holds(in: window)
+            return (all.first { $0.midX < MainScreen.railWidth } ?? .zero, all.first { $0.midX > MainScreen.railWidth } ?? .zero)
+        }
+        let before = columns()
+        let runner = try await putAside(in: env)
+        try await Task.sleep(for: .seconds(1))
+        let after = columns()
+        XCTAssertGreaterThanOrEqual(before.tabs.minY - after.tabs.minY, WebxdcBar.height - SharedStyle.Space.x12, "the tabs' bar makes room")
+        XCTAssertEqual(after.rail, before.rail)
+        runner.stop()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(columns().tabs, before.tabs)
     }
 
     func testAFolderPickedBringsTheChatsUpAndPickedAgainGoesToTheTop() async throws {
@@ -128,6 +149,22 @@ final class MainRailTests: XCTestCase {
         try await env.xmppRuntime().start()
         _ = try await env.reloadAccounts()
         return env
+    }
+
+    private func putAside(in env: AppEnvironment) async throws -> WebxdcRunner {
+        let app = WebxdcFakeApp(thread: UUID().uuidString)
+        let others = transport.onSend
+        app.serve(transport)
+        let own = transport.onSend
+        transport.onSend = { frame in (frame.module == "webxdc" ? own : others)?(frame) }
+        let card = env.webxdc.card(try XCTUnwrap(WebxdcPlace(message: app.message, account: app.account, chat: app.chat)))
+        let opened = try await env.webxdc.open(card, path: "/quiz.xdc", sender: "from Bob", doors: WebxdcDoors())
+        let runner = try XCTUnwrap(opened)
+        runner.minimize()
+        apps.append(app)
+        app.updates = [["serial": 1, "is_own": false]]
+        await runner.noteUpdate(1)
+        return runner
     }
 
     private func show(_ env: AppEnvironment, tab: MainTab = .chats, style: UIUserInterfaceStyle, size: DynamicTypeSize) throws -> UIWindow {

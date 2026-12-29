@@ -120,13 +120,16 @@ extension OMEMOOwnStanding {
     }
 }
 
-/// One of our own other devices: its published name and number, its key, where it stands, and Verify and Decline.
+/// One of our own other devices: its published name and number, Remove, its key, where it stands, and Verify and Decline.
 /// Since libtacky 1.4 an own device is trusted only by comparing (`OwnVerify`): there is nothing to pick.
 struct OMEMOOwnDeviceRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let device: OMEMODevice
     let isWorking: Bool
     let onVerify: () -> Void
     let onDecline: () -> Void
+    /// nil when there is nothing to take off the account's list
+    var onRemove: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
@@ -140,6 +143,9 @@ struct OMEMOOwnDeviceRow: View {
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .fixedSize()
                 Spacer(minLength: 0)
+                if !typeSize.isAccessibilitySize {
+                    removeButton
+                }
             }
             OMEMOFingerprintButton(
                 fingerprint: device.fingerprint,
@@ -165,6 +171,9 @@ struct OMEMOOwnDeviceRow: View {
             .font(SharedStyle.Fonts.body)
             .buttonStyle(.borderless)
             .disabled(isWorking)
+            if typeSize.isAccessibilitySize {
+                removeButton
+            }
             if !device.hasKey {
                 Text(String(localized: "Omemo.devices.noKeyNote", defaultValue: "This device can be verified once its key arrives"))
                     .font(SharedStyle.Fonts.subheadline)
@@ -173,10 +182,20 @@ struct OMEMOOwnDeviceRow: View {
         }
         .padding(.vertical, SharedStyle.Space.x6)
     }
+
+    @ViewBuilder private var removeButton: some View {
+        if let onRemove {
+            Button(String(localized: "Omemo.devices.remove", defaultValue: "Remove"), role: .destructive, action: onRemove)
+                .font(SharedStyle.Fonts.body)
+                .foregroundStyle(SharedStyle.Colors.Status.red)
+                .buttonStyle(.borderless)
+                .disabled(isWorking)
+        }
+    }
 }
 
 /// The account page's own keys: this device apart (its name with Rename, its number, its key), Other devices each
-/// with Verify and Decline, then what happens to new devices: blind trust and automatic trust.
+/// with Verify, Decline and Remove, then what happens to new devices: blind trust and automatic trust.
 struct OMEMOOwnDevicesView: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
@@ -184,6 +203,7 @@ struct OMEMOOwnDevicesView: View {
     @State private var isRenaming = false
     @State private var labelDraft = ""
     @State private var declining: OMEMODevice?
+    @State private var removing: OMEMODevice?
 
     init(env: AppEnvironment, owner: BareJID) {
         _model = StateObject(wrappedValue: OMEMODevicesModel.shared(env: env, owner: owner, peer: owner))
@@ -201,14 +221,16 @@ struct OMEMOOwnDevicesView: View {
         }
         KitSection(
             title: String(localized: "Omemo.devices.otherDevices", defaultValue: "Other devices"),
-            note: model.errorMessage ?? String(localized: "Omemo.devices.verifyFooter", defaultValue: "Verify your devices to share history and settings between them")
+            note: model.errorMessage ?? otherDevicesNote
         ) {
             ForEach(model.devices) { device in
-                OMEMOOwnDeviceRow(device: device, isWorking: model.isLoading) {
-                    verify(device)
-                } onDecline: {
-                    declining = device
-                }
+                OMEMOOwnDeviceRow(
+                    device: device,
+                    isWorking: model.isLoading,
+                    onVerify: { verify(device) },
+                    onDecline: { declining = device },
+                    onRemove: model.canRemove(device) ? { removing = device } : nil
+                )
             }
             if model.devices.isEmpty {
                 SettingsQuietRow(text: String(localized: "Omemo.devices.ownEmpty", defaultValue: "No other devices yet"))
@@ -233,6 +255,24 @@ struct OMEMOOwnDevicesView: View {
                 defaultValue: "\(device.displayName) #\(String(device.id)) will not get your messages, history or settings. Your contacts who verified you are told"
             ))
         }
+        .alert(
+            String(localized: "Omemo.devices.remove.title", defaultValue: "Remove this device?"),
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { device in
+            Button(String(localized: "Omemo.devices.remove", defaultValue: "Remove"), role: .destructive) {
+                Task {
+                    guard await !model.removeOwnDevice(device.id) else { return }
+                    router.showStatusToast(.warning(title: String(localized: "Omemo.devices.remove.failed", defaultValue: "The device could not be removed")))
+                }
+            }
+            Button(.globalCancel, role: .cancel) {}
+        } message: { device in
+            Text(String(
+                localized: "Omemo.devices.remove.message",
+                defaultValue: "\(device.displayName) #\(String(device.id)) will get no new encrypted messages. If it is still in use, it adds itself back"
+            ))
+        }
         KitSection(title: String(localized: "Omemo.devices.newDevices", defaultValue: "New devices")) {
             KitToggleRow(
                 title: String(localized: "Omemo.devices.blindTrust", defaultValue: "Blind trust new devices automatically"),
@@ -249,6 +289,12 @@ struct OMEMOOwnDevicesView: View {
                 isOn: Binding(get: { model.autoTrust }, set: { on in Task { await model.setAutoTrust(on) } })
             )
         }
+    }
+
+    private var otherDevicesNote: String {
+        model.devices.contains(where: model.canRemove)
+            ? String(localized: "Omemo.devices.verifyOrRemoveFooter", defaultValue: "Verify your devices to share history and settings between them, or remove those you no longer use")
+            : String(localized: "Omemo.devices.verifyFooter", defaultValue: "Verify your devices to share history and settings between them")
     }
 
     private func verify(_ device: OMEMODevice) {

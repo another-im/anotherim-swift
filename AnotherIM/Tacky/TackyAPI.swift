@@ -1133,6 +1133,11 @@ extension TackyAPI {
         try await backend.call(TackyWire.Omemo.forgetInactive(acc: acc, jid: jid))
     }
 
+    /// One of the account's other devices off its lists and its bundles gone: whether all of it went through.
+    func omemoWipeOwnDevice(_ acc: String, device: Int) async throws -> Bool {
+        try await backend.request(TackyWire.Omemo.wipeOwnDevice(acc: acc, device: device))["ok"].boolValue
+    }
+
     func omemoSetDeviceLabel(_ acc: String, label: String) async {
         await backend.tell(TackyWire.Omemo.setDeviceLabel(acc: acc, label: label))
     }

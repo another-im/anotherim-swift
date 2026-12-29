@@ -47,6 +47,11 @@ extension TackyAPI {
         ))
     }
 
+    /// The user's word on a lobby that is not encrypted and that we encrypted in: `encrypt`, `clear` or `dismiss`.
+    func muc2LobbyChoice(_ acc: String, room: String, choice: String) async throws {
+        _ = try await backend.call(TackyWire.Mux.lobbyChoice(acc: acc, choice: choice, room: room))
+    }
+
     /// The native join (a token from a link, or none for an open room or a
     /// knock); a knock room may refuse with `<JoinRefused>` naming
     /// `approval-required` before this throws.

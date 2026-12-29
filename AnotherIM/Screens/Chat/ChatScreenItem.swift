@@ -111,6 +111,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var isRefusedByBlock = false
         /// Refused because the group could not be encrypted, and it still cannot, as far as is known (`ChatRowMarks`).
         var isRefusedByOpenRoom = false
+        /// the same in a lobby that waits for the user's word: nothing goes in the clear before it
+        var isHeldByLobby = false
     }
 
     let message: TackyMessage

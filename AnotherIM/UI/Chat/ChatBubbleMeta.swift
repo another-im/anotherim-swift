@@ -207,13 +207,15 @@ struct ChatFailedLine: View {
     var isBlocked = false
     /// refused because the group could not be encrypted, and it still cannot
     var isOpenRoom = false
+    /// refused in a lobby that waits for the user's word: its menu has no "Send without encryption…"
+    var isHeldByLobby = false
     let canRetry: Bool
     let onRetry: () -> Void
     var onUnblock: () -> Void = {}
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x6) {
-            Text(isBlocked ? Self.blocked : Self.reason(message, isOpenRoom: isOpenRoom))
+            Text(isBlocked ? Self.blocked : Self.reason(message, isOpenRoom: isOpenRoom, isHeldByLobby: isHeldByLobby))
                 .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Status.red)
                 .multilineTextAlignment(.trailing)
@@ -244,10 +246,10 @@ struct ChatFailedLine: View {
     static var blocked: String { String(localized: "Chat.message.failed.blocked", defaultValue: "Not sent: you blocked this contact") }
 
     /// why it failed, in words (message-row.ts `failReasonText`)
-    static func reason(_ message: TackyMessage, isOpenRoom: Bool = false) -> String {
+    static func reason(_ message: TackyMessage, isOpenRoom: Bool = false, isHeldByLobby: Bool = false) -> String {
         if message.isRefusedByOpenRoom, isOpenRoom || !message.isRefusedInClear {
             guard isOpenRoom else { return String(localized: "Chat.message.failed.encrypt", defaultValue: "Could not encrypt") }
-            return message.attachments.contains(where: \.isEncryptedShare)
+            return isHeldByLobby || message.attachments.contains(where: \.isEncryptedShare)
                 ? String(localized: "Chat.message.failed.roomHeld.file", defaultValue: "Not sent: this group can no longer be encrypted. Disable encryption and send it again")
                 : String(localized: "Chat.message.failed.roomHeld", defaultValue: "Not sent: this group can no longer be encrypted. Hold to send without encryption")
         }

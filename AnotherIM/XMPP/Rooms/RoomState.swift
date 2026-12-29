@@ -140,7 +140,21 @@ struct RoomState: Equatable, Sendable {
     private var memberIndex: [String: Int] = [:]
     private var outcastList: [RoomListItem]?
     private var outcastJIDs = Set<String>()
-    var omemo: TackyTypes.OmemoRoomStatus?
+    /// The room's OMEMO as libtacky says it; the screens read `omemo`.
+    var omemoStatus: TackyTypes.OmemoRoomStatus?
+    /// The row's word on a lobby we encrypted in that is now in the clear (`ChatEntry.muxLobbyChoice`).
+    private(set) var lobbyChoice = ""
+    /// The room's OMEMO; a lobby that waits for the user's word is no channel to them but a room that can no longer be
+    /// encrypted (`isHeld`).
+    var omemo: TackyTypes.OmemoRoomStatus? {
+        var status = omemoStatus
+        if lobbyChoice == "required" { status?.channel = false }
+        return status
+    }
+    /// such a lobby: what is written there waits for the user's word
+    var waitsForLobbyChoice: Bool {
+        omemo?.isHeld == true && omemoStatus?.channel == true
+    }
     /// The reasons an encrypted room stopped being encrypted, until it is again.
     var encryptionLost: [String]?
     var call = RoomCallState()
@@ -325,7 +339,7 @@ struct RoomState: Equatable, Sendable {
             applyOMEMO(status)
 
         case .omemoUnreachable(_, let unreachable):
-            omemo?.unreachable = unreachable
+            omemoStatus?.unreachable = unreachable
         }
         return self != before
     }
@@ -388,14 +402,16 @@ struct RoomState: Equatable, Sendable {
         return self != before
     }
 
-    /// The chat row's word on the join (`room_state`, `room_reason`).
+    /// The chat row's word on the join (`room_state`, `room_reason`) and on a lobby's encryption.
     @discardableResult
     mutating func apply(entry: ChatEntry) -> Bool {
+        let choiceChanged = lobbyChoice != entry.muxLobbyChoice
+        lobbyChoice = entry.muxLobbyChoice
         let mapped = RoomPresenceState(wire: entry.roomState, reason: entry.roomReason)
-        if case .error = mapped, isInRoom { return false }
+        if case .error = mapped, isInRoom { return choiceChanged }
         var condition = joinCondition
         if case .error = mapped { condition = entry.roomError }
-        guard mapped != .unknown, mapped != presence || condition != joinCondition else { return false }
+        guard mapped != .unknown, mapped != presence || condition != joinCondition else { return choiceChanged }
         joinCondition = condition
         presence = mapped
         if mapped == .joined { exit = nil }
@@ -460,8 +476,8 @@ struct RoomState: Equatable, Sendable {
     }
 
     private mutating func applyOMEMO(_ status: TackyTypes.OmemoRoomStatus) {
-        let before = omemo
-        omemo = status
+        let before = omemoStatus
+        omemoStatus = status
         if status.enabled || status.eligible {
             encryptionLost = nil
         } else if before?.enabled == true || before?.eligible == true {

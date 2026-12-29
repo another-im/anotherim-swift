@@ -46,7 +46,7 @@ struct RoomService: Sendable {
             state.occupants[occupant.nick] = occupant
         }
         if state.me.isPresent { state.presence = .joined }
-        state.omemo = await omemo
+        state.omemoStatus = await omemo
         if let call = await call, call.active || call.joined {
             // A call held in the room itself; a hosted one is named by its events.
             state.call = RoomCallState(room: room, active: call.active, count: call.count, joined: call.joined)

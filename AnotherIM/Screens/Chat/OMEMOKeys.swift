@@ -170,16 +170,23 @@ enum OMEMOChatWords {
     /// the one way out of encryption, by the user's own hand: a group's strip, its keys page, the padlock's menu, the question
     static var turnOff: String { String(localized: "Chat.lock.off.confirm", defaultValue: "Disable encryption") }
 
-    static func turnOffMessage(_ status: TackyTypes.OmemoRoomStatus?) -> String {
-        status?.isHeld == true
-            ? String(
-                localized: "Chat.lock.off.message.held",
-                defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. It can’t be turned back on while the group is open or anonymous"
-            )
-            : String(
-                localized: "Chat.lock.off.message",
-                defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time"
-            )
+    static func turnOffMessage(_ status: TackyTypes.OmemoRoomStatus?, waitsForLobbyChoice: Bool = false) -> String {
+        guard waitsForLobbyChoice else {
+            return status?.isHeld == true
+                ? String(
+                    localized: "Chat.lock.off.message.held",
+                    defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. It can’t be turned back on while the group is open or anonymous"
+                )
+                : String(
+                    localized: "Chat.lock.off.message",
+                    defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time"
+                )
+        }
+        // libtacky sends what waited for this word alone, and fails what the user's own encryption held (`LobbyNote`)
+        return String(
+            localized: "Chat.lock.off.message.lobby",
+            defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. It can’t be turned back on while the group is open or anonymous. Waiting messages will go out unencrypted or be marked as not sent"
+        )
     }
 
     /// a chat through a bridge: its strip, its encryption page, a group's

@@ -16842,6 +16842,17 @@
         }
       }
     },
+    "Chat.lock.off.message.lobby" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. It can’t be turned back on while the group is open or anonymous. Waiting messages will go out unencrypted or be marked as not sent"
+          }
+        }
+      }
+    },
     "Chat.lock.off.message.held" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20581,6 +20592,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reset to default"
+          }
+        }
+      }
+    },
+    "Muc2.lobbyChoice.clear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write unencrypted"
+          }
+        }
+      }
+    },
+    "Muc2.lobbyChoice.encrypt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep encrypting"
+          }
+        }
+      }
+    },
+    "Muc2.lobbyChoice.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not everyone here encrypts"
+          }
+        }
+      }
+    },
+    "Muc2.lobbyChoice.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep encrypting your messages?"
           }
         }
       }

@@ -105,7 +105,7 @@ struct RoomEncryptionScreen: View {
             }
             if isHeld {
                 KitActionRow(title: OMEMOChatWords.turnOff, systemImage: "lock.open") { confirmsEncryptionOff = true }
-                    .encryptionOffDialog(isPresented: $confirmsEncryptionOff, room: status) {
+                    .encryptionOffDialog(isPresented: $confirmsEncryptionOff, room: room.state) {
                         Task { await room.setEncryption(false) }
                     }
             } else if status?.enabled == true {

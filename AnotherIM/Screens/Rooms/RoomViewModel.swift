@@ -249,6 +249,12 @@ final class RoomViewModel: ObservableObject {
 
     // MARK: Events
 
+    func take(_ row: ChatEntry) {
+        entry = row
+        var next = state
+        if next.apply(entry: row) { set(next) }
+    }
+
     private func handle(_ event: XMPPEvent, replayed: Bool = false) async {
         guard event.account == owner else { return }
         if !replayed, buffered != nil, Self.foldsIntoState(event.kind) {
@@ -273,9 +279,7 @@ final class RoomViewModel: ObservableObject {
             noteUnsealedLeg(callEvent, raw: event.raw)
 
         case .chatListItem(let row) where RoomAddress.sameChat(row.jid, chatJID):
-            entry = row
-            var next = state
-            if next.apply(entry: row) { set(next) }
+            take(row)
 
         case .chatListRemove(let jid) where RoomAddress.sameChat(jid, chatJID):
             entry = nil
@@ -589,11 +593,21 @@ extension RoomViewModel {
 
     /// The checked switch: an ineligible room's refusal is shown, not hidden.
     func setEncryption(_ enabled: Bool) async {
+        if !enabled, state.lobbyChoice == "required" { return await chooseLobby("clear") }
         await run { try await $0.api.omemoSetEnabledChecked(self.owner.rawValue, jid: self.roomJID, enabled: enabled) }
         if let status = try? await service?.api.omemoRoomStatus(owner.rawValue, jid: roomJID) {
             var next = state
             next.apply(.omemoStatus(room: roomJID, status: status))
             set(next)
+        }
+    }
+
+    /// The user's word on a lobby we encrypted in that is now in the clear: `encrypt`, `clear`, or `dismiss`, asked and
+    /// not answered.
+    func chooseLobby(_ choice: String) async {
+        await run {
+            // any other word refused, we go on encrypting
+            do { try await $0.api.muc2LobbyChoice(self.owner.rawValue, room: self.roomJID, choice: choice) } catch where choice != "clear" {}
         }
     }
 

@@ -75,12 +75,15 @@ final class ChatHeaderTests: XCTestCase {
         XCTAssertNil(ChatHeaderPadlock(roomSwitch: nil))
         XCTAssertEqual(ChatHeaderPadlock(roomSwitch: true), .encrypted)
         XCTAssertEqual(ChatHeaderPadlock(roomSwitch: false), .off)
+        XCTAssertEqual(ChatHeaderPadlock(roomSwitch: true, isHeld: true), .held)
     }
 
     func testOnlyWhatGivesSomethingUpWearsTheWarning() {
         XCTAssertNil(ChatHeaderPadlock.encrypted.tint)
         XCTAssertNotNil(ChatHeaderPadlock.off.tint)
         XCTAssertNotNil(ChatHeaderPadlock.review.tint)
+        XCTAssertEqual(ChatHeaderPadlock.held.tint, ChatHeaderPadlock.review.tint)
+        XCTAssertNotEqual(ChatHeaderPadlock.held.label, ChatHeaderPadlock.encrypted.label)
         XCTAssertEqual(ChatHeaderPadlock.encrypted.systemImage, "lock.fill")
         XCTAssertEqual(ChatHeaderPadlock.off.systemImage, "lock.open")
     }

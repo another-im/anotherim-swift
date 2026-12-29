@@ -143,6 +143,17 @@ final class ChatSelectionTests: XCTestCase {
         XCTAssertEqual(ChatFailedLine.reason(failed), "Not sent: the room did not say whether it is encrypted")
     }
 
+    func testAMessageToAGroupThatCanNoLongerBeEncryptedSaysSoInOurWords() {
+        func failed(_ error: String) -> TackyMessage {
+            row(1, id: "a", fields: ["is_outgoing": true, "server_status": "failed", "fail_reason": "encrypt", "error": .string(error)])
+        }
+        let held = failed("team@x can no longer be encrypted (not_members_only): not sent. Switch encryption off for this chat to write there")
+        XCTAssertEqual(ChatFailedLine.reason(held), "Not sent: this group can no longer be encrypted. Hold to send without encryption")
+        let retried = failed("team@x cannot use OMEMO (not_members_only)")
+        XCTAssertEqual(ChatFailedLine.reason(retried), "Not sent: this group can no longer be encrypted. Hold to send without encryption", "tried again once encryption is off")
+        XCTAssertEqual(ChatFailedLine.reason(failed("no usable recipients")), "no usable recipients")
+    }
+
     func testTheMarkedRowsAreKeptUntilTheRowsOrAMarkChange() {
         let items = ChatScreenLayout.buildItems([row(1, id: "a"), row(2, id: "b")], isGroupChat: false, highlightedTimestamp: nil)
         var marks = ChatRowMarks()

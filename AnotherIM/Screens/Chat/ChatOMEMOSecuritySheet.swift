@@ -24,6 +24,21 @@ struct EncryptionPage: View {
     }
 }
 
+extension View {
+    /// encryption goes off only once confirmed, from the padlock and from a group's keys page
+    func encryptionOffDialog(isPresented: Binding<Bool>, room: TackyTypes.OmemoRoomStatus?, turnOff: @escaping () -> Void) -> some View {
+        confirmationDialog(
+            String(localized: "Chat.lock.off.title", defaultValue: "Disable encryption?"),
+            isPresented: isPresented,
+            titleVisibility: .visible
+        ) {
+            Button(OMEMOChatWords.turnOff, role: .destructive, action: turnOff)
+        } message: {
+            Text(OMEMOChatWords.turnOffMessage(room))
+        }
+    }
+}
+
 /// How the keys open from where they were asked for (encryption-info.ts
 /// `openEncryptionInfo`): always a modal of their own, never a page pushed
 /// with Back.

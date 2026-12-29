@@ -657,19 +657,8 @@ private extension ChatScreen {
                 .kitHoldMenu { encryptionChoice }
                 .accessibilityHint(String(localized: "Chat.lock.hint", defaultValue: "Opens the OMEMO keys; hold to choose the encryption"))
                 .accessibilityIdentifier("chat.header.lock")
-                .confirmationDialog(
-                    String(localized: "Chat.lock.off.title", defaultValue: "Disable encryption?"),
-                    isPresented: $confirmingEncryptionOff,
-                    titleVisibility: .visible
-                ) {
-                    Button(String(localized: "Chat.lock.off.confirm", defaultValue: "Disable encryption"), role: .destructive) {
-                        if viewModel.encryptionSwitch == true { viewModel.toggleEncryption() }
-                    }
-                } message: {
-                    Text(String(
-                        localized: "Chat.lock.off.message",
-                        defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time"
-                    ))
+                .encryptionOffDialog(isPresented: $confirmingEncryptionOff, room: viewModel.room?.state.omemo) {
+                    if viewModel.encryptionSwitch == true { viewModel.toggleEncryption() }
                 }
             }
             if let room = viewModel.room {
@@ -758,7 +747,9 @@ private extension ChatScreen {
     /// the padlock's long press: the chat's encryption, the one in force ticked, off only once confirmed
     var encryptionChoice: [KitMenuEntry] {
         var entries: [KitMenuEntry] = []
-        if let enabled = viewModel.encryptionSwitch {
+        if viewModel.room?.state.omemo?.isHeld == true {
+            entries.append(.item(KitMenuItem(id: "lock.none", title: OMEMOChatWords.turnOff, systemImage: "lock.open") { confirmingEncryptionOff = true }))
+        } else if let enabled = viewModel.encryptionSwitch {
             entries.append(.item(KitMenuItem(
                 id: "lock.omemo", title: String(localized: "Chat.lock.omemo", defaultValue: "Encrypted (OMEMO)"), systemImage: "lock", isChecked: enabled
             ) {
@@ -782,7 +773,7 @@ private extension ChatScreen {
 
     var headerPadlock: ChatHeaderPadlock? {
         viewModel.room != nil
-            ? ChatHeaderPadlock(roomSwitch: viewModel.encryptionSwitch)
+            ? ChatHeaderPadlock(roomSwitch: viewModel.encryptionSwitch, isHeld: viewModel.room?.state.omemo?.isHeld == true)
             : ChatHeaderPadlock(security: viewModel.securityState)
     }
 
@@ -990,6 +981,7 @@ private extension ChatScreen {
                             callInRoom(room, join: true)
                         },
                         onShowEncryption: showEncryptionDetails,
+                        onDisableEncryption: { confirmingEncryptionOff = true },
                         onShowInfo: showConversationInfo
                     )
                 }

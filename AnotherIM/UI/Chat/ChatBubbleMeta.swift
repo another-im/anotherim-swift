@@ -218,6 +218,10 @@ struct ChatFailedLine: View {
 
     /// why it failed, in words (message-row.ts `failReasonText`)
     static func reason(_ message: TackyMessage) -> String {
+        // no reason of its own: told by the error's words (omemo.tcl `PlanRoom`)
+        if message.failReason == "encrypt", ["can no longer be encrypted", "cannot use OMEMO"].contains(where: message.error.contains) {
+            return String(localized: "Chat.message.failed.roomHeld", defaultValue: "Not sent: this group can no longer be encrypted. Hold to send without encryption")
+        }
         // a room's private message from outside the room, a room that never said what it is: our words, not the error's
         if !message.error.isEmpty, !["not-in-room", "room_unknown"].contains(message.failReason), !message.isRefusedByBlock { return message.error }
         switch message.failReason {

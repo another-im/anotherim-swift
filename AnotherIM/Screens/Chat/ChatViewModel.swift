@@ -545,7 +545,7 @@ final class ChatViewModel: ObservableObject {
     /// The composer padlock's state, `nil` until known or where OMEMO is not offered.
     var encryptionSwitch: Bool? {
         if let room {
-            guard let status = room.state.omemo, status.eligible else { return nil }
+            guard let status = room.state.omemo, status.eligible || status.isHeld else { return nil }
             return status.enabled
         }
         return supportsOMEMO && isBridged == false ? omemoEnabled : nil

@@ -100,6 +100,8 @@ final class RoomPeopleTests: XCTestCase {
         XCTAssertFalse(RoomPeople.encryptionLine(status(enabled: true, eligible: true)).isOff)
         XCTAssertEqual(RoomPeople.encryptionLine(status(enabled: false, eligible: true)).text, "Not encrypted")
         XCTAssertTrue(RoomPeople.encryptionLine(status(enabled: false, eligible: false)).isOff)
+        XCTAssertEqual(RoomPeople.encryptionLine(status(enabled: true, eligible: false)).text, "This group can no longer be encrypted, so nothing is sent. You can disable encryption and write without it")
+        XCTAssertTrue(RoomPeople.encryptionLine(status(enabled: true, eligible: false)).isOff)
         XCTAssertTrue(RoomPeople.autojoinCaption(true).hasPrefix("Turning off"))
         XCTAssertTrue(RoomPeople.autojoinCaption(false).hasPrefix("Turning on"))
     }

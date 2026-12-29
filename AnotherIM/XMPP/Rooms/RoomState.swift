@@ -460,11 +460,11 @@ struct RoomState: Equatable, Sendable {
     }
 
     private mutating func applyOMEMO(_ status: TackyTypes.OmemoRoomStatus) {
-        let wasEnabled = omemo?.enabled ?? false
+        let before = omemo
         omemo = status
-        if status.enabled {
+        if status.enabled || status.eligible {
             encryptionLost = nil
-        } else if wasEnabled, !status.eligible {
+        } else if before?.enabled == true || before?.eligible == true {
             encryptionLost = status.reasons
         }
     }

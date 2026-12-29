@@ -4,7 +4,7 @@ import XCTest
 /// A chat through a gateway: no OMEMO is offered or left on there, and nothing is said before the gateway is known.
 @MainActor
 final class ChatBridgeTests: XCTestCase {
-    private func makeChat(_ peer: String, enabled: Bool = true, isRoom: Bool = false) async throws -> (ChatViewModel, FakeTransport) {
+    private func makeChat(_ peer: String, enabled: Bool = true, isRoom: Bool = false, isHeld: Bool = false) async throws -> (ChatViewModel, FakeTransport) {
         let transport = FakeTransport()
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
@@ -20,7 +20,7 @@ final class ChatBridgeTests: XCTestCase {
 
             case "omemo room_status":
                 return [
-                    "jid": .string(peer), "eligible": false, "enabled": false, "members": [], "member_list": "none",
+                    "jid": .string(peer), "eligible": false, "enabled": .bool(isHeld), "members": [], "member_list": "none",
                     "profile": "", "reasons": ["not_members_only", "gateway"], "unreachable": []
                 ]
 
@@ -76,6 +76,19 @@ final class ChatBridgeTests: XCTestCase {
             XCTAssertNil(chat.encryptionSwitch, room)
             XCTAssertNil(transport.last("omemo", "set_enabled"), room)
             XCTAssertNil(transport.last("omemo", "prepare_chat"), room)
+            chat.stop()
+        }
+    }
+
+    func testARoomThatCanNoLongerBeEncryptedKeepsItsPadlockAndSwitchesOff() async throws {
+        for room in ["7@telegram.bridges.example", "7@conference.example"] {
+            let (chat, transport) = try await makeChat(room, isRoom: true, isHeld: true)
+            await waitUntil { await MainActor.run { chat.encryptionSwitch != nil } }
+            XCTAssertEqual(chat.encryptionSwitch, true, room)
+            XCTAssertNil(chat.securityState, room)
+            chat.toggleEncryption()
+            await waitUntil { transport.last("omemo", "set_enabled") != nil }
+            XCTAssertEqual(transport.last("omemo", "set_enabled")?.args["value"].boolValue, false, room)
             chat.stop()
         }
     }

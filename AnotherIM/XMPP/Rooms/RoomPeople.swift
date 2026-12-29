@@ -141,7 +141,7 @@ enum RoomPeople {
     // MARK: The details page
 
     /// The Encryption information row's second line (muc-details.ts
-    /// `#encryptionRow`), and whether the padlock is open.
+    /// `#encryptionRow`), and whether it warns.
     static func encryptionLine(_ status: TackyTypes.OmemoRoomStatus?) -> (text: String, isOff: Bool) {
         switch RoomPresentation.encryptionIndicator(status) {
         case .checking:
@@ -152,6 +152,9 @@ enum RoomPeople {
 
         case .disabledByUser:
             return (String(localized: "Rooms.people.encryption.off", defaultValue: "Not encrypted"), true)
+
+        case .held:
+            return ("\(RoomPresentation.heldLine). \(String(localized: "Rooms.omemo.held.hint", defaultValue: "You can disable encryption and write without it"))", true)
 
         case .unavailable:
             return (String(localized: "Rooms.people.encryption.unavailable", defaultValue: "Not end-to-end encrypted: this group cannot use OMEMO"), true)

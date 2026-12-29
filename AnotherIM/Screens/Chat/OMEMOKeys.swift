@@ -147,6 +147,9 @@ extension TackyTypes.OmemoChatState {
 extension TackyTypes.OmemoRoomStatus {
     /// the same, as `omemo room_status` says it
     var isPending: Bool { reasons.contains("unknown") }
+
+    /// encrypted before and can no longer be: nothing is sent until the user switches encryption off (`room_was_encrypted`)
+    var isHeld: Bool { enabled && !eligible && !channel && !isPending }
 }
 
 /// The OMEMO keys window's state card (encryption-info.ts `encryptionTitle`
@@ -162,6 +165,21 @@ enum OMEMOChatWords {
         return state.enabled
             ? String(localized: "Omemo.state.on", defaultValue: "Encrypted with OMEMO")
             : String(localized: "ContactInfo.encryption.off", defaultValue: "Not encrypted")
+    }
+
+    /// the one way out of encryption, by the user's own hand: a group's strip, its keys page, the padlock's menu, the question
+    static var turnOff: String { String(localized: "Chat.lock.off.confirm", defaultValue: "Disable encryption") }
+
+    static func turnOffMessage(_ status: TackyTypes.OmemoRoomStatus?) -> String {
+        status?.isHeld == true
+            ? String(
+                localized: "Chat.lock.off.message.held",
+                defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. It can’t be turned back on while the group is open or anonymous"
+            )
+            : String(
+                localized: "Chat.lock.off.message",
+                defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time"
+            )
     }
 
     /// a chat through a bridge: its strip, its encryption page, a group's

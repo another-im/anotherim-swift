@@ -270,7 +270,9 @@ final class TackyAPITests: XCTestCase {
         let forever = try XCTUnwrap(transport.last("chats", "mute"))
         XCTAssertEqual(forever.args["until"], .string("never"))
 
-        await api.chatUnmute("ann@example.org", jid: "reed@example.org")
+        transport.answerRequests { _ in ["muted": false, "mentions": true, "source": "own"] }
+        let level = try await api.chatUnmute("ann@example.org", jid: "reed@example.org")
+        XCTAssertEqual(level.muted, false)
         XCTAssertEqual(transport.last("chats", "unmute")?.args, ["acc": "ann@example.org", "jid": "reed@example.org"])
     }
 

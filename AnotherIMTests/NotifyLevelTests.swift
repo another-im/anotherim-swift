@@ -41,6 +41,44 @@ final class NotifyLevelTests: XCTestCase {
         XCTAssertNil(row.muteEnd)
     }
 
+    /// libtacky holds the level from before the mute; All messages from Group info is a level of its own
+    @MainActor
+    func testUnmuteGoesBackAndAllMessagesDoesNot() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        let owner = try BareJID("me@example.org")
+        transport.answerRequests { _ in ["muted": false, "mentions": true, "source": "own"] }
+        for jid in ["club@conf.example.org?join", "bob@example.org"] {
+            transport.clear()
+            await MuteActions.unmute(api: api, owner: owner, jid: jid)
+            XCTAssertEqual(transport.last("chats", "unmute")?.args, ["acc": "me@example.org", "jid": .string(jid)])
+            XCTAssertNil(transport.last("notify", "set"))
+        }
+        transport.clear()
+        await MuteActions.setLevel(.all, api: api, owner: owner, jid: "club@conf.example.org?join")
+        XCTAssertEqual(transport.last("notify", "set")?.args["muted"], "0")
+        XCTAssertNil(transport.last("chats", "unmute"))
+    }
+
+    /// a room with no level of its own before the mute, silent by its bookmark after it
+    @MainActor
+    func testARoomItsBookmarkKeepsSilentComesBackToMentions() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        let owner = try BareJID("me@example.org")
+        transport.answerRequests { _ in ["muted": true, "mentions": false, "source": "bookmark"] }
+        await MuteActions.unmute(api: api, owner: owner, jid: "club@conf.example.org?join")
+        XCTAssertEqual(
+            transport.last("notify", "set")?.args,
+            ["acc": "me@example.org", "chat": "club@conf.example.org?join", "muted": "1", "mentions": 1, "until": ""]
+        )
+        // back on mentions only, its default: nothing more to say
+        transport.clear()
+        transport.answerRequests { _ in ["muted": true, "mentions": true, "source": "default"] }
+        await MuteActions.unmute(api: api, owner: owner, jid: "club@conf.example.org?join")
+        XCTAssertNil(transport.last("notify", "set"))
+    }
+
     @MainActor
     func testEachChoiceSendsItsCall() async throws {
         let (backend, transport) = try await makeBackend()

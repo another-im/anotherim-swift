@@ -441,8 +441,9 @@ extension TackyAPI {
         ))
     }
 
-    func chatUnmute(_ acc: String, jid: String) async {
-        await backend.tell(TackyWire.Chats.unmute(acc: acc, jid: jid))
+    /// Back to the level before the mute; answers the one in force now.
+    func chatUnmute(_ acc: String, jid: String) async throws -> TackyTypes.NotifyGetReply {
+        try await backend.call(TackyWire.Chats.unmute(acc: acc, jid: jid))
     }
 
     /// The chat is on screen: while the app is active it is looked at, and never alerts (ChatLooking).

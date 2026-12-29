@@ -10,8 +10,8 @@ import SwiftUI
 /// one for the server until it is removed, "Ignore for 7 days" accepts that
 /// same certificate there, and no other, for a week, "Cancel" stores nothing. A
 /// certificate that changed under a pin is announced first, as a possible
-/// attack. The account page lists what is held (`AccountCertificatesSection`),
-/// each removable. The TLS handshake's own signature is checked either way;
+/// attack, and is not offered the week. The account page lists what is held
+/// (`AccountCertificatesSection`), each removable. The TLS handshake's own signature is checked either way;
 /// this is the backend's TLS, not the platform's, so it holds for the XMPP
 /// connection and for the backend's own HTTPS alike.
 ///
@@ -49,6 +49,8 @@ struct UntrustedCertificate: Equatable, Sendable, Identifiable {
     /// A pin for this host held another certificate.
     let changed: Bool
     let previousSha256: String
+    /// what the previous one was accepted for, as `source`; "" for both or not known
+    let previousUse: String
     /// An "ignore for 7 days" for this host has ended.
     let exceptionEnded: Bool
 
@@ -73,7 +75,25 @@ struct UntrustedCertificate: Equatable, Sendable, Identifiable {
         detail = args["detail"].stringValue
         changed = args["changed"].boolValue
         previousSha256 = args["previous_sha256"].stringValue
+        previousUse = args["previous_use"].stringValue
         exceptionEnded = args["exception_ended"].boolValue
+    }
+
+    /// a week's exception would accept the certificate an interceptor shows
+    var canBeIgnored: Bool { !changed }
+
+    /// the use is named when it is not the one refused now
+    var previousTitle: String {
+        switch previousUse {
+        case "https" where source != "https":
+            return String(localized: "Certificates.changed.before.files", defaultValue: "Trusted before, for file transfers:")
+
+        case "xmpp" where source != "xmpp":
+            return String(localized: "Certificates.changed.before.connection", defaultValue: "Trusted before, for the connection:")
+
+        default:
+            return String(localized: "Certificates.changed.before", defaultValue: "Trusted before:")
+        }
     }
 
     /// Why it was refused, in a sentence.
@@ -109,6 +129,11 @@ func certificateDate(_ seconds: Int64) -> String {
     return Date(timeIntervalSince1970: TimeInterval(seconds)).formatted(date: .abbreviated, time: .omitted)
 }
 
+extension TackyTypes.CertificateTrust: Identifiable {
+    /// a host is listed once for each use it has a certificate pinned for
+    var id: String { "\(host)|\(pinUse)" }
+}
+
 /// The account page's list of accepted certificates: per server, the pinned
 /// fingerprint and/or the end of an "ignore for 7 days", each removable.
 /// With no account it is the app's own list (`setting certificates`), shown
@@ -138,6 +163,11 @@ final class AccountCertificatesModel: ObservableObject {
         }
     }
 
+    func isListedTwice(_ host: String) -> Bool {
+        entries.count { $0.host == host } > 1
+    }
+
+    /// forgets everything accepted for the host: the backend cannot forget one use
     func remove(host: String) async {
         do {
             if let account {
@@ -151,10 +181,11 @@ final class AccountCertificatesModel: ObservableObject {
         await reload()
     }
 
-    static func summary(_ entry: TackyTypes.CertificateTrust) -> String {
+    /// a pin's use is named only where the host is listed twice
+    func summary(_ entry: TackyTypes.CertificateTrust) -> String {
         var parts: [String] = []
         if !entry.sha256.isEmpty {
-            parts.append(String(localized: "Certificates.summary.pinned", defaultValue: "Trusted certificate \(entry.sha256)"))
+            parts.append(pinned(entry))
         }
         if entry.ignoreUntil > 0 {
             let date = certificateDate(entry.ignoreUntil)
@@ -163,5 +194,14 @@ final class AccountCertificatesModel: ObservableObject {
                 : String(localized: "Certificates.summary.until", defaultValue: "Errors ignored until \(date)"))
         }
         return parts.joined(separator: " · ")
+    }
+
+    private func pinned(_ entry: TackyTypes.CertificateTrust) -> String {
+        guard isListedTwice(entry.host) else {
+            return String(localized: "Certificates.summary.pinned", defaultValue: "Trusted certificate \(entry.sha256)")
+        }
+        return entry.pinUse == "https"
+            ? String(localized: "Certificates.summary.pinned.files", defaultValue: "Trusted certificate for file transfers \(entry.sha256)")
+            : String(localized: "Certificates.summary.pinned.connection", defaultValue: "Trusted certificate for the connection \(entry.sha256)")
     }
 }

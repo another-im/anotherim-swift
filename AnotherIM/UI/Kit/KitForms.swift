@@ -40,6 +40,7 @@ struct KitValueRow: View {
                 Spacer(minLength: SharedStyle.Space.x8)
                 valueText
                     .multilineTextAlignment(.trailing)
+                    .fixedSize()
             }
             VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 name

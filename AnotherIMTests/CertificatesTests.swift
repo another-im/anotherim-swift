@@ -106,4 +106,52 @@ final class CertificatesTests: XCTestCase {
         }
         XCTAssertEqual(seen, [.account, .registration, .app])
     }
+
+    private func changed(from use: String, to source: String) -> UntrustedCertificate {
+        UntrustedCertificate(event(["changed": true, "previous_sha256": "CD:CD", "previous_use": .string(use), "source": .string(source)]).args)
+    }
+
+    func testThePreviousCertificatesUseIsNamedOnlyWhenItIsTheOther() {
+        XCTAssertEqual(changed(from: "https", to: "xmpp").previousTitle, "Trusted before, for file transfers:")
+        XCTAssertEqual(changed(from: "xmpp", to: "https").previousTitle, "Trusted before, for the connection:")
+        XCTAssertEqual(changed(from: "xmpp", to: "xmpp").previousTitle, "Trusted before:")
+        XCTAssertEqual(changed(from: "https", to: "https").previousTitle, "Trusted before:")
+        XCTAssertEqual(changed(from: "", to: "xmpp").previousTitle, "Trusted before:")
+    }
+
+    func testOnlyACertificateSeenForTheFirstTimeCanBeIgnored() {
+        XCTAssertTrue(UntrustedCertificate(event().args).canBeIgnored)
+        XCTAssertTrue(UntrustedCertificate(event(["exception_ended": true]).args).canBeIgnored)
+        XCTAssertFalse(changed(from: "", to: "xmpp").canBeIgnored)
+        XCTAssertFalse(changed(from: "https", to: "xmpp").canBeIgnored)
+    }
+
+    func testAHostListedForEachUseIsTwoRowsAndRemovingForgetsTheHost() async throws {
+        let transport = FakeTransport()
+        let trusted = { (host: String, use: String, sha: String) -> JSONValue in
+            ["host": .string(host), "pin_use": .string(use), "sha256": .string(sha), "trusted_at": 1, "ignore_until": 0, "ignored_at": 0, "ignore_sha256": "", "expired": false]
+        }
+        let listed: JSONValue = [trusted("example.org", "xmpp", "AB"), trusted("example.org", "https", "CD"), trusted("other.example", "https", "EF")]
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "storage status": "unlocked"
+            case "account certificates": listed
+            default: ""
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.bootstrap()
+        let model = AccountCertificatesModel(env: env, account: try BareJID("me@example.org"))
+        await model.reload()
+        XCTAssertEqual(Set(model.entries.map(\.id)).count, 3)
+        XCTAssertEqual(model.entries.map(model.summary), [
+            "Trusted certificate for the connection AB", "Trusted certificate for file transfers CD", "Trusted certificate EF"
+        ])
+        XCTAssertTrue(model.isListedTwice("example.org"))
+        XCTAssertFalse(model.isListedTwice("other.example"))
+
+        await model.remove(host: "example.org")
+        XCTAssertEqual(transport.last("account", "untrust_certificate")?.args, ["acc": "me@example.org", "host": "example.org"])
+        XCTAssertEqual(transport.calls("account", "certificates").count, 2)
+    }
 }

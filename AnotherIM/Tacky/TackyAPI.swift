@@ -120,7 +120,7 @@ extension TackyAPI {
     // `account CertificateUntrusted`. Either answer reconnects an enabled
     // account; the backend does that.
 
-    /// The pins and exceptions of the account, one entry per host.
+    /// The pins and exceptions of the account, one entry per host, two when each use has its own pin.
     func accountCertificates(_ acc: String) async throws -> [TackyTypes.CertificateTrust] {
         try await backend.request(TackyWire.Account.certificates(acc: acc)).arrayValue.map(TackyTypes.CertificateTrust.init(fromWire:))
     }

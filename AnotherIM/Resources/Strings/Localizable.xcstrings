@@ -23677,6 +23677,182 @@
           }
         }
       }
+    },
+    "Webxdc.card.app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        }
+      }
+    },
+    "Webxdc.close" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close app"
+          }
+        }
+      }
+    },
+    "Webxdc.error.encrypted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps cannot run in this encrypted chat."
+          }
+        }
+      }
+    },
+    "Webxdc.error.large" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app is too large to open."
+          }
+        }
+      }
+    },
+    "Webxdc.error.noApp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app cannot be opened here."
+          }
+        }
+      }
+    },
+    "Webxdc.error.start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app has no start page."
+          }
+        }
+      }
+    },
+    "Webxdc.from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from %@"
+          }
+        }
+      }
+    },
+    "Webxdc.link.mail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This opens %@ in your mail app."
+          }
+        }
+      }
+    },
+    "Webxdc.link.web" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This opens %1$@ on %2$@, an external website. It may compromise your privacy."
+          }
+        }
+      }
+    },
+    "Webxdc.link.xmpp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This opens %@ in this app."
+          }
+        }
+      }
+    },
+    "Webxdc.sentByYou" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent by you"
+          }
+        }
+      }
+    },
+    "Webxdc.source" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source code…"
+          }
+        }
+      }
+    },
+    "Webxdc.toChat.file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ wants to put %2$@ into the message box."
+          }
+        }
+      }
+    },
+    "Webxdc.toChat.put" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put"
+          }
+        }
+      }
+    },
+    "Webxdc.toChat.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wants to put text into the message box."
+          }
+        }
+      }
+    },
+    "Webxdc.toChat.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put it in the message box?"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

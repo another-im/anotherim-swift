@@ -108,6 +108,9 @@ enum XMPPEventKind: Equatable, Sendable {
     case messageOwnRead(jid: String, timestamp: Int64)
     /// `message Readers`: one reader of a room, or a 1:1 chat's peer, read further (ChatReaders.swift).
     case messageReaders(TackyTypes.MessageReadersEvent)
+    /// `webxdc Update`, `webxdc Realtime`: an app in a chat got an update, or data worth nothing late
+    case webxdcUpdate(TackyTypes.WebxdcUpdateEvent)
+    case webxdcRealtime(TackyTypes.WebxdcRealtimeEvent)
     /// The chat's newest timestamp; rejoin the live tail when reached.
     case messageTail(jid: String, timestamp: Int64)
     /// A row leaves the chat with no tombstone: a day's unreadable run moved
@@ -368,6 +371,8 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("message", "OwnRead"): return .messageOwnRead(jid: jid, timestamp: args["timestamp"].int64Value)
         case ("message", "Readers"): return event.decode(TackyTypes.MessageReadersEvent.self).map(XMPPEventKind.messageReaders) ?? .other
+        case ("webxdc", "Update"): return event.decode(TackyTypes.WebxdcUpdateEvent.self).map(XMPPEventKind.webxdcUpdate) ?? .other
+        case ("webxdc", "Realtime"): return event.decode(TackyTypes.WebxdcRealtimeEvent.self).map(XMPPEventKind.webxdcRealtime) ?? .other
         case ("message", "Tail"): return .messageTail(jid: jid, timestamp: args["timestamp"].int64Value)
 
         // A disappearing message's end, the app keeping no history of it

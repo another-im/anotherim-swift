@@ -784,6 +784,7 @@ extension TackyAPI {
         hash: String? = nil,
         caption: String = "",
         replyToID: String? = nil,
+        thread: String? = nil,
         options: ChatSendOptions = ChatSendOptions(),
         confirmed: Bool = false
     ) async throws {
@@ -801,6 +802,7 @@ extension TackyAPI {
             size: size.map { JSONValue.number(Double($0)) } ?? JSONValue.string(""),
             spoiler: options.spoiler == nil ? nil : true,
             spoilerHint: options.spoiler.flatMap { $0.isEmpty ? nil : $0 },
+            thread: thread,
             thumb: thumb,
             thumbHeight: thumbHeight,
             thumbWidth: thumbWidth,

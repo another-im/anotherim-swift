@@ -210,6 +210,7 @@ enum AttachmentFormatting {
         if mediaType.hasPrefix("image/") { return "photo.fill" }
         if mediaType.hasPrefix("video/") { return "video.fill" }
         if mediaType.hasPrefix("audio/") { return "waveform" }
+        if mediaType == WebxdcRules.mime { return "square.grid.2x2.fill" }
         if mediaType == "application/pdf" { return "doc.richtext.fill" }
         if mediaType.hasPrefix("text/") { return "doc.text.fill" }
         if mediaType.contains("zip") || mediaType.contains("compressed") { return "doc.zipper" }

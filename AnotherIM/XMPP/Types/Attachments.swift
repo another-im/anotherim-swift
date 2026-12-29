@@ -166,7 +166,8 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
         let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
         guard size > 0 else { throw AttachmentHTTPError.invalidSize }
         let fileName = AttachmentNaming.sanitizedName(name) ?? AttachmentNaming.sanitizedName(url.lastPathComponent) ?? "file"
-        let mime = AttachmentMediaInspector.mediaType(forFileAt: url, declared: declaredMIME, name: fileName)
+        let mime = WebxdcRules.isFile(mime: "", name: fileName)
+            ? WebxdcRules.mime : AttachmentMediaInspector.mediaType(forFileAt: url, declared: declaredMIME, name: fileName)
         return PickedAttachment(
             source: .file(url),
             name: AttachmentNaming.name(fileName, mediaType: mime),
@@ -181,7 +182,8 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
     /// Bytes already in memory (a pasted picture, a camera capture).
     static func data(_ data: Data, name: String, declaredMIME: String? = nil, caption: String? = nil) -> PickedAttachment {
         let fileName = AttachmentNaming.sanitizedName(name) ?? "file"
-        let mime = AttachmentMediaInspector.mediaType(for: data, declared: declaredMIME, name: fileName)
+        let mime = WebxdcRules.isFile(mime: "", name: fileName)
+            ? WebxdcRules.mime : AttachmentMediaInspector.mediaType(for: data, declared: declaredMIME, name: fileName)
         return PickedAttachment(
             source: .data(data),
             name: AttachmentNaming.name(fileName, mediaType: mime),
@@ -206,6 +208,11 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
 
     var isVideo: Bool {
         mime.hasPrefix("video/")
+    }
+
+    /// an app for the chat, sent so that it runs there
+    var isWebxdc: Bool {
+        WebxdcRules.isFile(mime: mime, name: name)
     }
 }
 

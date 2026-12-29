@@ -480,7 +480,7 @@ private extension ChatScreen {
             )
             .onChange(of: message.unreadAgain) { viewModel.sawEdited(message) }
             // A cell's hosting configuration starts from an environment of its own.
-            .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
+            .environment(\.chatCardActions, cardActions)
             .environment(\.attachmentStates, viewModel.attachmentStates)
             .environment(\.chatAudio, viewModel.audio)
             .environment(\.chatForGoto, viewModel)
@@ -1465,6 +1465,44 @@ private extension ChatScreen {
         let owner = viewModel.owner
         router.showScreen(.fullScreenCover) { [env] _ in
             Muc2VoiceCallScreen(env: env, owner: owner, channel: channel, title: env.muc2Voice.info(owner, channel)?.name ?? channel)
+        }
+    }
+
+    private var cardActions: ChatCardActions {
+        var actions = ChatCardActions.chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner)
+        actions.openApp = { card, message, path in openApp(card, message, path) }
+        return actions
+    }
+
+    /// Nothing opens where nothing may be written: an app sends by itself.
+    private func openApp(_ card: WebxdcCard, _ message: TackyMessage, _ path: String) {
+        if let refusal = viewModel.appRefusal {
+            router.showStatusToast(.warning(title: refusal))
+            return
+        }
+        isInputFocused = false
+        let name = message.nick.isEmpty ? viewModel.title : message.nick
+        let sender = message.isOutgoing
+            ? String(localized: "Webxdc.sentByYou", defaultValue: "Sent by you") : String(localized: "Webxdc.from", defaultValue: "from \(name)")
+        let doors = WebxdcDoors(
+            toChat: { [viewModel, env] text, file in
+                viewModel.takeFromApp(text, file, allowsFiles: env.attachmentSettings.accessFromFiles, limit: Self.attachmentLimit)
+            },
+            openLink: { [env] url in
+                if url.scheme?.lowercased() == "xmpp" {
+                    env.links.receive(text: url.absoluteString)
+                } else {
+                    UIApplication.shared.open(url)
+                }
+            }
+        )
+        Task {
+            do {
+                guard let runner = try await env.webxdc.open(card, path: path, sender: sender, doors: doors) else { return }
+                router.showScreen(.fullScreenCover) { cover in WebxdcScreen(router: cover, runner: runner) }
+            } catch {
+                router.showStatusToast(.warning(title: WebxdcHost.words(error)))
+            }
         }
     }
 

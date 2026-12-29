@@ -61,6 +61,15 @@ struct ChatReactionKind: Equatable {
     let count: Int
     let mine: Bool
     var reactors: [String] = []
+    /// those of them whose reaction came in the clear on an encrypted message
+    var unsealed: [String] = []
+
+    /// "👍 2, not end-to-end encrypted"
+    var spoken: String { Self.spoken("\(emoji) \(count)", unsealed: !unsealed.isEmpty) }
+
+    static func spoken(_ words: String, unsealed: Bool) -> String {
+        unsealed ? words + ", " + String(localized: "Chat.reaction.unsealed", defaultValue: "not end-to-end encrypted") : words
+    }
 
     /// most given first, an even count by the emoji
     static func kinds(_ reactions: [String: TackyReaction]) -> [ChatReactionKind] {
@@ -71,7 +80,8 @@ struct ChatReactionKind: Equatable {
                     emoji: $0.key,
                     count: max($0.value.reactors.count, $0.value.mine ? 1 : 0),
                     mine: $0.value.mine,
-                    reactors: $0.value.reactors
+                    reactors: $0.value.reactors,
+                    unsealed: $0.value.unsealed
                 )
             }
             .sorted { $0.count != $1.count ? $0.count > $1.count : $0.emoji < $1.emoji }
@@ -80,7 +90,8 @@ struct ChatReactionKind: Equatable {
 
 /// The reactions on the bubble's foot: each kind its emoji and count, ours tinted, a tap toggling ours; three
 /// kinds stand side by side where they fit and the rest fold into "+N", whose tap lists them all. Who gave a kind shows on
-/// hover where there is a pointer, and in its menu on a long press.
+/// hover where there is a pointer, and in its menu on a long press, with whose came in the clear on an encrypted
+/// message; such a kind has an open lock.
 struct ChatReactions: View {
     static let shownKinds = 3
 
@@ -99,7 +110,7 @@ struct ChatReactions: View {
                 Button {
                     if canReact { onReact(kind.emoji) }
                 } label: {
-                    chip(mine: kind.mine) {
+                    chip(mine: kind.mine, unsealed: !kind.unsealed.isEmpty) {
                         Text(kind.emoji)
                             .font(SharedStyle.Fonts.subheadline)
                         Text(kind.count.formatted())
@@ -111,27 +122,28 @@ struct ChatReactions: View {
                 .buttonStyle(.plain)
                 .help(names(kind))
                 .kitHoldMenu { kindEntries(kind) }
-                .accessibilityLabel("\(kind.emoji) \(kind.count)")
+                .accessibilityLabel(kind.spoken)
                 .accessibilityHint(names(kind))
                 .accessibilityAddTraits(kind.mine ? .isSelected : [])
             }
             if !folded.isEmpty {
+                let unsealed = folded.contains { !$0.unsealed.isEmpty }
                 KitMenuButton(entries: { foldedEntries }, label: {
-                    chip(mine: folded.contains(where: \.mine)) {
+                    chip(mine: folded.contains(where: \.mine), unsealed: unsealed) {
                         Text(verbatim: "+\(folded.count)")
                             .font(SharedStyle.Fonts.caption2)
                             .monospacedDigit()
                             .foregroundStyle(folded.contains(where: \.mine) ? tint : SharedStyle.Colors.Text.sub)
                     }
                 })
-                .accessibilityLabel("+\(folded.count)")
+                .accessibilityLabel(ChatReactionKind.spoken("+\(folded.count)", unsealed: unsealed))
             }
         }
     }
 
-    /// who gave it, then Take back or React too
-    private func kindEntries(_ kind: ChatReactionKind) -> [KitMenuEntry] {
-        var entries: [KitMenuEntry] = [.note("names", names(kind))]
+    /// who gave it, whose came in the clear, then Take back or React too
+    func kindEntries(_ kind: ChatReactionKind) -> [KitMenuEntry] {
+        var entries: [KitMenuEntry] = [.note("names", names(kind))] + unsealedNote([kind])
         if canReact {
             entries.append(.separator("names"))
             entries.append(.item(KitMenuItem(
@@ -146,26 +158,39 @@ struct ChatReactions: View {
         return entries
     }
 
-    private var foldedEntries: [KitMenuEntry] {
+    var foldedEntries: [KitMenuEntry] {
         kinds.map { kind in
             .item(KitMenuItem(id: kind.emoji, title: "\(kind.emoji) \(names(kind))", isChecked: kind.mine, isEnabled: canReact) {
                 onReact(kind.emoji)
             })
-        }
+        } + unsealedNote(kinds)
+    }
+
+    private func unsealedNote(_ kinds: [ChatReactionKind]) -> [KitMenuEntry] {
+        var reactors: [String] = []
+        for reactor in kinds.flatMap(\.unsealed) where !reactors.contains(reactor) { reactors.append(reactor) }
+        guard !reactors.isEmpty else { return [] }
+        let whose = names(reactors, mine: reactors.contains { reactorName($0) == String(localized: .chatMessageYou) })
+        return [.note("unsealed", String(localized: "Chat.reaction.unsealedBy", defaultValue: "Not end-to-end encrypted: \(whose)"))]
+    }
+
+    private func names(_ kind: ChatReactionKind) -> String {
+        names(kind.reactors, mine: kind.mine)
     }
 
     /// "You, Ann, Reed": ours first, as "You"
-    private func names(_ kind: ChatReactionKind) -> String {
-        var names = kind.reactors.map(reactorName)
+    private func names(_ reactors: [String], mine: Bool) -> String {
+        var names = reactors.map(reactorName)
         let you = String(localized: .chatMessageYou)
         names.removeAll { $0 == you }
-        if kind.mine { names.insert(you, at: 0) }
+        if mine { names.insert(you, at: 0) }
         return names.joined(separator: ", ")
     }
 
-    private func chip(mine: Bool, @ViewBuilder _ content: () -> some View) -> some View {
+    private func chip(mine: Bool, unsealed: Bool, @ViewBuilder _ content: () -> some View) -> some View {
         HStack(spacing: SharedStyle.Space.x2) {
             content()
+            if unsealed { ChatUnsealedLock() }
         }
         .padding(SharedStyle.Label.badge)
         .background(mine ? tint.opacity(0.14) : SharedStyle.Colors.Elements.inactive.opacity(0.08), in: Capsule())
@@ -233,5 +258,16 @@ struct ChatFailedLine: View {
         case "room_unknown": return String(localized: "Chat.message.failed.roomUnknown", defaultValue: "Not sent: the room did not say whether it is encrypted")
         default: return String(localized: "Chat.message.failed.notSent", defaultValue: "Not sent")
         }
+    }
+}
+
+/// The open lock by a reaction that came in the clear on an encrypted message; not a warning's colour, honest ones have
+/// it too.
+struct ChatUnsealedLock: View {
+    var body: some View {
+        Image(systemName: "lock.open")
+            .font(SharedStyle.Fonts.caption2)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+            .accessibilityHidden(true)
     }
 }

@@ -803,11 +803,14 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
 struct TackyReaction: Equatable, Sendable {
     let reactors: [String]
     let mine: Bool
+    /// those of `reactors` whose reaction came in the clear on an encrypted message: a server can have written it
+    /// (libtacky 1.5.0-rc2)
+    let unsealed: [String]
 
     static func parse(_ value: JSONValue) -> [String: TackyReaction] {
         var out: [String: TackyReaction] = [:]
         for (emoji, entry) in value.objectValue {
-            out[emoji] = TackyReaction(reactors: entry["reactors"].stringArray, mine: entry["mine"].boolValue)
+            out[emoji] = TackyReaction(reactors: entry["reactors"].stringArray, mine: entry["mine"].boolValue, unsealed: entry["unsealed"].stringArray)
         }
         return out
     }

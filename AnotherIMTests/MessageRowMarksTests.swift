@@ -80,4 +80,26 @@ final class MessageRowMarksTests: XCTestCase {
         let onlyOurs = TackyReaction.parse(["👀": ["reactors": [], "mine": true]])
         XCTAssertEqual(ChatReactionKind.kinds(onlyOurs), [ChatReactionKind(emoji: "👀", count: 1, mine: true)])
     }
+
+    /// a reaction that came in the clear on an encrypted message: its kind says whose, the menus name them, VoiceOver tells
+    @MainActor
+    func testAReactionInTheClearIsToldOf() {
+        let kinds = ChatReactionKind.kinds(TackyReaction.parse([
+            "👍": ["reactors": ["ann", "reed"], "unsealed": ["ann", "reed"]], "❤️": ["reactors": ["me", "ann", "bob"], "mine": true, "unsealed": ["ann", "me"]],
+            "😂": ["reactors": ["bob"]]
+        ]))
+        XCTAssertEqual(kinds.map(\.emoji), ["❤️", "👍", "😂"])
+        XCTAssertEqual(kinds.map(\.unsealed), [["ann", "me"], ["ann", "reed"], []])
+        XCTAssertEqual(kinds.map(\.spoken), ["❤️ 3, not end-to-end encrypted", "👍 2, not end-to-end encrypted", "😂 1"])
+
+        let names = ["ann": "Ann", "reed": "Reed", "bob": "Bob", "me": String(localized: .chatMessageYou)]
+        let view = ChatReactions(kinds: kinds, canReact: true, tint: .primary, onReact: { _ in }, reactorName: { names[$0] ?? $0 })
+        func notes(_ entries: [KitMenuEntry]) -> [String] {
+            entries.compactMap { if case .note(_, let text) = $0 { text } else { nil } }
+        }
+        XCTAssertEqual(notes(view.kindEntries(kinds[0])), ["You, Ann, Bob", "Not end-to-end encrypted: You, Ann"])
+        XCTAssertEqual(notes(view.kindEntries(kinds[1])), ["Ann, Reed", "Not end-to-end encrypted: Ann, Reed"])
+        XCTAssertEqual(notes(view.kindEntries(kinds[2])), ["Bob"])
+        XCTAssertEqual(notes(view.foldedEntries), ["Not end-to-end encrypted: You, Ann, Reed"], "each once")
+    }
 }

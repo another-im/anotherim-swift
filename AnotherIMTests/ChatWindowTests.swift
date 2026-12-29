@@ -187,6 +187,19 @@ final class ChatWindowTests: XCTestCase {
         model.stop()
     }
 
+    func testAReactionToldKeepsWhoseCameInTheClear() async throws {
+        let all = [row(base, outgoing: true)]
+        let (model, transport) = try await makeModel { _ in all }
+        await waitUntil { await MainActor.run { model.messages.count == 1 } }
+        transport.emit("message", "Reactions", [
+            "acc": "me@example.org", "jid": "ann@example.org", "timestamp": .number(Double(base)),
+            "reactions": ["👍": ["reactors": ["ann@example.org"], "mine": false, "unsealed": ["ann@example.org"]]]
+        ])
+        await waitUntil { await MainActor.run { !model.messages[0].reactions.isEmpty } }
+        XCTAssertEqual(model.messages[0].reactions, ["👍": TackyReaction(reactors: ["ann@example.org"], mine: false, unsealed: ["ann@example.org"])])
+        model.stop()
+    }
+
     // web's history.ts `#heldTicks`: the read ticks of a catch-up land in
     // one redraw when the bracket closes; any other status at once.
     func testReadTicksWaitForTheCatchupToClose() async throws {

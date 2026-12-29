@@ -324,6 +324,8 @@ struct ChatSeenEntry: Equatable, Sendable, Identifiable {
     let didRead: Bool
     /// their reactions, as the bubble orders its kinds
     var reactions: [String] = []
+    /// one of them came in the clear on an encrypted message
+    var isUnsealed = false
 
     var id: String { reader.reader }
 }
@@ -357,6 +359,7 @@ struct ChatSeenBy: Equatable, Sendable {
         // each reactor's emojis in the kinds' order, and the reactors in the order they first come
         var given: [String: [String]] = [:]
         var reactors: [(key: String, label: String)] = []
+        let unsealed = Set(kinds.flatMap(\.unsealed).map { Self.key(ofReactor: $0, isRoom: isRoom) })
         for kind in kinds {
             for label in kind.reactors where !label.isEmpty && !isOurs(label) {
                 let key = Self.key(ofReactor: label, isRoom: isRoom)
@@ -371,13 +374,16 @@ struct ChatSeenBy: Equatable, Sendable {
             let key = Self.key(of: reader, isRoom: isRoom)
             if let key, let emojis = given[key], !matched.contains(key) {
                 matched.insert(key)
-                reacted.append(ChatSeenEntry(reader: reader, didRead: true, reactions: emojis))
+                reacted.append(ChatSeenEntry(reader: reader, didRead: true, reactions: emojis, isUnsealed: unsealed.contains(key)))
             } else {
                 read.append(ChatSeenEntry(reader: reader, didRead: true))
             }
         }
         for reactor in reactors where !matched.contains(reactor.key) {
-            reacted.append(ChatSeenEntry(reader: Self.reader(reactor.label, key: reactor.key, isRoom: isRoom, name: name), didRead: false, reactions: given[reactor.key] ?? []))
+            reacted.append(ChatSeenEntry(
+                reader: Self.reader(reactor.label, key: reactor.key, isRoom: isRoom, name: name), didRead: false,
+                reactions: given[reactor.key] ?? [], isUnsealed: unsealed.contains(reactor.key)
+            ))
         }
         return ChatSeenBy(entries: reacted + read)
     }

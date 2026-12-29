@@ -3212,7 +3212,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             patchRow(timestamp) { fields in
                 fields["reactions"] = .object(reactions.mapValues { reaction in
-                    .object(["reactors": JSONValue(reaction.reactors), "mine": .bool(reaction.mine)])
+                    .object(["reactors": JSONValue(reaction.reactors), "mine": .bool(reaction.mine), "unsealed": JSONValue(reaction.unsealed)])
                 })
             }
 

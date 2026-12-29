@@ -109,6 +109,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var isHidden = false
         /// Refused because we blocked them, and they still are: Unblock in Retry's place (`ChatRowMarks`).
         var isRefusedByBlock = false
+        /// Refused because the group could not be encrypted, and it still cannot, as far as is known (`ChatRowMarks`).
+        var isRefusedByOpenRoom = false
     }
 
     let message: TackyMessage

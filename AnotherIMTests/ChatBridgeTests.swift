@@ -4,7 +4,7 @@ import XCTest
 /// A chat through a gateway: no OMEMO is offered or left on there, and nothing is said before the gateway is known.
 @MainActor
 final class ChatBridgeTests: XCTestCase {
-    private func makeChat(_ peer: String, enabled: Bool = true, isRoom: Bool = false, isHeld: Bool = false) async throws -> (ChatViewModel, FakeTransport) {
+    private func makeChat(_ peer: String, enabled: Bool = true, isRoom: Bool = false, isHeld: Bool = false, isEligible: Bool = false) async throws -> (ChatViewModel, FakeTransport) {
         let transport = FakeTransport()
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
@@ -20,7 +20,7 @@ final class ChatBridgeTests: XCTestCase {
 
             case "omemo room_status":
                 return [
-                    "jid": .string(peer), "eligible": false, "enabled": .bool(isHeld), "members": [], "member_list": "none",
+                    "jid": .string(peer), "eligible": .bool(isEligible), "enabled": .bool(isHeld), "members": [], "member_list": "none",
                     "profile": "", "reasons": ["not_members_only", "gateway"], "unreachable": []
                 ]
 
@@ -76,6 +76,29 @@ final class ChatBridgeTests: XCTestCase {
             XCTAssertNil(chat.encryptionSwitch, room)
             XCTAssertNil(transport.last("omemo", "set_enabled"), room)
             XCTAssertNil(transport.last("omemo", "prepare_chat"), room)
+            chat.stop()
+        }
+    }
+
+    func testWhatAnOpenRoomRefusedOffersNoRetryUntilItCanBeEncryptedAgain() async throws {
+        func failed(_ error: String) -> TackyMessage {
+            TackyMessage([
+                "id": "a", "timestamp": 1, "is_outgoing": true, "encryption": "omemo", "server_status": "failed", "fail_reason": "encrypt",
+                "error": .string(error)
+            ])
+        }
+        let refused = [
+            failed("7@conference.example can no longer be encrypted (not_members_only)"), failed("7@conference.example cannot use OMEMO (not_members_only)"),
+            failed("an encrypted file is not sent without encryption")
+        ]
+        for (isHeld, isEligible) in [(true, false), (false, false), (true, true), (false, true)] {
+            let (chat, _) = try await makeChat("7@conference.example", isRoom: true, isHeld: isHeld, isEligible: isEligible)
+            await waitUntil { await MainActor.run { chat.room?.state.omemo != nil } }
+            for message in refused {
+                XCTAssertEqual(chat.canRetry(message), isEligible, message.error)
+                XCTAssertTrue(chat.allowsPlaintextFallback(message), message.error)
+            }
+            XCTAssertTrue(chat.canRetry(failed("no usable recipients")), "any other failure keeps Retry")
             chat.stop()
         }
     }

@@ -7762,6 +7762,17 @@
         }
       }
     },
+    "Chat.message.failed.roomHeld.file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: this group can no longer be encrypted. Disable encryption and send it again"
+          }
+        }
+      }
+    },
     "Chat.message.failed.tooLarge" : {
       "extractionState" : "manual",
       "localizations" : {

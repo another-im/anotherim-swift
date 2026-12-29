@@ -144,14 +144,30 @@ final class ChatSelectionTests: XCTestCase {
     }
 
     func testAMessageToAGroupThatCanNoLongerBeEncryptedSaysSoInOurWords() {
-        func failed(_ error: String) -> TackyMessage {
-            row(1, id: "a", fields: ["is_outgoing": true, "server_status": "failed", "fail_reason": "encrypt", "error": .string(error)])
+        func failed(_ error: String, url: String? = nil) -> TackyMessage {
+            let files: JSONValue = .array(url.map { [["url": .string($0), "name": "norma.pdf", "mime": "application/pdf"]] } ?? [])
+            return row(1, id: "a", fields: [
+                "is_outgoing": true, "server_status": "failed", "fail_reason": "encrypt", "error": .string(error),
+                "content": ["type": url == nil ? "text" : "media", "attachments": files]
+            ])
         }
-        let held = failed("team@x can no longer be encrypted (not_members_only): not sent. Switch encryption off for this chat to write there")
-        XCTAssertEqual(ChatFailedLine.reason(held), "Not sent: this group can no longer be encrypted. Hold to send without encryption")
-        let retried = failed("team@x cannot use OMEMO (not_members_only)")
-        XCTAssertEqual(ChatFailedLine.reason(retried), "Not sent: this group can no longer be encrypted. Hold to send without encryption", "tried again once encryption is off")
-        XCTAssertEqual(ChatFailedLine.reason(failed("no usable recipients")), "no usable recipients")
+        func said(_ message: TackyMessage, canEncrypt: Bool = false) -> String {
+            let items = ChatScreenLayout.buildItems([message], isGroupChat: true, highlightedTimestamp: nil)
+            let isOpenRoom = configs(ChatRowMarks.apply(to: items, pinned: [], picked: nil, canEncrypt: canEncrypt)).first?.isRefusedByOpenRoom == true
+            return ChatFailedLine.reason(message, isOpenRoom: isOpenRoom)
+        }
+        let held = "team@x can no longer be encrypted (not_members_only): not sent. Switch encryption off for this chat to write there"
+        let text = "Not sent: this group can no longer be encrypted. Hold to send without encryption"
+        XCTAssertEqual(said(failed(held)), text)
+        XCTAssertEqual(said(failed("team@x cannot use OMEMO (not_members_only)")), text, "tried again once encryption is off")
+        let file = "Not sent: this group can no longer be encrypted. Disable encryption and send it again"
+        for error in [held, "an encrypted file is not sent without encryption", "an encrypted album is not sent without encryption"] {
+            XCTAssertEqual(said(failed(error, url: "aesgcm://files.x/norma.pdf#00")), file, "an encrypted file never goes in the clear")
+        }
+        XCTAssertEqual(said(failed(held), canEncrypt: true), "Could not encrypt", "members only again: plain, with Retry")
+        let inClear = "an encrypted file is not sent without encryption"
+        XCTAssertEqual(said(failed(inClear, url: "aesgcm://files.x/norma.pdf#00"), canEncrypt: true), inClear, "any other chat: as before")
+        XCTAssertEqual(said(failed("no usable recipients")), "no usable recipients")
     }
 
     func testTheMarkedRowsAreKeptUntilTheRowsOrAMarkChange() {

@@ -642,6 +642,18 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         )
     }
 
+    /// over the size libtacky reads (its setting `message_max_kib`): only who sent it and when is kept
+    var isTooLarge: Bool {
+        encryption == "unreadable:too-large"
+    }
+
+    /// libtacky's own words in the place of such a message (msglimit.tcl): all a notification has to tell it by
+    static let tooLargeBody = "[A message here was too large to be read.]"
+
+    static var tooLargeWords: String {
+        String(localized: "Chat.message.tooLarge", defaultValue: "Message too large to show")
+    }
+
     /// Whether the row is a day's run of unreadable OMEMO messages rather
     /// than something said (anotherim-js `unreadableRun`).
     var isUnreadableRun: Bool {
@@ -692,6 +704,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         // `invite`, `call_invite` and kinds not drawn here carry their text in `body` too.
         guard !retracted, let content, content.type != .call else { return "" }
         if unreadable == "key_changed" { return Self.keyChangedWords }
+        if isTooLarge { return Self.tooLargeWords }
         return content.type == .media ? content.caption : content.body
     }
 

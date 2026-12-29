@@ -271,15 +271,8 @@ extension ChatMessageRow {
     var folded: some View {
         ChatBubbleColumn {
             senderName(on: .bubble)
-            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
-                Image(systemName: "eye.slash")
-                    .font(SharedStyle.Fonts.caption)
-                    .accessibilityHidden(true)
-                Text(String(localized: "Chat.hide.folded", defaultValue: "Hidden message"))
-                    .font(SharedStyle.Fonts.subheadline)
-            }
-            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
-            .padding(contentPadding)
+            standIn("eye.slash", String(localized: "Chat.hide.folded", defaultValue: "Hidden message"))
+                .padding(contentPadding)
         }
         .background(ground)
         .clipShape(shape)
@@ -367,14 +360,9 @@ private extension ChatMessageRow {
     @ViewBuilder
     var content: some View {
         if message.retracted {
-            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
-                Image(systemName: "trash")
-                    .font(SharedStyle.Fonts.caption)
-                    .accessibilityHidden(true)
-                Text(tombstone)
-                    .font(SharedStyle.Fonts.subheadline)
-            }
-            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+            standIn("trash", tombstone)
+        } else if message.isTooLarge {
+            standIn("exclamationmark.circle", message.body)
         } else if message.spoiler && !spoilerShown {
             ChatSpoilerCover(hint: message.spoilerHint, ink: words) { spoilerShown = true }
         } else if let invite = message.invite {
@@ -425,6 +413,18 @@ private extension ChatMessageRow {
                 ChatLinkCard(preview: preview, accent: rule, ink: words)
             }
         }
+    }
+
+    /// the words in the place of a message that is not shown: deleted, hidden, too large
+    func standIn(_ systemImage: String, _ words: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
+            Image(systemName: systemImage)
+                .font(SharedStyle.Fonts.caption)
+                .accessibilityHidden(true)
+            Text(words)
+                .font(SharedStyle.Fonts.subheadline)
+        }
+        .foregroundStyle(SharedStyle.Colors.Chat.systemText)
     }
 
     /// "Message deleted", or who moderated it and why (XEP-0425)

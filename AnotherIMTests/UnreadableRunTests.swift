@@ -52,6 +52,23 @@ final class UnreadableRunTests: XCTestCase {
         XCTAssertEqual(ChatScreenLayout.firstUnread(in: [row], after: 1), 2)
     }
 
+    func testAMessageTooLargeToReadIsAnUnreadRowInTheAppsWordsWithNoLock() {
+        var fields: [String: JSONValue] = [
+            "timestamp": 2, "from_jid": "ann@example.org", "encryption": "unreadable:too-large",
+            "content": ["type": "text", "body": "[A message here was too large to be read.]"]
+        ]
+        let row = TackyMessage(.object(fields))
+        XCTAssertTrue(row.isTooLarge)
+        XCTAssertFalse(row.isEncrypted)
+        XCTAssertFalse(row.isUnreadableRun)
+        XCTAssertFalse(row.isNotice, "it keeps its sender and its time")
+        XCTAssertEqual(row.body, "Message too large to show")
+        XCTAssertEqual(ChatMessagePreview.text(for: row), "Message too large to show")
+        XCTAssertEqual(ChatScreenLayout.firstUnread(in: [row], after: 1), 2)
+        fields["retracted"] = true
+        XCTAssertEqual(TackyMessage(.object(fields)).body, "")
+    }
+
     func testACountMissingIsTheSumOfItsParts() {
         let row = TackyMessage(["timestamp": 1, "content": ["type": "unreadable", "not_for_us": 4, "crypto": 2]])
         XCTAssertEqual(row.content?.count, 6)

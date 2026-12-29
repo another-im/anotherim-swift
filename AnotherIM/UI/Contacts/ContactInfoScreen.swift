@@ -354,7 +354,6 @@ private extension ContactInfoScreen {
         }
         entries += ChatMuteMenu.entries(
             isMuted: viewModel.isMuted,
-            roomLevel: nil,
             onMute: { choice in Task { await viewModel.mute(choice) } },
             onUnmute: { Task { await viewModel.unmute() } }
         )

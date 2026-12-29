@@ -29,15 +29,12 @@ enum MuteActions {
         await api.chatMute(owner.rawValue, jid: jid, untilSeconds: choice.untilSeconds)
     }
 
-    /// A room's `chats unmute` puts it back on the level it had before the
-    /// mute, its default when none is known, which is how it came to look
-    /// muted (BUG_89_room_unmute_keeps_muted): a room is unmuted to every
-    /// message, `notify set -muted 0`.
+    /// Back on the level the chat had before the mute, a room's default, mentions only, when none is known.
+    /// anotherim-js writes a mute into the room's bookmark too, which would keep it silent: then mentions only.
     static func unmute(api: TackyAPI, owner: BareJID, jid: String) async {
-        if jid.hasSuffix("?join") {
-            await api.notifySet(owner.rawValue, chat: jid, muted: false)
-        } else {
-            await api.chatUnmute(owner.rawValue, jid: jid)
+        guard let level = try? await api.chatUnmute(owner.rawValue, jid: jid) else { return }
+        if level.source == "bookmark", level.muted == true, level.mentions == false {
+            await mentionsOnly(api: api, owner: owner, jid: jid)
         }
     }
 
@@ -51,7 +48,7 @@ enum MuteActions {
     /// nothing (`chats mute` for ever).
     static func setLevel(_ mode: RoomPresentation.NotificationMode, api: TackyAPI, owner: BareJID, jid: String) async {
         switch mode {
-        case .all: await unmute(api: api, owner: owner, jid: jid)
+        case .all: await api.notifySet(owner.rawValue, chat: jid, muted: false)
         case .mentions: await mentionsOnly(api: api, owner: owner, jid: jid)
         case .none: await api.chatMute(owner.rawValue, jid: jid, untilSeconds: nil)
         }

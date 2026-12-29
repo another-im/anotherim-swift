@@ -69,6 +69,46 @@ final class UnreadableRunTests: XCTestCase {
         XCTAssertEqual(TackyMessage(.object(fields)).body, "")
     }
 
+    func testAMessageWaitingForItsKeyIsAnUncountedRowInTheAppsWordsWithItsLock() {
+        var fields: [String: JSONValue] = [
+            "timestamp": 2, "from_jid": "ann@example.org", "encryption": "omemo", "unreadable": "sealed",
+            "content": ["type": "text", "body": "[OMEMO] Waiting for the key of the sender's device"]
+        ]
+        let row = TackyMessage(.object(fields))
+        XCTAssertTrue(row.isWaitingForKey)
+        XCTAssertTrue(row.isEncrypted)
+        XCTAssertFalse(row.isUnreadableRun)
+        XCTAssertEqual(row.body, "Waiting for the key to this message")
+        XCTAssertEqual(ChatMessagePreview.text(for: row), "Waiting for the key to this message")
+        XCTAssertEqual(ChatPinsModel.preview(.stored(row)), "Waiting for the key to this message")
+        XCTAssertNil(ChatScreenLayout.firstUnread(in: [row], after: 1))
+
+        fields["unreadable"] = nil
+        fields["content"] = ["type": "text", "body": "hi"]
+        let opened = TackyMessage(.object(fields))
+        XCTAssertNotEqual(row, opened)
+        XCTAssertEqual(opened.body, "hi")
+        XCTAssertFalse(opened.isStandIn)
+        XCTAssertEqual(ChatScreenLayout.firstUnread(in: [opened], after: 1), 2)
+    }
+
+    func testAMessageReadAheadOfItsTurnHasNoWords() {
+        let row = TackyMessage(["timestamp": 2, "encryption": "omemo", "unreadable": "sealed", "content": ["type": "text", "body": ""]])
+        XCTAssertTrue(row.isSealed)
+        XCTAssertFalse(row.isWaitingForKey)
+        XCTAssertEqual(row.body, "")
+        XCTAssertNil(ChatScreenLayout.firstUnread(in: [row], after: 1))
+    }
+
+    func testAQuoteOfWhatIsNotHereIsInTheAppsWords() {
+        func quote(_ words: String) -> String {
+            TackyMessage(["timestamp": 3, "reply_body": .string(words), "content": ["type": "text", "body": "x"]]).quotedWords
+        }
+        XCTAssertEqual(quote("[OMEMO] Waiting for the key of the sender's device"), "Waiting for the key to this message")
+        XCTAssertEqual(quote("[A message here was too large to be read.]"), "Message too large to show")
+        XCTAssertEqual(quote("[OMEMO] is a protocol"), "[OMEMO] is a protocol")
+    }
+
     func testACountMissingIsTheSumOfItsParts() {
         let row = TackyMessage(["timestamp": 1, "content": ["type": "unreadable", "not_for_us": 4, "crypto": 2]])
         XCTAssertEqual(row.content?.count, 6)

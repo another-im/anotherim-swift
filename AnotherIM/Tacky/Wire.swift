@@ -654,6 +654,37 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         String(localized: "Chat.message.tooLarge", defaultValue: "Message too large to show")
     }
 
+    /// kept until it can be opened, then read in place (`message Edited`): its sender's key is still to come, or the
+    /// catch-up read it ahead of its turn and gave it no words at all
+    var isSealed: Bool {
+        unreadable == "sealed"
+    }
+
+    var isWaitingForKey: Bool {
+        isSealed && content?.body == Self.waitingForKeyBody
+    }
+
+    /// libtacky's own words in the place of such a message (omemo.tcl `KEY_WAIT_TEXT`)
+    static let waitingForKeyBody = "[OMEMO] Waiting for the key of the sender's device"
+
+    static var waitingForKeyWords: String {
+        String(localized: "Chat.message.waitingForKey", defaultValue: "Waiting for the key to this message")
+    }
+
+    /// what it said is not here: nothing to pass on or correct
+    var isStandIn: Bool {
+        isTooLarge || isWaitingForKey
+    }
+
+    /// a reply's quote is the quoted row's text as stored, libtacky's words for one that is not here
+    var quotedWords: String {
+        switch replyBody {
+        case Self.tooLargeBody: Self.tooLargeWords
+        case Self.waitingForKeyBody: Self.waitingForKeyWords
+        default: replyBody
+        }
+    }
+
     /// Whether the row is a day's run of unreadable OMEMO messages rather
     /// than something said (anotherim-js `unreadableRun`).
     var isUnreadableRun: Bool {
@@ -705,6 +736,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         guard !retracted, let content, content.type != .call else { return "" }
         if unreadable == "key_changed" { return Self.keyChangedWords }
         if isTooLarge { return Self.tooLargeWords }
+        if isWaitingForKey { return Self.waitingForKeyWords }
         return content.type == .media ? content.caption : content.body
     }
 

@@ -338,7 +338,7 @@ private extension ChatMessageRow {
     var quote: some View {
         ChatReplyPreview(
             author: replyAuthor,
-            quotedBody: message.replyBody,
+            quotedBody: message.quotedWords,
             retracted: false,
             attachments: message.replyKind.isEmpty || message.replyKind == "spoiler" ? [] : replyTarget?.attachments ?? [],
             kind: message.replyKind,
@@ -363,6 +363,8 @@ private extension ChatMessageRow {
             standIn("trash", tombstone)
         } else if message.isTooLarge {
             standIn("exclamationmark.circle", message.body)
+        } else if message.isWaitingForKey {
+            standIn("key", message.body)
         } else if message.spoiler && !spoilerShown {
             ChatSpoilerCover(hint: message.spoilerHint, ink: words) { spoilerShown = true }
         } else if let invite = message.invite {
@@ -403,7 +405,7 @@ private extension ChatMessageRow {
                     return .handled
                 })
                 .onChange(of: $container.bodyText) { shownWords = nil }
-            } else if message.attachments.isEmpty {
+            } else if message.attachments.isEmpty && !message.isSealed {
                 Text(fallbackText)
                     .font(SharedStyle.Fonts.messageText)
                     .foregroundStyle(SharedStyle.Colors.Chat.systemText)
@@ -415,7 +417,7 @@ private extension ChatMessageRow {
         }
     }
 
-    /// the words in the place of a message that is not shown: deleted, hidden, too large
+    /// the words in the place of a message that is not shown: deleted, hidden, too large, its key still to come
     func standIn(_ systemImage: String, _ words: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
             Image(systemName: systemImage)

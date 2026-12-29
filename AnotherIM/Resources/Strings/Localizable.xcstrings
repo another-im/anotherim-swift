@@ -8556,6 +8556,17 @@
         }
       }
     },
+    "Chat.message.waitingForKey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the key to this message"
+          }
+        }
+      }
+    },
     "Chat.unreadable.keyChanged" : {
       "extractionState" : "manual",
       "localizations" : {

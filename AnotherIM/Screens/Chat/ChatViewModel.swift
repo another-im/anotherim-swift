@@ -1647,7 +1647,8 @@ final class ChatViewModel: ObservableObject {
     /// that moves one.
     private func confirmed(_ timestamp: Int64, moved: Int64, serverStatus: String) {
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
-        if isGroupChat { rereadEcho(moved == 0 ? timestamp : moved) }
+        // the room's echo gave our row its stanza-id, which confirmed does not carry
+        if isGroupChat { reread(moved == 0 ? timestamp : moved) }
         if moved == 0 || moved == timestamp {
             patchRow(timestamp) { $0["server_status"] = .string(serverStatus) }
             return
@@ -1663,13 +1664,25 @@ final class ChatViewModel: ObservableObject {
         rebuildItems()
     }
 
-    // the room's echo gave our row its stanza-id, which confirmed does not carry
-    private func rereadEcho(_ timestamp: Int64) {
+    private func edited(_ message: TackyMessage) {
+        let waited = ChatScreenLayout.index(of: message.timestamp, in: messages).map { messages[$0].isSealed } ?? false
+        apply([message], vouched: !catchupBusy)
+        guard waited, !message.isSealed else { return }
+        // opened in place, it may name us, and a pin's line and the replies to it quote it
+        if isGroupChat, ChatMentions.counts(message) { addMentions([ChatMentions.Row(message)]) }
+        rebuildItems()
+        for row in messages where row.replyToTimestamp == message.timestamp {
+            reread(row.timestamp)
+        }
+    }
+
+    /// one row as the store has it now
+    private func reread(_ timestamp: Int64) {
         guard let api = try? appEnv.api() else { return }
         let visit = visit
         let acc = owner.rawValue
         let chat = chatJID
-        let tag = "\(chatJID)/echo"
+        let tag = "\(chatJID)/row/\(timestamp)"
         Task { [weak self] in
             let page = try? await api.messageHistory(acc, chat: chat, limit: 1, tag: tag, after: timestamp - 1)
             guard let self, self.visit == visit, let row = page?.first, row.timestamp == timestamp,
@@ -2536,7 +2549,7 @@ final class ChatViewModel: ObservableObject {
     /// Our own words, or the caption under our own file. A kind this app
     /// does not draw (a place, a poll) is no words to correct.
     func canEdit(_ message: TackyMessage) -> Bool {
-        guard canSend, message.isOutgoing, !message.retracted, !message.isTooLarge, message.call == nil else { return false }
+        guard canSend, message.isOutgoing, !message.retracted, !message.isStandIn, message.call == nil else { return false }
         if message.isCaptioned { return true }
         guard message.content?.type == .text, message.attachments.isEmpty else { return false }
         return !message.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -2555,7 +2568,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func canForward(_ message: TackyMessage) -> Bool {
-        !isSecretChat && !message.retracted && !message.isTooLarge && message.call == nil && (!message.body.isEmpty || !message.attachments.isEmpty)
+        !isSecretChat && !message.retracted && !message.isStandIn && message.call == nil && (!message.body.isEmpty || !message.attachments.isEmpty)
     }
 
     func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
@@ -2574,6 +2587,11 @@ final class ChatViewModel: ObservableObject {
     func replyTarget(for message: TackyMessage) -> TackyMessage? {
         guard message.replyToTimestamp > 0, let index = ChatScreenLayout.index(of: message.replyToTimestamp, in: messages) else { return nil }
         return messages[index]
+    }
+
+    /// The message as the window holds it now, for the composer's banner.
+    func current(_ message: TackyMessage) -> TackyMessage {
+        ChatScreenLayout.index(of: message.timestamp, in: messages).map { messages[$0] } ?? message
     }
 
     /// The name the reply quote gives the quoted author.
@@ -3198,7 +3216,7 @@ final class ChatViewModel: ObservableObject {
             guard await takesRow(jid) else { return }
             noteRunTold(message)
             guard runFits(message) else { return }
-            apply([message], vouched: !catchupBusy)
+            edited(message)
 
         case .messageRemoved(let jid, let timestamp):
             guard isThisChat(jid) else { return }

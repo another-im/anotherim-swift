@@ -250,7 +250,8 @@ final class OMEMODevicesModel: ObservableObject {
         guard event.account == owner else { return false }
         let isPeer = { (jid: String) in jid.lowercased() == peer.rawValue }
         switch event.kind {
-        case .omemoTrustList(let jid, _), .omemoEnabled(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
+        case .omemoTrustList(let jid, _), .omemoEnabled(let jid, _), .omemoChatState(let jid), .omemoTrustChanged(let jid, _),
+            .omemoFingerprintChanged(let jid, _, _):
             return isPeer(jid)
 
         case .presenceChanged(let jid):
@@ -278,6 +279,9 @@ final class OMEMODevicesModel: ObservableObject {
                 isEnabled = enabled
                 if isChat { await readChatState(epoch: epoch) }
             }
+
+        case .omemoChatState(let jid) where isPeer(jid):
+            if !isOwn, isChat { await readChatState(epoch: epoch) }
 
         case .presenceChanged:
             await readClients()

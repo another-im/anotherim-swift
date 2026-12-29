@@ -16566,6 +16566,17 @@
         }
       }
     },
+    "Omemo.reason.waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-end encrypted. Messages wait for %@’s keys"
+          }
+        }
+      }
+    },
     "Omemo.reason.offByUser" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -93,23 +93,6 @@ final class ContactInfoTests: XCTestCase {
         XCTAssertEqual(hours.seenText(now: now), "Last seen 5 hours ago")
     }
 
-    func testTheKeysWindowSaysHowTheChatGoesOut() {
-        XCTAssertEqual(OMEMOChatWords.title(nil), "Checking encryption…")
-        let on = TackyTypes.OmemoChatState(enabled: true, explicit: false, jid: "a@b", legacyJids: [], peerSupports: "yes", profiles: [], reason: "default")
-        XCTAssertEqual(OMEMOChatWords.title(on), "Encrypted with OMEMO")
-        XCTAssertEqual(OMEMOChatWords.reason(on, name: "Lena"), "End-to-end encrypted")
-        var off = on
-        off.enabled = false
-        off.reason = "peer_unsupported"
-        XCTAssertEqual(OMEMOChatWords.title(off), "Not encrypted")
-        XCTAssertEqual(OMEMOChatWords.reason(off, name: "Lena"), "Not encrypted: Lena doesn’t support OMEMO")
-        var pending = on
-        pending.peerSupports = "unknown"
-        pending.reason = "mode_pending"
-        XCTAssertEqual(OMEMOChatWords.title(pending), "Checking encryption…")
-        XCTAssertEqual(OMEMOChatWords.reason(pending, name: "Lena"), "")
-    }
-
     func testAScannedCodeVerifiesTheMatchingKeysOnly() {
         let devices = [
             OMEMODevice(id: 11, fingerprint: "AABB CCDD", label: "", active: true, trust: .undecided),
@@ -359,6 +342,63 @@ final class ContactInfoTests: XCTestCase {
         transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "lena@example.org", "presence": "dnd", "status": "🎻 Practising"]])
         await waitUntil { await MainActor.run { model.peerPresence.line.text == "🎻 Practising" } }
         model.stop()
+    }
+}
+
+extension ContactInfoTests {
+    func testTheKeysWindowSaysHowTheChatGoesOut() {
+        XCTAssertEqual(OMEMOChatWords.title(nil), "Checking encryption…")
+        let on = TackyTypes.OmemoChatState(enabled: true, explicit: false, jid: "a@b", legacyJids: [], peerSupports: "yes", profiles: [], reason: "default")
+        XCTAssertEqual(OMEMOChatWords.title(on), "Encrypted with OMEMO")
+        XCTAssertEqual(OMEMOChatWords.reason(on, name: "Lena", isOnline: true), "End-to-end encrypted")
+        var off = on
+        off.enabled = false
+        off.reason = "peer_unsupported"
+        XCTAssertEqual(OMEMOChatWords.title(off), "Not encrypted")
+        XCTAssertEqual(OMEMOChatWords.reason(off, name: "Lena", isOnline: true), "Not encrypted: Lena doesn’t support OMEMO")
+        var waiting = on
+        waiting.unknownLists = ["v2"]
+        let words = "End-to-end encrypted. Messages wait for Lena’s keys"
+        XCTAssertEqual(OMEMOChatWords.reason(waiting, name: "Lena", isOnline: true), words)
+        XCTAssertEqual(OMEMOChatWords.reason(waiting, name: "Lena", isOnline: false), "End-to-end encrypted", "offline every list is unknown")
+        waiting.reason = "explicit"
+        XCTAssertEqual(OMEMOChatWords.reason(waiting, name: "Lena", isOnline: true), words)
+        waiting.unknownLists = []
+        XCTAssertEqual(OMEMOChatWords.reason(waiting, name: "Lena", isOnline: true), "End-to-end encrypted, turned on by you")
+        off.unknownLists = ["v2"]
+        XCTAssertEqual(OMEMOChatWords.reason(off, name: "Lena", isOnline: true), "Not encrypted: Lena doesn’t support OMEMO")
+        var unheard = on
+        unheard.peerSupports = "unknown"
+        unheard.unknownLists = ["v2", "legacy"]
+        XCTAssertEqual(OMEMOChatWords.reason(unheard, name: "Lena", isOnline: true), "End-to-end encrypted. Fetching their keys")
+        var pending = on
+        pending.peerSupports = "unknown"
+        pending.reason = "mode_pending"
+        XCTAssertEqual(OMEMOChatWords.title(pending), "Checking encryption…")
+        XCTAssertEqual(OMEMOChatWords.reason(pending, name: "Lena", isOnline: true), "")
+    }
+
+    func testTheKeysWindowReadsTheStateAgainWhenLibtackySaysItChanged() async throws {
+        let transport = FakeTransport()
+        let unknown = Locked<JSONValue>(["v2"])
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": ["me@example.org"]
+            case "account get": ["jid": "me@example.org", "enabled": true]
+            case "omemo chat_state": ["jid": "lena@example.org", "enabled": true, "peer_supports": "yes", "reason": "default", "unknown_lists": unknown.value]
+            default: .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        let model = OMEMODevicesModel(env: env, owner: try BareJID("me@example.org"), peer: try BareJID("lena@example.org"))
+        await model.attach()
+        defer { model.detach() }
+        XCTAssertEqual(model.chatState?.waitsForKeys, true)
+        unknown.value = []
+        transport.emit("omemo", "<ChatState>", ["acc": "me@example.org", "jid": "lena@example.org"])
+        await waitUntil { await MainActor.run { model.chatState?.waitsForKeys == false } }
+        XCTAssertEqual(model.chatState?.waitsForKeys, false)
     }
 }
 

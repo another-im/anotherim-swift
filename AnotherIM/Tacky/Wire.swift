@@ -738,6 +738,13 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         content?.type == .media && !attachments.isEmpty && !attachments.contains(where: \.isSticker)
     }
 
+    /// the key of an encrypted file is in its address: libtacky never sends that in the clear (message.tcl `RowCarriesAesgcm`)
+    var carriesFileKey: Bool {
+        (attachments.map(\.url) + [body]).contains { text in
+            ["aesgcm://", "aescbc://"].contains { text.range(of: $0, options: .caseInsensitive) != nil }
+        }
+    }
+
     var call: TackyCallLog? {
         guard !retracted, let content, content.type == .call else { return nil }
         return TackyCallLog(content)

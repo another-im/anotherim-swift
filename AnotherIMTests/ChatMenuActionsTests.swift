@@ -68,6 +68,39 @@ extension ChatMenuActionsTests {
         XCTAssertNil(model.lastError, "another chat's")
     }
 
+    func testAnEncryptedFileNotSentIsNotOfferedInTheClear() async throws {
+        let (model, transport) = try await model()
+        func failed(_ content: JSONValue, forwarded: String = "", encryption: String = "omemo", reason: String = "encrypt") -> TackyMessage {
+            TackyMessage([
+                "id": "r1", "timestamp": 1, "is_outgoing": true, "server_status": "failed", "fail_reason": .string(reason),
+                "encryption": .string(encryption), "forward_author": .string(forwarded), "content": content
+            ])
+        }
+        func files(_ urls: String..., kind: String = "") -> JSONValue {
+            ["type": "media", "caption": "норма", "attachments": .array(urls.map { ["url": .string($0), "kind": .string(kind)] })]
+        }
+        let sealed = "aesgcm://up.example.org/a/norma.jpg#00", clear = "https://up.example.org/a/norma.jpg"
+        let refused = [
+            failed(files(sealed)), failed(files(sealed, sealed)), failed(files(clear, sealed)), failed(files(sealed, kind: "voice")),
+            failed(files("AESGCM://up.example.org/a#00")), failed(files("aescbc://up.example.org/a#00"), forwarded: "Ann"),
+            failed(["type": "text", "body": .string("норма: " + sealed)])
+        ]
+        for message in refused {
+            XCTAssertFalse(model.allowsPlaintextFallback(message), "\(message.attachments.map(\.url)) \(message.body)")
+            XCTAssertTrue(model.canRetry(message))
+            model.sendUnencrypted(message)
+        }
+        let text = failed(["type": "text", "body": "норма"])
+        XCTAssertTrue(model.allowsPlaintextFallback(text))
+        XCTAssertTrue(model.allowsPlaintextFallback(failed(files(clear))), "a file that went up in the clear goes")
+        XCTAssertFalse(model.allowsPlaintextFallback(failed(["type": "text", "body": "норма"], encryption: "")))
+        XCTAssertFalse(model.allowsPlaintextFallback(failed(["type": "text", "body": "норма"], reason: "upload")))
+
+        model.sendUnencrypted(text)
+        await waitUntil { !transport.calls("message", "resend").isEmpty }
+        XCTAssertEqual(transport.calls("message", "resend").count, 1, "the text alone")
+    }
+
     private func invite(_ room: String, voice: Bool = false) -> TackyMessage {
         TackyMessage(["timestamp": 1, "id": "m1", "content": [
             "type": "call_invite", "room": .string(room), "inviter": "ann@example.org", "state": "pending", "voice": .bool(voice)

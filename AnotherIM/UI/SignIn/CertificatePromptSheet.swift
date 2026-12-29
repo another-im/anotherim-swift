@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The question a refused certificate asks, over the root screen: a changed certificate's warning first, what
-/// failed and where, the certificate's fields and fingerprint to compare, then Trust (red when it changed) and
-/// Ignore for 7 days. Cancel at the leading edge leaves the question queued.
+/// failed and where, the certificate's fields and fingerprint to compare, then Trust (red when it changed) and,
+/// for one seen for the first time, Ignore for 7 days. Cancel at the leading edge leaves the question queued.
 struct CertificatePromptSheet: View {
     @EnvironmentObject private var env: AppEnvironment
     let certificate: UntrustedCertificate
@@ -28,7 +28,7 @@ struct CertificatePromptSheet: View {
                         .font(SharedStyle.Fonts.subheadline)
                         if !certificate.previousSha256.isEmpty {
                             KitValueRow(
-                                title: String(localized: "Certificates.changed.before", defaultValue: "Trusted before:"),
+                                title: certificate.previousTitle,
                                 value: certificate.previousSha256,
                                 isMonospaced: true
                             )
@@ -80,10 +80,12 @@ struct CertificatePromptSheet: View {
                     ) {
                         answer { try await env.trustPendingCertificate(certificate) }
                     }
-                    KitActionRow(title: String(localized: "Certificates.ignore", defaultValue: "Ignore for 7 days")) {
-                        answer { try await env.ignorePendingCertificate(certificate) }
+                    if certificate.canBeIgnored {
+                        KitActionRow(title: String(localized: "Certificates.ignore", defaultValue: "Ignore for 7 days")) {
+                            answer { try await env.ignorePendingCertificate(certificate) }
+                        }
+                        .disabled(busy)
                     }
-                    .disabled(busy)
                 }
             }
             .kitSheetFormBar(

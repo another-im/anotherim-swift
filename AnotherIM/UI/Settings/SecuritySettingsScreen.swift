@@ -175,11 +175,11 @@ struct AccountCertificatesSection: View {
             if model.entries.isEmpty {
                 SettingsQuietRow(text: String(localized: "Certificates.none", defaultValue: "None"))
             }
-            ForEach(model.entries, id: \.host) { entry in
+            ForEach(model.entries) { entry in
                 VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(entry.host)
                         .font(SharedStyle.Fonts.body)
-                    Text(AccountCertificatesModel.summary(entry))
+                    Text(model.summary(entry))
                         .font(SharedStyle.Fonts.caption.monospaced())
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .textSelection(.enabled)
@@ -205,7 +205,9 @@ struct AccountCertificatesSection: View {
             Task { await model.reload() }
         }
         .confirmationDialog(
-            String(localized: "Certificates.remove.title", defaultValue: "Stop trusting this certificate?"),
+            removing.map(model.isListedTwice) == true
+                ? String(localized: "Certificates.remove.title.both", defaultValue: "Stop trusting both certificates for this server?")
+                : String(localized: "Certificates.remove.title", defaultValue: "Stop trusting this certificate?"),
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             titleVisibility: .visible
         ) {

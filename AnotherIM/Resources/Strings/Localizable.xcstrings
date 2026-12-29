@@ -6486,6 +6486,28 @@
         }
       }
     },
+    "Certificates.changed.before.connection" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trusted before, for the connection:"
+          }
+        }
+      }
+    },
+    "Certificates.changed.before.files" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trusted before, for file transfers:"
+          }
+        }
+      }
+    },
     "Certificates.changed.body" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -6728,6 +6750,17 @@
         }
       }
     },
+    "Certificates.remove.title.both" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stop trusting both certificates for this server?"
+          }
+        }
+      }
+    },
     "Certificates.section" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -6801,6 +6834,28 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Trusted certificate %@"
+          }
+        }
+      }
+    },
+    "Certificates.summary.pinned.connection" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trusted certificate for the connection %@"
+          }
+        }
+      }
+    },
+    "Certificates.summary.pinned.files" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trusted certificate for file transfers %@"
           }
         }
       }

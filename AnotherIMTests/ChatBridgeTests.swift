@@ -116,6 +116,18 @@ final class ChatBridgeTests: XCTestCase {
         }
     }
 
+    func testALobbyEncryptedInAnUnknownWayHasNoPadlock() async throws {
+        let room = "7@conference.example"
+        let (chat, transport) = try await makeChat(room, isRoom: true, isHeld: true, isEligible: true)
+        await waitUntil { await MainActor.run { chat.encryptionSwitch != nil } }
+        transport.emit("chatlist", "Item", ["acc": "me@bridges.example", "jid": .string("\(room)?join"), "item": [
+            "jid": .string("\(room)?join"), "kind": "muc", "groupchat": true, "mux_room": .string(room), "mux_encryption": "unsupported"
+        ]])
+        await waitUntil { await MainActor.run { chat.encryptionSwitch == nil } }
+        XCTAssertNil(chat.encryptionSwitch)
+        chat.stop()
+    }
+
     func testTheReasonNamesTheGateway() {
         XCTAssertEqual(
             OMEMOChatWords.bridge(.telegram, at: "telegram.bridges.example"),

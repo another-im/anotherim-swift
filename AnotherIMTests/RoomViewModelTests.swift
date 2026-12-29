@@ -455,6 +455,34 @@ extension RoomViewModelTests {
         XCTAssertEqual(transport.calls("omemo", "room_status").count, reads + 1, "the status is read again either way")
     }
 
+    func testALobbysEncryptionGoesOffByTheUsersWordOnIt() async throws {
+        let (model, transport, _) = try await makeModel(omemoEnabled: true)
+        await model.start()
+        model.take(ChatEntry(["jid": "team@conf.example.org?join", "kind": "muc", "mux_lobby_choice": "required"]))
+        await model.setEncryption(false)
+        XCTAssertNil(transport.last("omemo", "set_enabled"), "libtacky refuses the switch while it waits for the word")
+        XCTAssertEqual(transport.last("mux", "lobby_choice")?.args["choice"], "clear")
+        XCTAssertEqual(transport.last("mux", "lobby_choice")?.args["room"], "team@conf.example.org")
+
+        model.take(ChatEntry(["jid": "team@conf.example.org?join", "kind": "muc", "mux_lobby_choice": "ask"]))
+        await model.setEncryption(false)
+        XCTAssertEqual(transport.calls("mux", "lobby_choice").count, 1, "the switch answers the question")
+        XCTAssertEqual(transport.last("omemo", "set_enabled")?.args["value"].boolValue, false)
+        await model.chooseLobby("encrypt")
+        XCTAssertEqual(transport.last("mux", "lobby_choice")?.args["choice"], "encrypt")
+        XCTAssertNil(model.lastError)
+    }
+
+    func testOnlyARefusedClearOfALobbyIsSaid() async throws {
+        let (model, _, _) = try await makeModel(refuse: ["mux.lobby_choice": "there is nothing to choose"])
+        await model.start()
+        await model.chooseLobby("dismiss")
+        await model.chooseLobby("encrypt")
+        XCTAssertNil(model.lastError, "we go on encrypting")
+        await model.chooseLobby("clear")
+        XCTAssertNotNil(model.lastError)
+    }
+
     func testNotificationModeIsTheRowsLevel() async throws {
         // BUG_89_room_unmute_keeps_muted: Group info said "All messages" from the
         // bookmark while the row stayed muted; it now shows and sets the row's.

@@ -164,6 +164,7 @@ final class ChatSelectionTests: XCTestCase {
         for error in [held, "an encrypted file is not sent without encryption", "an encrypted album is not sent without encryption"] {
             XCTAssertEqual(said(failed(error, url: "aesgcm://files.x/norma.pdf#00")), file, "an encrypted file never goes in the clear")
         }
+        XCTAssertEqual(ChatFailedLine.reason(failed(held), isOpenRoom: true, isHeldByLobby: true), file, "a lobby's menu has no way to the clear")
         XCTAssertEqual(said(failed(held), canEncrypt: true), "Could not encrypt", "members only again: plain, with Retry")
         let inClear = "an encrypted file is not sent without encryption"
         XCTAssertEqual(said(failed(inClear, url: "aesgcm://files.x/norma.pdf#00"), canEncrypt: true), inClear, "any other chat: as before")

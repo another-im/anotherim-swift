@@ -177,6 +177,7 @@ struct ChatRowMarks {
     private var isBlocked = false
     /// false in a group that is open or anonymous, or has not said yet
     private var canEncrypt = true
+    private var isHeldByLobby = false
     /// the rows a correction made unread again that this visit has shown, by row id (ChatViewModel `sawEdited`)
     private var seenEdited: Set<String> = []
 
@@ -228,9 +229,10 @@ struct ChatRowMarks {
         mark()
     }
 
-    mutating func set(canEncrypt: Bool) {
-        guard canEncrypt != self.canEncrypt else { return }
+    mutating func set(canEncrypt: Bool, isHeldByLobby: Bool) {
+        guard canEncrypt != self.canEncrypt || isHeldByLobby != self.isHeldByLobby else { return }
         self.canEncrypt = canEncrypt
+        self.isHeldByLobby = isHeldByLobby
         mark()
     }
 
@@ -243,7 +245,7 @@ struct ChatRowMarks {
     private mutating func mark() {
         rows = Self.apply(
             to: items, pinned: pinned, picked: picked, readers: counting ? readers : nil, searchMark: searchMark, hiding: hiding,
-            seenEdited: seenEdited, isBlocked: isBlocked, canEncrypt: canEncrypt
+            seenEdited: seenEdited, isBlocked: isBlocked, canEncrypt: canEncrypt, isHeldByLobby: isHeldByLobby
         )
         pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
     }
@@ -257,7 +259,8 @@ struct ChatRowMarks {
         hiding: ChatHidingMark? = nil,
         seenEdited: Set<String> = [],
         isBlocked: Bool = false,
-        canEncrypt: Bool = true
+        canEncrypt: Bool = true,
+        isHeldByLobby: Bool = false
     ) -> [ChatScreenItem] {
         let hiding = hiding?.keys.isEmpty == false ? hiding : nil
         guard isBlocked || !canEncrypt || !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil || hiding != nil || !seenEdited.isEmpty else {
@@ -275,6 +278,7 @@ struct ChatRowMarks {
             config.staysEdited = !message.unreadAgain && seenEdited.contains(message.rowID)
             config.isRefusedByBlock = isBlocked && message.isRefusedByBlock
             config.isRefusedByOpenRoom = !canEncrypt && message.isRefusedByOpenRoom
+            config.isHeldByLobby = isHeldByLobby && config.isRefusedByOpenRoom
             if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable

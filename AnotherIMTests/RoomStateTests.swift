@@ -249,6 +249,47 @@ final class RoomStateTests: XCTestCase {
         XCTAssertNil(switchedOff.encryptionLost, "private again: it can be switched on")
     }
 
+    func testALobbyThatWaitsForTheUsersWordIsHeld() {
+        func row(_ choice: String) -> ChatEntry {
+            ChatEntry(["jid": .string("\(roomJID)?join"), "kind": "muc", "groupchat": true, "mux_encryption": "none", "mux_lobby_choice": .string(choice)])
+        }
+        var told = status(enabled: true, eligible: false, reasons: ["anonymous"])
+        told.channel = true
+        for rowFirst in [true, false] {
+            var state = joined()
+            if rowFirst { XCTAssertTrue(state.apply(entry: row("required"))) }
+            state.apply(.omemoStatus(room: roomJID, status: told))
+            if !rowFirst {
+                XCTAssertEqual(state.omemo?.isHeld, false, "a channel libtacky keeps encrypted")
+                XCTAssertTrue(state.apply(entry: row("required")))
+            }
+            XCTAssertEqual(state.omemo?.isHeld, true)
+            XCTAssertEqual(state.omemoStatus, told, "what libtacky said is kept")
+            XCTAssertTrue(state.waitsForLobbyChoice)
+            XCTAssertTrue(OMEMOChatWords.turnOffMessage(state.omemo, waitsForLobbyChoice: true).contains("Waiting messages"))
+            XCTAssertEqual(RoomPresentation.banner(state), .encryptionHeld)
+            XCTAssertEqual(RoomEncryptionScreen.title(state.omemo), RoomPresentation.heldLine)
+            XCTAssertFalse(state.apply(entry: row("required")), "nothing new")
+
+            XCTAssertTrue(state.apply(entry: row("")))
+            state.apply(.omemoStatus(room: roomJID, status: status(enabled: false, eligible: false, reasons: ["anonymous"])))
+            XCTAssertEqual(state.omemo?.isHeld, false)
+            XCTAssertFalse(state.waitsForLobbyChoice)
+            XCTAssertEqual(RoomPresentation.banner(state), .encryptionLost(reasons: ["anonymous"]))
+        }
+        var plain = joined()
+        plain.apply(.omemoStatus(room: roomJID, status: status(enabled: true, eligible: false, reasons: ["anonymous"])))
+        XCTAssertEqual(plain.omemo?.isHeld, true)
+        XCTAssertFalse(plain.waitsForLobbyChoice, "a plain group: nothing waits, what is written fails")
+        XCTAssertFalse(OMEMOChatWords.turnOffMessage(plain.omemo).contains("Waiting messages"))
+        var asked = joined()
+        asked.apply(.omemoStatus(room: roomJID, status: status(enabled: true, eligible: true)))
+        XCTAssertTrue(asked.apply(entry: row("ask")))
+        XCTAssertEqual(asked.lobbyChoice, "ask")
+        XCTAssertEqual(asked.omemo?.isHeld, false, "we go on encrypting")
+        XCTAssertNil(RoomPresentation.banner(asked))
+    }
+
     func testUnreachableMembersMergeIntoTheStatus() {
         var state = joined()
         let blocked = [TackyTypes.OmemoUnreachableMember(jid: "b@x", reason: "no_devices")]

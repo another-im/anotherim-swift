@@ -26,7 +26,7 @@ struct EncryptionPage: View {
 
 extension View {
     /// encryption goes off only once confirmed, from the padlock and from a group's keys page
-    func encryptionOffDialog(isPresented: Binding<Bool>, room: TackyTypes.OmemoRoomStatus?, turnOff: @escaping () -> Void) -> some View {
+    func encryptionOffDialog(isPresented: Binding<Bool>, room: RoomState?, turnOff: @escaping () -> Void) -> some View {
         confirmationDialog(
             String(localized: "Chat.lock.off.title", defaultValue: "Disable encryption?"),
             isPresented: isPresented,
@@ -34,7 +34,7 @@ extension View {
         ) {
             Button(OMEMOChatWords.turnOff, role: .destructive, action: turnOff)
         } message: {
-            Text(OMEMOChatWords.turnOffMessage(room))
+            Text(OMEMOChatWords.turnOffMessage(room?.omemo, waitsForLobbyChoice: room?.waitsForLobbyChoice == true))
         }
     }
 }

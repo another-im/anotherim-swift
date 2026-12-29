@@ -163,7 +163,7 @@ private extension ChatMessageRow {
                         .modifier(ChatBubbleHold(isEnabled: !isSelecting, trailing: isOwn, entries: { menuEntries }, lifted: { bubble }))
                 }
                 if isOwn && message.isFailed && !message.retracted {
-                    ChatFailedLine(message: message, isBlocked: config.isRefusedByBlock, isOpenRoom: config.isRefusedByOpenRoom, canRetry: canRetry, onRetry: onRetry, onUnblock: onUnblock)
+                    ChatFailedLine(message: message, isBlocked: config.isRefusedByBlock, isOpenRoom: config.isRefusedByOpenRoom, isHeldByLobby: config.isHeldByLobby, canRetry: canRetry, onRetry: onRetry, onUnblock: onUnblock)
                 }
             }
         }

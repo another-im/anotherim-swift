@@ -370,7 +370,7 @@ final class ChatViewModel: ObservableObject {
         // what they draw of it (`RoomChatFace`) redraws them, never the rows
         // (§0), and an occupant's presence -- the members page's -- nothing.
         // Compared once the change is made, on the next turn.
-        marks.set(canEncrypt: canEncrypt)
+        marks.set(canEncrypt: canEncrypt, isHeldByLobby: isHeldByLobby)
         roomChange = room.map { room in
             room.objectWillChange
                 .receive(on: DispatchQueue.main)
@@ -380,7 +380,7 @@ final class ChatViewModel: ObservableObject {
                 .dropFirst()
                 .sink { [weak self] _ in
                     guard let self else { return }
-                    marks.set(canEncrypt: canEncrypt)
+                    marks.set(canEncrypt: canEncrypt, isHeldByLobby: isHeldByLobby)
                     objectWillChange.send()
                 }
         }
@@ -550,7 +550,8 @@ final class ChatViewModel: ObservableObject {
     /// The composer padlock's state, `nil` until known or where OMEMO is not offered.
     var encryptionSwitch: Bool? {
         if let room {
-            guard let status = room.state.omemo, status.eligible || status.isHeld else { return nil }
+            // `unsupported`: encrypted in a way this app does not know, nothing can be sent
+            guard let status = room.state.omemo, status.eligible || status.isHeld, entry?.muxEncryption != "unsupported" else { return nil }
             return status.enabled
         }
         return supportsOMEMO && isBridged == false ? omemoEnabled : nil
@@ -2538,6 +2539,10 @@ final class ChatViewModel: ObservableObject {
         room.map { $0.state.omemo?.eligible == true } ?? true
     }
 
+    private var isHeldByLobby: Bool {
+        room?.state.waitsForLobbyChoice == true
+    }
+
     func canReply(_ message: TackyMessage) -> Bool {
         canSend && !message.retracted && message.call == nil
     }
@@ -3001,6 +3006,7 @@ final class ChatViewModel: ObservableObject {
     /// gives it, its presence and the name it carries with it.
     private func takeRow(_ row: ChatEntry) {
         applyEntry(row)
+        room?.take(row)
         if !isGroupChat { peerPresence.apply(row) }
         if !isGroupChat, !isSelfChat, let name = normalized(row.name), peerDisplayName != name { peerDisplayName = name }
     }

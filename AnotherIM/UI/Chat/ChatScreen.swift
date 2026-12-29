@@ -33,6 +33,7 @@ struct ChatScreen: View {
     @State private var inputHeight: CGFloat = 0
     /// The padlock's "Not encrypted" picked: asked before it is put in force.
     @State private var confirmingEncryptionOff = false
+    @State private var asksLobbyChoice = false
     /// the bar with its strips, the list's top inset
     @State private var barHeight: CGFloat = 0
     @State private var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
@@ -317,6 +318,22 @@ private extension ChatScreen {
                     })
                 }
             }
+            .onChange(of: isOnTop && viewModel.room?.state.lobbyChoice == "ask", initial: true) { _, asks in
+                guard asks, let room = viewModel.room else { return }
+                asksLobbyChoice = true
+                // once: closing the app on the question asks nothing again
+                Task { await room.chooseLobby("dismiss") }
+            }
+            .alert(String(localized: "Muc2.lobbyChoice.title", defaultValue: "Keep encrypting your messages?"), isPresented: $asksLobbyChoice) {
+                Button(String(localized: "Muc2.lobbyChoice.encrypt", defaultValue: "Keep encrypting"), role: .cancel) {
+                    Task { await viewModel.room?.chooseLobby("encrypt") }
+                }
+                Button(String(localized: "Muc2.lobbyChoice.clear", defaultValue: "Write unencrypted"), role: .destructive) {
+                    Task { await viewModel.room?.chooseLobby("clear") }
+                }
+            } message: {
+                Text(String(localized: "Muc2.lobbyChoice.text", defaultValue: "Not everyone here encrypts"))
+            }
             .reportSheet($reportRequest)
             .blockQuestion($blockQuestion)
             .alert(
@@ -369,7 +386,7 @@ private extension ChatScreen {
                 canEdit: viewModel.canEdit(message),
                 canRetract: viewModel.canRetract(message),
                 canForward: viewModel.canForward(message),
-                allowsPlaintextFallback: viewModel.allowsPlaintextFallback(message) && Self.offersPlaintextFallback(viewModel.room?.state.omemo),
+                allowsPlaintextFallback: viewModel.allowsPlaintextFallback(message) && Self.offersPlaintextFallback(viewModel.room?.state.omemoStatus),
                 replyAuthor: viewModel.replyAuthorName(for: message),
                 onRetry: {
                     viewModel.retry(message)
@@ -663,7 +680,7 @@ private extension ChatScreen {
                 .kitHoldMenu { encryptionChoice }
                 .accessibilityHint(String(localized: "Chat.lock.hint", defaultValue: "Opens the OMEMO keys; hold to choose the encryption"))
                 .accessibilityIdentifier("chat.header.lock")
-                .encryptionOffDialog(isPresented: $confirmingEncryptionOff, room: viewModel.room?.state.omemo) {
+                .encryptionOffDialog(isPresented: $confirmingEncryptionOff, room: viewModel.room?.state) {
                     if viewModel.encryptionSwitch == true { viewModel.toggleEncryption() }
                 }
             }

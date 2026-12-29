@@ -249,6 +249,9 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let muxEncryption: String
     /// What a client needs to use the channel (`requires`, feature vars).
     let requires: [String]
+    /// A lobby in the clear where we encrypted before: `ask`, we go on and the user may be asked once; `required`, what
+    /// is written waits for their word; "" when there is nothing to ask (`mux_lobby_choice`).
+    let muxLobbyChoice: String
     let raw: JSONValue
     /// Which reading of the wire this is: a copy of the same one has the
     /// same, and every field is a `let`, so equal revisions are equal rows
@@ -297,6 +300,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         muc2Kind = value["mux_kind"].stringValue
         muxEncryption = value["mux_encryption"].stringValue
         requires = value["requires"].arrayValue.map(\.stringValue)
+        muxLobbyChoice = value["mux_lobby_choice"].stringValue
         raw = value
     }
 

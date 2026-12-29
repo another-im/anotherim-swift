@@ -30,6 +30,8 @@ struct Muc2JoinSheet: View {
     @State private var template = "private-group"
     @State private var joinModel = "invite"
     @State private var isPublic = false
+    @State private var isEncrypted = true
+    @State private var otherwise: Muc2MadeOtherwise?
 
     private var parsed: (room: String, token: String)? {
         Muc2Rules.tokenOfLink(link)
@@ -60,6 +62,15 @@ struct Muc2JoinSheet: View {
                 }
             }
         )
+        .alert(otherwise?.localizedDescription ?? "", isPresented: Binding(get: { otherwise != nil }, set: { if !$0 { otherwise = nil } }), presenting: otherwise) { made in
+            Button(String(localized: "Kit.close", defaultValue: "Close"), role: .cancel) { dismiss() }
+            if case .room(let room, _) = made, let owner {
+                Button(String(localized: "Muc2.made.open", defaultValue: "Open")) {
+                    dismiss()
+                    onJoined(owner, room)
+                }
+            }
+        }
         .task { await load() }
         .onChange(of: link) { _, _ in readPreview() }
         .onChange(of: owner) { _, _ in pickService() }
@@ -179,6 +190,13 @@ struct Muc2JoinSheet: View {
                     )
                     KitToggleRow(title: String(localized: "Muc2.create.public", defaultValue: "Listed publicly"), isOn: $isPublic)
                 }
+                if isEncryptable {
+                    KitSection(note: isEncrypted
+                        ? String(localized: "Muc2.create.encryption.on", defaultValue: "End-to-end encrypted; members see each other’s addresses")
+                        : String(localized: "Muc2.create.encryption.off", defaultValue: "The server and everyone let in can read it. Can’t be changed later")) {
+                        KitToggleRow(title: String(localized: "Muc2.create.encryption", defaultValue: "Encryption"), isOn: $isEncrypted)
+                    }
+                }
             }
         } else {
             Section {
@@ -186,6 +204,11 @@ struct Muc2JoinSheet: View {
                     .frame(maxWidth: .infinity)
             }
         }
+    }
+
+    private var isEncryptable: Bool {
+        let policy = owner.flatMap { store.creatable($0) }?.first { $0.jid == service }?.policy
+        return Muc2Rules.isLobbyEncryptable(policy, template: template, joinModel: joinModel, isPublic: isPublic)
     }
 
     private static func serviceTitle(_ service: TackyTypes.MuxService) -> String {
@@ -261,10 +284,13 @@ struct Muc2JoinSheet: View {
                 let room = try await store.create(
                     owner, service: service, name: name.trimmingCharacters(in: .whitespacesAndNewlines),
                     description: description.trimmingCharacters(in: .whitespacesAndNewlines),
-                    isPublic: isPublic, joinModel: joinModel, template: template
+                    isPublic: isPublic, joinModel: joinModel, template: template,
+                    encryption: isEncryptable ? (isEncrypted ? "omemo" : "none") : nil
                 )
                 dismiss()
                 onJoined(owner, room)
+            } catch let made as Muc2MadeOtherwise {
+                otherwise = made
             } catch {
                 self.error = ErrorText.message(error)
             }

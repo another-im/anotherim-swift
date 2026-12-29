@@ -19947,6 +19947,39 @@
         }
       }
     },
+    "Muc2.create.encryption" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encryption"
+          }
+        }
+      }
+    },
+    "Muc2.create.encryption.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server and everyone let in can read it. Can’t be changed later"
+          }
+        }
+      }
+    },
+    "Muc2.create.encryption.on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-end encrypted; members see each other’s addresses"
+          }
+        }
+      }
+    },
     "Muc2.create.noService" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20471,6 +20504,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Room page"
+          }
+        }
+      }
+    },
+    "Muc2.made.channel.encrypted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The channel was made, but it is encrypted"
+          }
+        }
+      }
+    },
+    "Muc2.made.channel.unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The channel was made, but the server didn’t say whether it is encrypted"
+          }
+        }
+      }
+    },
+    "Muc2.made.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "Muc2.made.room.clear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The room was made, but it is not encrypted"
+          }
+        }
+      }
+    },
+    "Muc2.made.room.encrypted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The room was made, but it is encrypted"
+          }
+        }
+      }
+    },
+    "Muc2.made.room.unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The room was made, but the server didn’t say whether it is encrypted"
           }
         }
       }

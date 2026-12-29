@@ -116,6 +116,44 @@ enum Muc2Rules {
     static func isKnock(condition: String, app: String) -> Bool {
         condition == "registration-required" && app == "approval-required"
     }
+
+    // MARK: - Encryption asked for
+
+    /// On a service: its text channels can be made without encryption (mux-0 §6.3).
+    static let clearFeature = "https://ns.another.im/mux/clear/0"
+
+    /// Whether a new room's encryption is asked for: a private group or a team, kept to those let in, on a service
+    /// that can encrypt its lobby (`lobbyEncryptable`).
+    static func isLobbyEncryptable(_ policy: TackyTypes.MuxPolicy?, template: String, joinModel: String, isPublic: Bool) -> Bool {
+        policy?.encryptedLobby == true && ["private-group", "team"].contains(template) && joinModel != "open" && !isPublic
+    }
+
+    /// What was made where the service made another mode than asked for: libtacky refuses with
+    /// `mode_mismatch\n<jid>\n<encryption>`, and the room or the channel exists (`modeMismatch`).
+    static func madeOtherwise(_ error: any Error) -> (jid: String, encryption: String)? {
+        let lines = ErrorText.message(error).components(separatedBy: "\n")
+        guard lines.count >= 3, lines[0].hasSuffix("mode_mismatch") else { return nil }
+        return (RoomAddress.room(lines[1]), lines[2])
+    }
+}
+
+/// A room or a channel made, but not with the encryption asked for (`omemo` or `none`; else nobody could say).
+enum Muc2MadeOtherwise: LocalizedError, Equatable {
+    case room(String, encryption: String)
+    case channel(encryption: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .room(_, "omemo"): String(localized: "Muc2.made.room.encrypted", defaultValue: "The room was made, but it is encrypted")
+        case .room(_, "none"): String(localized: "Muc2.made.room.clear", defaultValue: "The room was made, but it is not encrypted")
+        case .room: String(localized: "Muc2.made.room.unknown", defaultValue: "The room was made, but the server didn’t say whether it is encrypted")
+
+        case .channel("omemo"), .channel("megolm"):
+            String(localized: "Muc2.made.channel.encrypted", defaultValue: "The channel was made, but it is encrypted")
+
+        case .channel: String(localized: "Muc2.made.channel.unknown", defaultValue: "The channel was made, but the server didn’t say whether it is encrypted")
+        }
+    }
 }
 
 // MARK: - The chat list's grouping

@@ -120,9 +120,9 @@ struct Muc2RoomScreen: View {
     private func sheetBody(_ sheet: Sheet) -> some View {
         switch sheet {
         case .newChannel:
-            Muc2NewChannelSheet { name, kind, category in
-                try await store.createChannel(owner, room: room, name: name, kind: kind, category: category)
-            }
+            Muc2NewChannelSheet(offersClear: { await store.makesClearChannels(owner, room: room) }, create: { name, kind, category, isClear in
+                try await store.createChannel(owner, room: room, name: name, kind: kind, category: category, isClear: isClear)
+            })
 
         case .invite:
             Muc2InviteForm(store: store, owner: owner, room: room)
@@ -376,14 +376,19 @@ private extension Muc2RoomScreen {
 
 // MARK: - New channel
 
-/// A channel made from its name, text or voice, under an optional heading.
+/// A channel made from its name, text or voice, under an optional heading; a text one without encryption where the
+/// service makes such channels.
 struct Muc2NewChannelSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let create: (String, String, String) async throws -> String
+    let offersClear: () async -> Bool
+    let create: (String, String, String, Bool) async throws -> String
 
     @State private var name = ""
     @State private var kind = "text"
     @State private var category = ""
+    @State private var mayBeClear = false
+    @State private var isEncrypted = true
+    @State private var otherwise: Muc2MadeOtherwise?
     @State private var isWorking = false
     @State private var error: String?
 
@@ -406,16 +411,33 @@ struct Muc2NewChannelSheet: View {
                     .pickerStyle(.segmented)
                     TextField(String(localized: "Muc2.channel.category", defaultValue: "Category (optional)"), text: $category)
                 }
+                if mayBeClear, kind == "text" {
+                    KitSection(note: isEncrypted
+                        ? nil
+                        : String(localized: "Muc2.create.encryption.off", defaultValue: "The server and everyone let in can read it. Can’t be changed later")) {
+                        KitToggleRow(title: String(localized: "Muc2.create.encryption", defaultValue: "Encryption"), isOn: $isEncrypted)
+                    }
+                }
             }
         )
+        .alert(otherwise?.localizedDescription ?? "", isPresented: Binding(get: { otherwise != nil }, set: { if !$0 { otherwise = nil } })) {
+            Button(String(localized: "Kit.close", defaultValue: "Close"), role: .cancel) { dismiss() }
+        }
+        .task { mayBeClear = await offersClear() }
+        .onChange(of: kind) { if kind == "voice" { isEncrypted = true } }
     }
 
     private func submit() {
         isWorking = true
         Task {
             do {
-                _ = try await create(name.trimmingCharacters(in: .whitespacesAndNewlines), kind, category.trimmingCharacters(in: .whitespacesAndNewlines))
+                _ = try await create(
+                    name.trimmingCharacters(in: .whitespacesAndNewlines), kind,
+                    category.trimmingCharacters(in: .whitespacesAndNewlines), !isEncrypted
+                )
                 dismiss()
+            } catch let made as Muc2MadeOtherwise {
+                otherwise = made
             } catch {
                 self.error = ErrorText.message(error)
             }

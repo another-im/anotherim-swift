@@ -219,13 +219,25 @@ final class Muc2Store: ObservableObject {
 
     // MARK: - The verbs
 
-    /// Make a room; its JID, or throws with the service's words.
-    func create(_ owner: BareJID, service: String, name: String, description: String, isPublic: Bool, joinModel: String, template: String) async throws -> String {
+    /// Make a room; its JID, or throws with the service's words, `Muc2MadeOtherwise` when it was made, but not with
+    /// the encryption asked for.
+    func create(
+        _ owner: BareJID, service: String, name: String, description: String,
+        isPublic: Bool, joinModel: String, template: String, encryption: String? = nil
+    ) async throws -> String {
         guard let api else { throw XMPPError.notRunning }
-        let created = try await api.muc2Create(
-            owner.rawValue, service: service, name: name, description: description,
-            isPublic: isPublic, joinModel: joinModel, template: template
-        )
+        var otherwise: Muc2MadeOtherwise?
+        let created: TackyTypes.MuxCreated
+        do {
+            created = try await api.muc2Create(
+                owner.rawValue, service: service, name: name, description: description,
+                isPublic: isPublic, joinModel: joinModel, template: template, encryption: encryption
+            )
+        } catch {
+            guard let made = Muc2Rules.madeOtherwise(error), !made.jid.isEmpty else { throw error }
+            otherwise = .room(made.jid, encryption: made.encryption)
+            created = TackyTypes.MuxCreated(channels: [], room: made.jid)
+        }
         let room = RoomAddress.room(created.room)
         guard !room.isEmpty else { throw TackyError.badReply("no room") }
         accounts[owner, default: Account()].channels[room] = created.channels
@@ -235,6 +247,7 @@ final class Muc2Store: ObservableObject {
         await refreshChannels(owner, room)
         // The creator is its owner and a member: its lobby joins as any room.
         await api.bookmarksJoin(owner.rawValue, jid: room)
+        if let otherwise { throw otherwise }
         return room
     }
 
@@ -313,20 +326,6 @@ final class Muc2Store: ObservableObject {
         return nil
     }
 
-    /// Make a channel; its JID, or throws with the room's words. Its address
-    /// is made from its name.
-    func createChannel(_ owner: BareJID, room: String, name: String, kind: String, category: String = "") async throws -> String {
-        guard let api else { throw XMPPError.notRunning }
-        let slug = Muc2Rules.slug(of: name)
-        let made = try await api.muc2CreateChannel(
-            owner.rawValue, room: RoomAddress.room(room),
-            slug: slug.isEmpty ? "c\(Int(Date().timeIntervalSince1970))" : slug,
-            name: name, kind: kind, category: category
-        )
-        await refreshChannels(owner, room)
-        return RoomAddress.room(made.channels.first?.jid ?? "")
-    }
-
     /// A text channel's chat: joined through its bookmark first when it is not.
     func openChannel(_ owner: BareJID, channel: String) async {
         guard let api else { return }
@@ -382,6 +381,40 @@ final class Muc2Store: ObservableObject {
     func preview(_ owner: BareJID, room: String, token: String) async throws -> TackyTypes.MuxPreview {
         guard let api else { throw XMPPError.notRunning }
         return try await api.muc2Preview(owner.rawValue, room: RoomAddress.room(room), token: token)
+    }
+}
+
+// MARK: - A new channel
+
+extension Muc2Store {
+    /// Make a channel; its JID, or throws with the room's words, `Muc2MadeOtherwise` when it was made, but not as
+    /// asked. Its address is made from its name. `isClear`: a text channel without encryption, for good.
+    func createChannel(
+        _ owner: BareJID, room: String, name: String, kind: String, category: String = "", isClear: Bool = false
+    ) async throws -> String {
+        guard let api else { throw XMPPError.notRunning }
+        let slug = Muc2Rules.slug(of: name)
+        do {
+            let made = try await api.muc2CreateChannel(
+                owner.rawValue, room: RoomAddress.room(room),
+                slug: slug.isEmpty ? "c\(Int(Date().timeIntervalSince1970))" : slug,
+                name: name, kind: kind, category: category, encryption: isClear ? "none" : nil
+            )
+            await refreshChannels(owner, room)
+            return RoomAddress.room(made.channels.first?.jid ?? "")
+        } catch {
+            guard let made = Muc2Rules.madeOtherwise(error) else { throw error }
+            await refreshChannels(owner, room)
+            // the list may know what a channel that did not say is held as
+            let listed = made.encryption == "unknown" ? channel(owner, room: room, jid: made.jid)?.encryption : nil
+            throw Muc2MadeOtherwise.channel(encryption: listed ?? made.encryption)
+        }
+    }
+
+    /// Whether a text channel of `room` may be made without encryption: its service says so.
+    func makesClearChannels(_ owner: BareJID, room: String) async -> Bool {
+        let service = JIDText.domain(RoomAddress.room(room))
+        return (try? await api?.discoInfo(owner.rawValue, jid: service))?.features.contains(Muc2Rules.clearFeature) == true
     }
 }
 

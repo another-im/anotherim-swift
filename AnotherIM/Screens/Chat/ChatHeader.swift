@@ -68,6 +68,8 @@ enum ChatHeaderPadlock: Equatable {
     case encrypted
     case review
     case noDevices
+    /// a group that was encrypted and can no longer be: nothing is sent (`OmemoRoomStatus.isHeld`)
+    case held
     case off
 
     /// A 1:1's, from the line under the header; none while it loads, through a bridge or where OMEMO is not offered.
@@ -82,15 +84,15 @@ enum ChatHeaderPadlock: Equatable {
     }
 
     /// A room's, from its switch (`ChatViewModel.encryptionSwitch`); none where the room cannot use OMEMO.
-    init?(roomSwitch: Bool?) {
+    init?(roomSwitch: Bool?, isHeld: Bool = false) {
         guard let roomSwitch else { return nil }
-        self = roomSwitch ? .encrypted : .off
+        self = isHeld ? .held : roomSwitch ? .encrypted : .off
     }
 
     var systemImage: String {
         switch self {
         case .encrypted: "lock.fill"
-        case .review: "lock.trianglebadge.exclamationmark"
+        case .review, .held: "lock.trianglebadge.exclamationmark"
         case .noDevices: "lock.slash"
         case .off: "lock.open"
         }
@@ -100,7 +102,7 @@ enum ChatHeaderPadlock: Equatable {
     var tint: Color? {
         switch self {
         case .encrypted: nil
-        case .review, .noDevices: SharedStyle.Colors.Status.orange
+        case .review, .noDevices, .held: SharedStyle.Colors.Status.orange
         case .off: SharedStyle.Colors.Status.notEncrypted
         }
     }
@@ -110,6 +112,7 @@ enum ChatHeaderPadlock: Equatable {
         case .encrypted: String(localized: .omemoPolicyEncrypted)
         case .review: String(localized: .omemoSyncKeysReview)
         case .noDevices: String(localized: .omemoSyncNoDevices)
+        case .held: RoomPresentation.heldLine
         case .off: String(localized: .omemoPolicyDisabledThis)
         }
     }

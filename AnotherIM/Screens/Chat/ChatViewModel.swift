@@ -370,6 +370,7 @@ final class ChatViewModel: ObservableObject {
         // what they draw of it (`RoomChatFace`) redraws them, never the rows
         // (§0), and an occupant's presence -- the members page's -- nothing.
         // Compared once the change is made, on the next turn.
+        marks.set(canEncrypt: canEncrypt)
         roomChange = room.map { room in
             room.objectWillChange
                 .receive(on: DispatchQueue.main)
@@ -377,7 +378,11 @@ final class ChatViewModel: ObservableObject {
                 .prepend(room.chatFace)
                 .removeDuplicates()
                 .dropFirst()
-                .sink { [weak self] _ in self?.objectWillChange.send() }
+                .sink { [weak self] _ in
+                    guard let self else { return }
+                    marks.set(canEncrypt: canEncrypt)
+                    objectWillChange.send()
+                }
         }
         // The pins and the selection mark the rows: the page draws them again. The search takes the bars only
         // as it opens or closes; its field, its panel and its steps watch it themselves, so a typed letter
@@ -545,7 +550,7 @@ final class ChatViewModel: ObservableObject {
     /// The composer padlock's state, `nil` until known or where OMEMO is not offered.
     var encryptionSwitch: Bool? {
         if let room {
-            guard let status = room.state.omemo, status.eligible else { return nil }
+            guard let status = room.state.omemo, status.eligible || status.isHeld else { return nil }
             return status.enabled
         }
         return supportsOMEMO && isBridged == false ? omemoEnabled : nil
@@ -2512,6 +2517,12 @@ final class ChatViewModel: ObservableObject {
 
     func canRetry(_ message: TackyMessage) -> Bool {
         message.isOutgoing && message.isFailed && !message.retracted && !isBlocked && (secret == nil || canSend)
+            && (canEncrypt || !message.isRefusedByOpenRoom)
+    }
+
+    /// a group once open or anonymous can be made members only again: what it refused then goes with Retry
+    private var canEncrypt: Bool {
+        room.map { $0.state.omemo?.eligible == true } ?? true
     }
 
     func canReply(_ message: TackyMessage) -> Bool {

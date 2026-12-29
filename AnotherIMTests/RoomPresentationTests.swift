@@ -95,6 +95,12 @@ final class RoomPresentationTests: XCTestCase {
         state.apply(.omemoStatus(room: roomJID, status: status(enabled: false, eligible: false, reasons: ["anonymous"])))
         XCTAssertEqual(RoomPresentation.banner(state), .encryptionLost(reasons: ["anonymous"]))
         state.apply(.omemoStatus(room: roomJID, status: status(unreachable: [TackyTypes.OmemoUnreachableMember(jid: "b@x", reason: "no_devices")])))
+        let unreachable = [TackyTypes.OmemoUnreachableMember(jid: "b@x", reason: "no_devices")]
+        var held = state
+        held.apply(.omemoStatus(room: roomJID, status: status(eligible: false, reasons: ["not_members_only"], unreachable: unreachable)))
+        XCTAssertEqual(RoomPresentation.banner(held), .encryptionHeld, "above the members the last send left out")
+        held.apply(.omemoStatus(room: roomJID, status: status(enabled: false, eligible: false, reasons: ["not_members_only"])))
+        XCTAssertEqual(RoomPresentation.banner(held), .encryptionLost(reasons: ["not_members_only"]), "switched off")
         if case .notSent(let members)? = RoomPresentation.banner(state) { XCTAssertEqual(members.map(\.jid), ["b@x"]) } else { XCTFail("expected a notSent banner, got \(String(describing: RoomPresentation.banner(state)))") }
         state.apply(.error(room: roomJID, text: "forbidden"))
         if case .notSent? = RoomPresentation.banner(state) {} else { XCTFail("a refusal while we are in is a toast, not the join banner") }
@@ -142,6 +148,22 @@ final class RoomPresentationTests: XCTestCase {
     func testARoomThatHasNotSaidWhatItIsIsNotCalledEncrypted() {
         XCTAssertEqual(RoomEncryptionScreen.title(status(eligible: false, reasons: ["unknown"])), "Checking encryption…")
         XCTAssertEqual(RoomEncryptionScreen.title(status()), "Encrypted with OMEMO")
+    }
+
+    func testAGroupThatCanNoLongerBeEncryptedSaysNothingIsSent() {
+        let held = status(eligible: false, reasons: ["not_members_only"])
+        XCTAssertTrue(held.isHeld)
+        XCTAssertEqual(RoomPresentation.encryptionIndicator(held), .held(reasons: ["not_members_only"]))
+        XCTAssertEqual(RoomEncryptionScreen.title(held), "This group can no longer be encrypted, so nothing is sent")
+        XCTAssertEqual(RoomPresentation.encryptionSummary(held), "Anyone may join, so the readers are not known")
+        XCTAssertTrue(OMEMOChatWords.turnOffMessage(held).contains("can’t be turned back on"))
+        XCTAssertTrue(OMEMOChatWords.turnOffMessage(status()).contains("turn encryption back on"))
+
+        var channel = held
+        channel.channel = true
+        for other in [channel, status(), status(eligible: false, reasons: ["unknown"]), status(enabled: false, eligible: false, reasons: ["anonymous"])] {
+            XCTAssertFalse(other.isHeld)
+        }
     }
 
     func testEncryptionSummaryNamesTheCountAndTheReasons() {

@@ -7806,6 +7806,28 @@
         }
       }
     },
+    "Chat.message.failed.roomHeld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: this group can no longer be encrypted. Hold to send without encryption"
+          }
+        }
+      }
+    },
+    "Chat.message.failed.roomHeld.file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: this group can no longer be encrypted. Disable encryption and send it again"
+          }
+        }
+      }
+    },
     "Chat.message.failed.tooLarge" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14100,6 +14122,28 @@
         }
       }
     },
+    "Rooms.omemo.held" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This group can no longer be encrypted, so nothing is sent"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.held.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can disable encryption and write without it"
+          }
+        }
+      }
+    },
     "Rooms.omemo.list.none" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -16794,6 +16838,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time"
+          }
+        }
+      }
+    },
+    "Chat.lock.off.message.held" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. It can’t be turned back on while the group is open or anonymous"
           }
         }
       }

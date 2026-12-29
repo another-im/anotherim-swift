@@ -175,6 +175,8 @@ struct ChatRowMarks {
     /// A room's hidden people (ChatHiddenSenders.swift).
     private var hiding: ChatHidingMark?
     private var isBlocked = false
+    /// false in a group that is open or anonymous, or has not said yet
+    private var canEncrypt = true
     /// the rows a correction made unread again that this visit has shown, by row id (ChatViewModel `sawEdited`)
     private var seenEdited: Set<String> = []
 
@@ -226,6 +228,12 @@ struct ChatRowMarks {
         mark()
     }
 
+    mutating func set(canEncrypt: Bool) {
+        guard canEncrypt != self.canEncrypt else { return }
+        self.canEncrypt = canEncrypt
+        mark()
+    }
+
     mutating func set(seenEdited: Set<String>) {
         guard seenEdited != self.seenEdited else { return }
         self.seenEdited = seenEdited
@@ -235,7 +243,7 @@ struct ChatRowMarks {
     private mutating func mark() {
         rows = Self.apply(
             to: items, pinned: pinned, picked: picked, readers: counting ? readers : nil, searchMark: searchMark, hiding: hiding,
-            seenEdited: seenEdited, isBlocked: isBlocked
+            seenEdited: seenEdited, isBlocked: isBlocked, canEncrypt: canEncrypt
         )
         pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
     }
@@ -248,10 +256,11 @@ struct ChatRowMarks {
         searchMark: ChatSearchMark? = nil,
         hiding: ChatHidingMark? = nil,
         seenEdited: Set<String> = [],
-        isBlocked: Bool = false
+        isBlocked: Bool = false,
+        canEncrypt: Bool = true
     ) -> [ChatScreenItem] {
         let hiding = hiding?.keys.isEmpty == false ? hiding : nil
-        guard isBlocked || !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil || hiding != nil || !seenEdited.isEmpty else {
+        guard isBlocked || !canEncrypt || !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil || hiding != nil || !seenEdited.isEmpty else {
             return items
         }
         return items.map { item in
@@ -265,6 +274,7 @@ struct ChatRowMarks {
             config.isHidden = hiding?.veils(message) ?? false
             config.staysEdited = !message.unreadAgain && seenEdited.contains(message.rowID)
             config.isRefusedByBlock = isBlocked && message.isRefusedByBlock
+            config.isRefusedByOpenRoom = !canEncrypt && message.isRefusedByOpenRoom
             if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable

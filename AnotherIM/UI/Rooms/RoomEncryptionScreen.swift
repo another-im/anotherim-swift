@@ -5,7 +5,7 @@ import SwiftUI
 /// (members-only and non-anonymous are needed), with Only devices with modern encryption while it is encrypted; who
 /// stopped the last send that failed; then every member's keys, each member's own section with Verify. Every
 /// member's keys are heard while the page is open, not only those whose sections are drawn (plan item 32). The
-/// switch is the padlock's long press, as for a contact.
+/// switch is the padlock's long press, as for a contact; a group that can no longer be encrypted has its way out here too.
 struct RoomEncryptionScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -18,6 +18,7 @@ struct RoomEncryptionScreen: View {
     @State private var listened: [String: OMEMODevicesModel] = [:]
     /// here, not in the member's section: that goes when they leave
     @State private var verified: VerifiedMember?
+    @State private var confirmsEncryptionOff = false
 
     struct VerifiedMember: Identifiable {
         let reader: VerifyCodeReader
@@ -71,7 +72,7 @@ struct RoomEncryptionScreen: View {
 
     /// the bridge the group goes through, as a contact's page names it (`OMEMOKeysScreen`)
     private var bridge: ChatNetwork? {
-        guard status?.eligible != true else { return nil }
+        guard status?.eligible != true, status?.isHeld != true else { return nil }
         return GatewayDomains.shared.knownNetwork(of: room.roomJID, acc: room.owner.rawValue).flatMap { $0.readsMessages ? $0 : nil }
     }
 
@@ -92,16 +93,22 @@ struct RoomEncryptionScreen: View {
     private var keysStatusSection: some View {
         Section {
             let isPending = status?.isPending == true
-            let isOn = status?.enabled ?? true
+            let isHeld = status?.isHeld == true
+            let isOn = !isHeld && status?.enabled ?? true
             KitRow(title: Self.title(status), subtitle: RoomPresentation.encryptionSummary(status)) {
                 KitIconTile(
-                    systemImage: isPending ? "clock" : isOn ? "lock" : "lock.open",
+                    systemImage: isPending ? "clock" : isHeld ? "lock.trianglebadge.exclamationmark" : isOn ? "lock" : "lock.open",
                     tint: isPending ? Color(.systemGray) : isOn ? Color(.systemGreen) : Color(.systemOrange)
                 )
             } trailing: {
                 EmptyView()
             }
-            if status?.enabled == true {
+            if isHeld {
+                KitActionRow(title: OMEMOChatWords.turnOff, systemImage: "lock.open") { confirmsEncryptionOff = true }
+                    .encryptionOffDialog(isPresented: $confirmsEncryptionOff, room: status) {
+                        Task { await room.setEncryption(false) }
+                    }
+            } else if status?.enabled == true {
                 KitToggleRow(
                     title: String(localized: "Omemo.modernOnly.title", defaultValue: "Only devices with modern encryption"),
                     subtitle: String(localized: "Rooms.modernOnly.subtitle", defaultValue: "Older apps won’t read your messages"),
@@ -203,6 +210,7 @@ struct RoomEncryptionScreen: View {
         guard let status, !status.isPending else {
             return String(localized: "Omemo.state.checking", defaultValue: "Checking encryption…")
         }
+        if status.isHeld { return RoomPresentation.heldLine }
         return status.enabled
             ? String(localized: "Omemo.state.on", defaultValue: "Encrypted with OMEMO")
             : String(localized: "ContactInfo.encryption.off", defaultValue: "Not encrypted")

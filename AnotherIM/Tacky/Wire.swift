@@ -756,6 +756,18 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         isFailed && failReason == "blocked"
     }
 
+    /// a group's OMEMO refused it since the group is open or anonymous: no reason of its own, told by the error's words
+    /// (omemo.tcl `PlanRoom`). it stays marked as encrypted, so Retry fails until the group can be encrypted again
+    var isRefusedByOpenRoom: Bool {
+        isFailed && failReason == "encrypt"
+            && (isRefusedInClear || ["can no longer be encrypted", "cannot use OMEMO"].contains(where: error.contains))
+    }
+
+    /// "Send without encryption…" on an encrypted file: libtacky never sends its link in the clear (message.tcl `resend`)
+    var isRefusedInClear: Bool {
+        ["an encrypted file is not sent", "an encrypted album is not sent"].contains(where: error.contains)
+    }
+
     var isEncrypted: Bool {
         encryption == "omemo" || encryption == "otr"
     }

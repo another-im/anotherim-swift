@@ -243,6 +243,10 @@ final class RoomStateTests: XCTestCase {
         switchedOff.apply(.omemoStatus(room: roomJID, status: status(enabled: true, eligible: true)))
         switchedOff.apply(.omemoStatus(room: roomJID, status: status(enabled: false, eligible: true)))
         XCTAssertNil(switchedOff.encryptionLost, "the user's own switch is not a loss")
+        switchedOff.apply(.omemoStatus(room: roomJID, status: status(enabled: false, eligible: false, reasons: ["not_members_only"])))
+        XCTAssertEqual(switchedOff.encryptionLost, ["not_members_only"], "switched off by Save before the room said it is open")
+        switchedOff.apply(.omemoStatus(room: roomJID, status: status(enabled: false, eligible: true)))
+        XCTAssertNil(switchedOff.encryptionLost, "private again: it can be switched on")
     }
 
     func testUnreachableMembersMergeIntoTheStatus() {

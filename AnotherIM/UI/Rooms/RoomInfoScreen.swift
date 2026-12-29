@@ -319,7 +319,7 @@ private extension RoomInfoScreen {
             KitNavigationRow(action: showEncryption) {
                 KitRow(
                     String(localized: "Rooms.people.encryption", defaultValue: "Encryption information"),
-                    systemImage: isPending ? "clock" : line.isOff ? "lock.open" : "lock",
+                    systemImage: isPending ? "clock" : room.state.omemo?.isHeld == true ? "lock.trianglebadge.exclamationmark" : line.isOff ? "lock.open" : "lock",
                     tint: isPending ? Color(.systemGray) : line.isOff ? Color(.systemOrange) : Color(.systemGreen),
                     subtitle: line.text,
                     showsChevron: true

@@ -6,13 +6,14 @@ import SwiftUI
 // suggestions float over the composer, the gates replace it.
 
 /// The one strip above the history: our exit, a join refusal, an encrypted
-/// send that failed, encryption lost, a call in progress, the subject.
+/// send that failed, encryption held or lost, a call in progress, the subject.
 struct RoomBannerView: View {
     let banner: RoomPresentation.Banner
     let nameOfJID: (String) -> String
     let onRejoin: () -> Void
     let onJoinCall: () -> Void
     let onShowEncryption: () -> Void
+    let onDisableEncryption: () -> Void
     let onShowInfo: () -> Void
     @State private var isSubjectExpanded = false
 
@@ -37,6 +38,15 @@ struct RoomBannerView: View {
                     Button(String(localized: "Rooms.banner.rejoin", defaultValue: "Rejoin"), action: onRejoin)
                         .buttonStyle(.borderless)
                 }
+            }
+
+        case .encryptionHeld:
+            HStack(spacing: SharedStyle.Space.x8) {
+                Image(systemName: "lock.trianglebadge.exclamationmark")
+                Text(RoomPresentation.heldLine)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(OMEMOChatWords.turnOff, action: onDisableEncryption)
+                    .buttonStyle(.borderless)
             }
 
         case .notSent(let members):
@@ -102,7 +112,7 @@ struct RoomBannerView: View {
 
     private var tint: Color {
         switch banner {
-        case .exit, .notSent: return SharedStyle.Colors.Status.red
+        case .exit, .encryptionHeld, .notSent: return SharedStyle.Colors.Status.red
         case .encryptionLost: return SharedStyle.Colors.Status.orange
         case .call: return SharedStyle.Colors.Status.green
         case .subject: return SharedStyle.Colors.Elements.inactive

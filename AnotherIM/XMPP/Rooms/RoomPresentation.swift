@@ -92,6 +92,7 @@ enum RoomPresentation {
     /// and offers the way back in (`gate`).
     enum Banner: Equatable, Sendable {
         case exit(RoomExit)
+        case encryptionHeld
         case notSent(members: [TackyTypes.OmemoUnreachableMember])
         case encryptionLost(reasons: [String])
         case call(count: Int, joined: Bool)
@@ -101,6 +102,9 @@ enum RoomPresentation {
     static func banner(_ state: RoomState, showsSubject: Bool = true) -> Banner? {
         if let exit = state.exit {
             return .exit(exit)
+        }
+        if state.omemo?.isHeld == true {
+            return .encryptionHeld
         }
         if let omemo = state.omemo, omemo.enabled, !omemo.unreachable.isEmpty {
             return .notSent(members: omemo.unreachable)
@@ -163,12 +167,14 @@ enum RoomPresentation {
         case checking
         case encrypted(partial: Bool)
         case disabledByUser
+        case held(reasons: [String])
         case unavailable(reasons: [String])
     }
 
     static func encryptionIndicator(_ status: TackyTypes.OmemoRoomStatus?) -> EncryptionIndicator {
         guard let status else { return .checking }
         if status.isPending { return .checking }
+        if status.isHeld { return .held(reasons: status.reasons) }
         guard status.eligible else { return .unavailable(reasons: status.reasons) }
         guard status.enabled else { return .disabledByUser }
         return .encrypted(partial: status.memberList != "complete" && !status.memberList.isEmpty)
@@ -187,6 +193,9 @@ enum RoomPresentation {
         case .disabledByUser:
             return String(localized: "Rooms.omemo.disabled", defaultValue: "You turned encryption off for this group")
 
+        case .held(let reasons):
+            return reasons.map(reasonText).joined(separator: ". ")
+
         case .unavailable(let reasons) where reasons.contains("gateway"):
             return "\(OMEMOChatWords.bridged). \(reasonText("gateway"))"
 
@@ -195,6 +204,11 @@ enum RoomPresentation {
             let base = String(localized: "Rooms.omemo.unavailable", defaultValue: "Open group: end-to-end encryption is not available")
             return why.isEmpty ? base : "\(base). \(why)"
         }
+    }
+
+    /// a group that was encrypted and can no longer be (omemo-room.ts `roomHeldLine`)
+    static var heldLine: String {
+        String(localized: "Rooms.omemo.held", defaultValue: "This group can no longer be encrypted, so nothing is sent")
     }
 
     static func memberListNote(_ memberList: String) -> String {

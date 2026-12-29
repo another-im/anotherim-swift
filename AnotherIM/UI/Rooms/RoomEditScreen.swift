@@ -187,10 +187,13 @@ struct RoomEditScreen: View {
         guard let form, let api = try? env.api() else { return }
         let changed = values.filter { original[$0.key] != $0.value }
         let submission = RoomConfigForm.submission(from: form, values: changed)
+        // left on, messages here would fail, not go out unencrypted
+        let turnsEncryptionOff = losesEncryption && room.state.omemo?.offered != false
         isSaving = true
         Task {
             do {
                 try await api.mucSetConfig(room.owner.rawValue, jid: room.roomJID, form: submission.form)
+                if turnsEncryptionOff { await room.setEncryption(false) }
                 saved = true
                 router.showStatusToast(.normal(iconName: "checkmark", title: String(localized: "Rooms.edit.saved", defaultValue: "Saved")))
                 router.dismissScreen()

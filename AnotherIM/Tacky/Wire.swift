@@ -1085,6 +1085,9 @@ struct TackyAttachment: Equatable, Sendable {
     /// (`cipher` or `source`); `url` is then empty. Drawn as a file that
     /// cannot be downloaded. `""` otherwise.
     let unreadable: String
+    /// The name, size and type came beside the ciphertext, where a server on the way can write them: `outside` (OMEMO
+    /// 0.3, libtacky 1.5.0-rc2) or `name_unauthenticated` (a direct file under JET, 1.1.0).
+    let nameUnconfirmed: Bool
 
     init(_ value: JSONValue) {
         url = value["url"].stringValue
@@ -1103,6 +1106,7 @@ struct TackyAttachment: Equatable, Sendable {
         encrypted = value["encrypted"].boolValue
         downloaded = value["downloaded"].boolValue
         unreadable = value["unreadable"].stringValue
+        nameUnconfirmed = value["outside"].boolValue || value["name_unauthenticated"].boolValue
     }
 
     /// An `aesgcm://` share (XEP-0454): the bytes are AES-GCM under the key in the fragment.

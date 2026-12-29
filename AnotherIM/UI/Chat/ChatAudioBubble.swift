@@ -24,7 +24,8 @@ struct AttachmentVoiceNoteView: View {
 }
 
 /// The face (style guide 4в24): the round button plays, pauses, loads a file not here or calls its load off; a
-/// track's name stands over the bar, one line cut in the middle; the time and the size or the failure under it.
+/// track's name stands over the bar, one line cut in the middle; the time, the size or the failure and whether the
+/// name is unconfirmed under it.
 struct ChatAudioBubble: View {
     let attachment: TackyAttachment
     let state: AttachmentState
@@ -52,7 +53,7 @@ struct ChatAudioBubble: View {
             .accessibilityValue(timeText)
 
             VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                if !attachment.isVoiceNote, !attachment.name.isEmpty {
+                if showsName {
                     Text(attachment.name)
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(ink)
@@ -71,12 +72,13 @@ struct ChatAudioBubble: View {
                         Text(String(localized: "Chat.Attachments.downloadFailed", defaultValue: "Download failed"))
                             // red does not read on our own accent bubble in the dark
                             .foregroundStyle(onAccent ? ink : SharedStyle.Colors.Status.red)
-                    } else if case .notLoaded = state, attachment.size > 0 {
-                        Text(AttachmentFormatting.byteCount(attachment.size))
+                    } else if !details.isEmpty {
+                        Text(details)
                             .foregroundStyle(ink.opacity(0.7))
                     }
                 }
                 .font(SharedStyle.Fonts.caption2)
+                .help(showsName ? attachment.nameHelp : "")
             }
             .frame(minWidth: SharedStyle.Fonts.element(140))
         }
@@ -97,6 +99,20 @@ struct ChatAudioBubble: View {
             Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                 .font(SharedStyle.Fonts.body.weight(.semibold))
                 .foregroundStyle(.white)
+        }
+    }
+
+    private var showsName: Bool { !attachment.isVoiceNote && !attachment.name.isEmpty }
+
+    /// the size until it is here, and a shown name's note; nothing over a load or a failure
+    var details: String {
+        switch state {
+        case .notLoaded:
+            let size = attachment.size > 0 ? AttachmentFormatting.byteCount(attachment.size) : ""
+            return showsName ? attachment.nameNoted(size) : size
+
+        case .loaded: return showsName ? attachment.nameNoted("") : ""
+        case .loading, .failed: return ""
         }
     }
 

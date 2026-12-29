@@ -115,14 +115,14 @@ struct ChatSeenList: View {
         return seen.entries.filter { $0.reactions.contains(tab) }
     }
 
-    /// "Ann, read today at 14:05, 👍": the name, when they read, their reactions.
+    /// "Ann, read today at 14:05, 👍": the name, when they read, their reactions and whether one came in the clear.
     static func spoken(_ entry: ChatSeenEntry) -> String {
         var parts = [entry.reader.name]
         if entry.didRead, let time = readTime(of: entry.reader) {
             parts.append(String(localized: "Chat.message.readAt", defaultValue: "read \(time)"))
         }
         parts += entry.reactions
-        return parts.joined(separator: ", ")
+        return ChatReactionKind.spoken(parts.joined(separator: ", "), unsealed: entry.isUnsealed)
     }
 
     /// When they read: the time today, else the chat list's day and the
@@ -239,7 +239,7 @@ struct ChatSeenRow<Face: View>: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            ChatSeenReactions(emojis: entry.reactions)
+            ChatSeenReactions(emojis: entry.reactions, isUnsealed: entry.isUnsealed)
         }
         .padding(.horizontal, SharedStyle.Space.x20)
         .padding(.vertical, SharedStyle.Space.x4)
@@ -250,15 +250,17 @@ struct ChatSeenRow<Face: View>: View {
 }
 
 /// A person's reactions at the line's trailing edge, the size of the menu's quick reactions' neighbours (Telegram's
-/// 22 pt); the few the line holds, the rest as "+N".
+/// 22 pt); the few the line holds, the rest as "+N"; an open lock before them where one came in the clear.
 struct ChatSeenReactions: View {
     static let shown = 3
 
     let emojis: [String]
+    let isUnsealed: Bool
 
     var body: some View {
         if !emojis.isEmpty {
             HStack(spacing: SharedStyle.Space.x2) {
+                if isUnsealed { ChatUnsealedLock() }
                 ForEach(emojis.prefix(emojis.count > Self.shown ? Self.shown - 1 : Self.shown), id: \.self) { emoji in
                     Text(emoji)
                         .font(SharedStyle.Fonts.glyph)

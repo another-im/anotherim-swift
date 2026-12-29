@@ -16820,6 +16820,28 @@
         }
       }
     },
+    "Chat.reaction.unsealed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not end-to-end encrypted"
+          }
+        }
+      }
+    },
+    "Chat.reaction.unsealedBy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not end-to-end encrypted: %@"
+          }
+        }
+      }
+    },
     "Chat.tray.remove" : {
       "extractionState" : "manual",
       "localizations" : {

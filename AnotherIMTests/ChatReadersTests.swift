@@ -361,6 +361,22 @@ final class ChatSeenByTests: XCTestCase {
         XCTAssertEqual(seen.title, ChatReadBy.title(count: 1))
     }
 
+    func testWhoseReactionCameInTheClearIsMarkedReaderOrNot() {
+        let kinds = [
+            ChatReactionKind(emoji: "👍", count: 3, mine: false, reactors: ["Ann", "Bob", "Dee"], unsealed: ["Bob", "Dee"]),
+            ChatReactionKind(emoji: "❤️", count: 1, mine: false, reactors: ["Ann"])
+        ]
+        let readBy = ChatReadBy(readers: [person("Ann", at: 3), person("Bob", at: 2), person("Cy", at: 1)])
+        let seen = ChatSeenBy.merged(readBy, kinds: kinds, isRoom: true, isOurs: { _ in false }, name: { $0 })
+        XCTAssertEqual(seen.entries.map(\.reader.name), ["Ann", "Bob", "Dee", "Cy"])
+        XCTAssertEqual(seen.entries.map(\.isUnsealed), [false, true, true, false])
+        XCTAssertEqual(ChatSeenList.spoken(seen.entries[2]), "Dee, 👍, not end-to-end encrypted")
+
+        let peer = ChatReactionKind(emoji: "👍", count: 1, mine: false, reactors: ["Peer@example.org/a"], unsealed: ["Peer@example.org/a"])
+        let one = ChatSeenBy.merged(.none, kinds: [peer], isRoom: false, isOurs: { _ in false }, name: { _ in "Peer" })
+        XCTAssertEqual(one.entries.map(\.isUnsealed), [true], "by the bare jid in a 1:1 chat")
+    }
+
     func testWithNoReactionsTheReadersKeepTheirOrder() {
         let readBy = ChatReadBy(readers: [person("Ann", at: 3), person("Bob", at: 2), person("Cy", at: 1)])
         let seen = ChatSeenBy.merged(readBy, kinds: [], isRoom: true, isOurs: { _ in false }, name: { $0 })

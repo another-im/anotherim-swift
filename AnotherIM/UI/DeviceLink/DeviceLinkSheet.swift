@@ -98,6 +98,7 @@ struct DeviceLinkSheet: View {
                     .accessibilityLabel(String(localized: "DeviceLink.qr.accessibility", defaultValue: "Sign-in code"))
             }
             Text(uri)
+                .kitNoHyphens()
                 .font(SharedStyle.Fonts.caption.monospaced())
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .multilineTextAlignment(.center)

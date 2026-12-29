@@ -6,6 +6,11 @@ extension EnvironmentValues {
 }
 
 extension View {
+    /// no language: an address or a link broken over the line gets no hyphen, which would read as part of it
+    func kitNoHyphens() -> some View {
+        typesettingLanguage(Locale.Language(identifier: "zxx"))
+    }
+
     /// Controls that stop growing at the largest plain text size, so the words beside them keep their room.
     func kitTextCap(isOn: Bool = true) -> some View {
         modifier(KitTextCap(isOn: isOn))

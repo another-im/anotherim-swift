@@ -82,8 +82,7 @@ struct JoinRoomSheet: View {
         KitSection(note: warning) {
             if asksNothing {
                 Text(verbatim: initialAddress)
-                    // no language: a word broken over the line gets no hyphen, which would read as part of the address
-                    .typesettingLanguage(Locale.Language(identifier: "zxx"))
+                    .kitNoHyphens()
                     .textSelection(.enabled)
             } else {
                 TextField(String(localized: "Rooms.join.address", defaultValue: "room@conference.example.org or xmpp: link"), text: $address)

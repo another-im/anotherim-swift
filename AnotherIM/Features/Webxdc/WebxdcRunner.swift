@@ -25,7 +25,7 @@ struct WebxdcQuestion: Identifiable {
 /// one running app: its sealed web view, the updates handed down in order, and its questions one at a time
 @MainActor
 @Observable
-final class WebxdcRunner: NSObject {
+final class WebxdcRunner: NSObject, Identifiable {
     let place: WebxdcPlace
     let app: TackyTypes.WebxdcApp
     let sender: String
@@ -37,6 +37,12 @@ final class WebxdcRunner: NSObject {
     /// words to show the person a moment
     var notice: String?
     private(set) var hasEnded = false
+    /// put aside under the bar: its web view lives on out of the window, where webkit itself tells the page it is hidden
+    private(set) var isMinimized = false
+    /// an update of another's came meanwhile
+    private(set) var hasNews = false
+    /// a window of the page's own is held until the person is back
+    private var isHeld = false
 
     @ObservationIgnored private let path: String
     @ObservationIgnored private let api: TackyAPI
@@ -57,6 +63,9 @@ final class WebxdcRunner: NSObject {
     @ObservationIgnored private var page = 0
     @ObservationIgnored private var files: [String: Data] = [:]
     @ObservationIgnored private var crashedAt: ContinuousClock.Instant?
+    /// its page died while it was put aside
+    @ObservationIgnored private var isDead = false
+    @ObservationIgnored private var returns: [CheckedContinuation<Void, Never>] = []
 
     init(
         place: WebxdcPlace, app: TackyTypes.WebxdcApp, path: String, sender: String = "", isEncrypted: Bool? = nil, api: TackyAPI,
@@ -101,6 +110,7 @@ final class WebxdcRunner: NSObject {
         guard !hasEnded else { return }
         hasEnded = true
         reply(nil)
+        isBack()
         pumping?.cancel()
         if let webView {
             webView.stopLoading()
@@ -110,6 +120,45 @@ final class WebxdcRunner: NSObject {
         }
         webView = nil
         files = [:]
+    }
+
+    // MARK: - Put aside
+
+    /// it stands still until the person answers
+    var isWaiting: Bool { isMinimized && (isHeld || question != nil) }
+
+    func minimize() {
+        guard !hasEnded, !isMinimized else { return }
+        webView?.endEditing(true)
+        isMinimized = true
+    }
+
+    func restore() {
+        guard !hasEnded, isMinimized else { return }
+        isMinimized = false
+        hasNews = false
+        if isDead {
+            isDead = false
+            webView?.reload()
+        }
+        Task {
+            // an alert put up while the screen still comes never shows
+            try? await Task.sleep(for: WebxdcRules.alertClosing)
+            if !isMinimized { isBack() }
+        }
+    }
+
+    private func isBack() {
+        let waiting = returns
+        returns = []
+        waiting.forEach { $0.resume() }
+    }
+
+    /// whether the update was another's: our own moves, from here or another device, are no news
+    func noteUpdate(_ serial: Int) async {
+        guard isMinimized, !hasNews else { return }
+        let updates = try? await api.webxdcUpdates(place.account, chat: place.chat, app: place.app, since: serial - 1)
+        if isMinimized, !hasEnded, updates?.contains(where: { !$0.isOwn }) == true { hasNews = true }
     }
 
     // MARK: - Files
@@ -262,7 +311,7 @@ final class WebxdcRunner: NSObject {
         guard doors.toChat(text, file) else { return tellSent(id, error: "declined") }
         tellSent(id, error: nil)
         // the message box is under this screen
-        stop()
+        minimize()
     }
 
     private func tellSent(_ id: Int, error: String?) {
@@ -276,14 +325,15 @@ final class WebxdcRunner: NSObject {
             yes: String(localized: "Chat.link.open", defaultValue: "Open")
         )) == true else { return }
         // an address of ours opens in the screens under this one
-        if url.scheme?.lowercased() == "xmpp" { stop() }
+        if url.scheme?.lowercased() == "xmpp" { minimize() }
         doors.openLink(url)
     }
 
     // MARK: - Questions
 
-    /// nil: not asked, another one is up or the person has just said no
+    /// nil: not asked, another one is up, the person has just said no, or the app is put aside
     private func ask(_ question: WebxdcQuestion) async -> Bool? {
+        guard !isMinimized else { return nil }
         if let quietUntil, ContinuousClock.now < quietUntil { return nil }
         guard !hasEnded, self.question == nil else { return nil }
         let said = await put(question) != nil
@@ -292,6 +342,12 @@ final class WebxdcRunner: NSObject {
     }
 
     private func put(_ question: WebxdcQuestion) async -> String? {
+        // the page's own windows wait for the person to come back to it, never over another chat
+        while isMinimized, !hasEnded {
+            isHeld = true
+            await withCheckedContinuation { returns.append($0) }
+        }
+        isHeld = false
         // an alert asked for while the last one still closes never shows, and the page would wait for it for good
         if let repliedAt { try? await Task.sleep(until: repliedAt + WebxdcRules.alertClosing, clock: .continuous) }
         guard !hasEnded, self.question == nil else { return nil }
@@ -365,6 +421,14 @@ extension WebxdcRunner: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if isMinimized {
+            // loaded again once it is wanted: the system took it for its memory
+            isDead = true
+            page += 1
+            isListening = false
+            hasJoined = false
+            return
+        }
         let now = ContinuousClock.now
         if let crashedAt, now - crashedAt < .seconds(10) { return stop() }
         crashedAt = now

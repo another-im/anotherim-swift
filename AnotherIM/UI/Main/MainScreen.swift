@@ -96,11 +96,13 @@ struct MainScreen: View {
                     .xmppLinks(.main)
                     .noticeTaps()
                     .privacySyncedToast()
+                    .modifier(WebxdcGoodbye(host: appEnv.webxdc))
                 }
                 // The tabs drawn as on a phone, not as the iPad's bar over
                 // the window's top.
                 .environment(\.horizontalSizeClass, .compact)
                 .environment(\.listColumnBarBackground, isWide ? .color(SharedStyle.Colors.Background.light) : nil)
+                .modifier(WebxdcStage(host: appEnv.webxdc))
                 .frame(width: isWide ? Self.listWidth : width)
 
                 if isWide {

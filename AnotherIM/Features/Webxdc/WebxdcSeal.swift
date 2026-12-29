@@ -46,6 +46,8 @@ enum WebxdcSeal {
         configuration.setURLSchemeHandler(files, forURLScheme: scheme)
         configuration.allowsInlineMediaPlayback = true
         configuration.preferences.isFraudulentWebsiteWarningEnabled = false
+        // put aside it goes on slowly; the system's default stops a page out of the window
+        configuration.preferences.inactiveSchedulingPolicy = .throttle
         configuration.userContentController.add(list)
         configuration.userContentController.addUserScript(
             WKUserScript(source: WebxdcScript.noCalls, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page)

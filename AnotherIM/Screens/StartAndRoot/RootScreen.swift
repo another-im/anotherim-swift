@@ -43,6 +43,10 @@ struct RootScreen: View {
                 onDismiss: askFolderSync
             ))
             .modifier(FolderSyncQuestion(env: env))
+            // an app in a chat goes with the screens it was opened from
+            .onChange(of: env.rootState == .main) { _, isMain in
+                if !isMain { env.webxdc.closeAll() }
+            }
         // Never over the lock screen: a store a background wake opened can
         // connect while the PIN screen is up, and the question (trust, or
         // ignore for a week) is the person's after the PIN. It stays queued.

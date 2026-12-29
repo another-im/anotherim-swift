@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import AnotherIM
 
@@ -209,23 +210,42 @@ final class WebxdcTests: XCTestCase {
             event("message", "Retracted", ["jid": .string(app.chat), "id": "m2", "timestamp": 7]),
             event("message", "Retracted", ["jid": "eve@example.org", "id": "m1", "timestamp": 7]),
             event("omemo", "Enabled", ["jid": .string(app.chat), "value": false]),
+            event("message", "Deleted", ["jid": .string(app.chat), "ids": ["m2"]]),
+            event("message", "Cleared", ["jid": "eve@example.org"]),
+            event("account", "Disabled", ["acc": "eve@example.org"]),
             event("account", "Removed", ["acc": "eve@example.org"])
         ]
         let ending = [
             event("message", "Retracted", ["jid": .string(app.chat), "id": "m1", "timestamp": 8]),
             event("omemo", "Enabled", ["jid": .string(app.chat), "value": true]),
+            event("message", "Deleted", ["jid": .string(app.chat), "ids": ["m2", "m1"]]),
+            event("message", "Cleared", ["jid": .string(app.chat)]),
+            event("message", "Cleared", ["jid": ""]),
             event("storage", "Locked", [:]),
+            event("account", "Disabled", [:]),
             event("account", "Removed", [:])
         ]
         for last in ending {
-            let opened = try await host.open(card, path: "/quiz.xdc", sender: "", doors: WebxdcDoors())
-            let runner = try XCTUnwrap(opened)
-            for event in harmless { host.handle(event) }
-            XCTAssertFalse(runner.hasEnded, "\(last.kind)")
-            XCTAssertTrue(WebxdcHost.wants(last))
-            host.handle(last)
-            XCTAssertTrue(runner.hasEnded, "\(last.kind)")
+            for isPutAside in [false, true] {
+                let opened = try await host.open(card, path: "/quiz.xdc", sender: "", doors: WebxdcDoors())
+                let runner = try XCTUnwrap(opened)
+                if isPutAside { runner.minimize() }
+                for event in harmless { host.handle(event) }
+                XCTAssertFalse(runner.hasEnded, "\(last.kind)")
+                XCTAssertTrue(WebxdcHost.wants(last))
+                host.handle(last)
+                XCTAssertTrue(runner.hasEnded, "\(last.kind)")
+                XCTAssertNil(host.shown)
+                XCTAssertNil(host.minimized)
+            }
         }
+        // the start over, and a lock the person comes back from without asking
+        let opened = try await host.open(card, path: "/quiz.xdc", sender: "", doors: WebxdcDoors())
+        opened?.minimize()
+        host.handle(event("storage", "Locked", [:]), staysOpen: true)
+        XCTAssertNotNil(host.minimized)
+        host.forgetAll()
+        XCTAssertEqual(opened?.hasEnded, true)
         // the account is gone, and what its apps kept with it
         for _ in 0 ..< 800 where !host.leaving.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(host.leaving, [])
@@ -264,15 +284,204 @@ final class WebxdcTests: XCTestCase {
     }
 }
 
+// MARK: - Put aside
+extension WebxdcTests {
+    func testAnAppPutAsideComesBackAsItWas() async throws {
+        let (backend, transport) = try await makeBackend()
+        let app = WebxdcFakeApp(thread: "aside-\(UUID().uuidString)")
+        app.serve(transport)
+        let host = WebxdcHost(api: { TackyAPI(backend: backend) }, defaults: try fresh())
+        let card = host.card(try place(app))
+        let opened = try await host.open(card, path: "/quiz.xdc", sender: "", doors: WebxdcDoors())
+        let runner = try XCTUnwrap(opened)
+        let webView = try XCTUnwrap(runner.webView)
+        XCTAssertTrue(host.shown === runner)
+        runner.minimize()
+        XCTAssertNil(host.shown)
+        XCTAssertTrue(host.minimized === runner)
+        XCTAssertTrue(runner.webView === webView)
+        // its card's open brings it back, nothing is loaded again
+        let again = try await host.open(card, path: "/quiz.xdc", sender: "", doors: WebxdcDoors())
+        XCTAssertTrue(again === runner)
+        XCTAssertTrue(host.shown === runner)
+        XCTAssertTrue(runner.webView === webView)
+        // one app runs: another one opened takes its place
+        runner.minimize()
+        let other = try await host.open(
+            host.card(try place(WebxdcFakeApp(thread: "other-\(UUID().uuidString)"))), path: "/quiz.xdc", sender: "", doors: WebxdcDoors()
+        )
+        XCTAssertTrue(runner.hasEnded)
+        XCTAssertTrue(host.shown === other)
+        XCTAssertNil(host.minimized)
+        host.closeAll()
+    }
+
+    /// another's move marks the bar, one of ours does not, and coming back clears it
+    func testTheBarTellsOfAnothersMove() async throws {
+        let (backend, transport) = try await makeBackend()
+        let app = WebxdcFakeApp(thread: "news-\(UUID().uuidString)")
+        app.serve(transport)
+        let host = WebxdcHost(api: { TackyAPI(backend: backend) }, defaults: try fresh())
+        let opened = try await host.open(host.card(try place(app)), path: "/quiz.xdc", sender: "", doors: WebxdcDoors())
+        let runner = try XCTUnwrap(opened)
+        app.updates = [["serial": 1, "is_own": false], ["serial": 2, "is_own": true], ["serial": 3, "is_own": false]]
+        await runner.noteUpdate(1)
+        XCTAssertFalse(runner.hasNews, "on the screen")
+        runner.minimize()
+        app.updates.removeLast()
+        await runner.noteUpdate(2)
+        XCTAssertFalse(runner.hasNews, "ours")
+        app.updates.append(["serial": 3, "is_own": false])
+        host.handle(XMPPEvent(TackyEvent(module: "webxdc", name: "Update", args: [
+            "acc": .string(app.account), "jid": .string(app.chat), "app_id": .string(app.thread), "serial": 3
+        ])))
+        for _ in 0 ..< 300 where !runner.hasNews { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(runner.hasNews)
+        runner.restore()
+        XCTAssertFalse(runner.hasNews)
+        host.closeAll()
+    }
+
+    func testLeavingItsGroupClosesAnAppAndADroppedStreamDoesNot() async throws {
+        let (backend, transport) = try await makeBackend()
+        let app = WebxdcFakeApp(thread: "left-\(UUID().uuidString)")
+        app.chat = "yard@rooms.example.org?join"
+        app.isJoined = true
+        app.serve(transport)
+        let host = WebxdcHost(api: { TackyAPI(backend: backend) }, defaults: try fresh())
+        let card = host.card(try place(app))
+        let room = "yard@rooms.example.org"
+        func event(_ module: String, _ name: String, _ args: [String: JSONValue]) -> XMPPEvent {
+            XMPPEvent(TackyEvent(module: module, name: name, args: .object(args.merging(["acc": .string(app.account), "jid": .string(room)]) { old, _ in old })))
+        }
+        func left(_ codes: [JSONValue], involuntary: Bool = true) -> XMPPEvent {
+            event("muc", "Left", ["nick": "Ann", "involuntary": .bool(involuntary), "codes": .array(codes)])
+        }
+        func state(_ state: String, error: String = "") -> XMPPEvent {
+            event("bookmarks", "RoomState", ["state": .string(state), "reason": "", "error": .string(error)])
+        }
+        func row(_ state: String, autojoin: Bool, jid: String = "yard@rooms.example.org?join") -> XMPPEvent {
+            event("chatlist", "Item", ["jid": .string(jid), "item": [
+                "jid": .string(jid), "groupchat": true, "kind": "muc", "autojoin": .bool(autojoin), "room_state": .string(state)
+            ]])
+        }
+        let harmless = [
+            // the stream dropped, the service restarted, the room lost us: joined again by itself
+            left([]), left([332]), left([307, 333]), state("disconnected"), state("joining"), state("idle"), state("joined"),
+            row("disconnected", autojoin: true), row("idle", autojoin: true), row("joining", autojoin: true), row("joined", autojoin: true),
+            row("joining", autojoin: false), row("joined", autojoin: false),
+            state("error", error: "remote-server-timeout"), state("error", error: "conflict"),
+            event("conn", "State", ["state": "disconnected"]),
+            // someone else put out, another room, another account
+            event("muc", "Kicked", ["nick": "Eve", "actor": "", "reason": ""]),
+            event("muc", "Left", ["jid": "den@rooms.example.org", "nick": "Ann", "involuntary": false, "codes": []]),
+            event("muc", "Left", ["acc": "eve@example.org", "nick": "Ann", "involuntary": false, "codes": []]),
+            row("idle", autojoin: false, jid: "den@rooms.example.org?join")
+        ]
+        let ending = [
+            left([], involuntary: false), left([307]), left([301]), left([321]), left([322]),
+            event("muc", "Destroyed", ["altRoom": "", "reason": ""]), event("muc", "Gone", ["error": "gone"]),
+            state("error", error: "forbidden"), state("error", error: "registration-required"),
+            row("idle", autojoin: false), row("disconnected", autojoin: false)
+        ]
+        for last in ending {
+            for isPutAside in [false, true] {
+                let opened = try await host.open(card, path: "/quiz.xdc", sender: "", doors: WebxdcDoors())
+                let runner = try XCTUnwrap(opened)
+                if isPutAside { runner.minimize() }
+                let before = host.goodbye
+                for event in harmless {
+                    host.handle(event)
+                    XCTAssertFalse(runner.hasEnded, "\(event.kind)")
+                }
+                XCTAssertTrue(WebxdcHost.wants(last), "\(last.kind)")
+                host.handle(last)
+                XCTAssertTrue(runner.hasEnded, "\(last.kind)")
+                XCTAssertNil(host.shown)
+                XCTAssertNil(host.minimized)
+                XCTAssertEqual(host.goodbye?.name, "Quiz")
+                XCTAssertNotEqual(host.goodbye, before)
+                let said = host.goodbye
+                host.handle(last)
+                XCTAssertEqual(host.goodbye, said, "said once")
+            }
+        }
+    }
+
+    func testTheDotStaysBesideALongName() async throws {
+        let (backend, transport) = try await makeBackend()
+        let host = WebxdcHost(api: { TackyAPI(backend: backend) }, defaults: try fresh())
+        for name in ["Quiz", Self.words, Self.solid, Self.cyrillic] {
+            let app = WebxdcFakeApp(thread: UUID().uuidString)
+            app.name = name
+            app.serve(transport)
+            let place = try place(app)
+            let opened = try await host.open(host.card(place), path: "/quiz.xdc", sender: Self.words, doors: WebxdcDoors())
+            let runner = try XCTUnwrap(opened)
+            runner.minimize()
+            app.updates = [["serial": 1, "is_own": false]]
+            await runner.noteUpdate(1)
+            for width in [402.0, 320.0] {
+                for size in [DynamicTypeSize.large, .accessibility5] {
+                    let bar = WebxdcBar(runner: runner, card: host.card(place)).frame(width: width).environment(\.dynamicTypeSize, size)
+                    let dot = try XCTUnwrap(Self.dot(in: bar), "\(name) \(width) \(size)")
+                    XCTAssertEqual(dot.width, 8, accuracy: 1, "\(name) \(width) \(size)")
+                    XCTAssertEqual(dot.height, 8, accuracy: 1, "\(name) \(width) \(size)")
+                    XCTAssertLessThan(dot.maxX, width - 12, "\(name) \(width) \(size)")
+                }
+            }
+        }
+        host.closeAll()
+    }
+
+    static let words = "The Great Neighbourhood Chess Tournament of the Third Entrance and Both Basements"
+    static let solid = String(repeating: "Normaschachweltmeisterschaft", count: 4)
+    static let cyrillic = "Шахматы ♟️ жильцов третьего подъезда 🔥 и обоих подвалов, норма обязательна 🏆"
+
+    /// where the accent is drawn after the cross and the icon, in points
+    private static func dot(in bar: some View) -> CGRect? {
+        let renderer = ImageRenderer(content: bar.environment(\.colorScheme, .light))
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { return nil }
+        let (width, height) = (image.width, image.height)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let context = CGContext(
+            data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+        context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let accent = AppAccent.blue.tones.light
+        let wanted = [16, 8, 0].map { Int(accent >> $0 & 0xFF) }
+        var found = CGRect.null
+        for y in 0 ..< height {
+            for x in 144 ..< width where (0 ..< 3).allSatisfy({ abs(Int(bytes[(y * width + x) * 4 + $0]) - wanted[$0]) < 8 }) {
+                found = found.union(CGRect(x: Double(x) / 2, y: Double(y) / 2, width: 0.5, height: 0.5))
+            }
+        }
+        return found.isNull ? nil : found
+    }
+
+    func testWhatAnAppPutIsForItsOwnChatOnce() throws {
+        let host = WebxdcHost(api: { throw XMPPError.notRunning }, defaults: try fresh())
+        let app = WebxdcFakeApp()
+        host.send("hi", nil, to: try place(app))
+        XCTAssertNil(host.takeParcel(account: app.account, chat: "eve@example.org"))
+        XCTAssertNil(host.takeParcel(account: "eve@example.org", chat: app.chat))
+        XCTAssertEqual(host.takeParcel(account: app.account, chat: app.chat)?.text, "hi")
+        XCTAssertNil(host.takeParcel(account: app.account, chat: app.chat))
+    }
+}
+
 /// an app as libtacky answers for one, its files in memory
 final class WebxdcFakeApp: @unchecked Sendable {
     let account = "ann@example.org"
-    let chat = "bob@example.org"
+    var chat = "bob@example.org"
     let thread: String
     var files: [String: String]
     var updates: [[String: JSONValue]] = []
     var refusal = ""
     var size = 0
+    var name = "Quiz"
     var maxSerial = 2
     /// described from what is held, but no file read until the file is handed over again
     var hasMoved = false
@@ -302,7 +511,7 @@ final class WebxdcFakeApp: @unchecked Sendable {
                 if frame.args["path"].isNull, !hasMoved { return transport.fail(token, "webxdc describe: not downloaded: t1") }
                 let address = selfAddresses.count > 1 ? selfAddresses.removeFirst() : selfAddresses[0]
                 transport.answer(token, [
-                    "app_id": .string(thread), "name": "Quiz", "self_addr": .string(address), "self_name": "Ann", "max_serial": .number(Double(maxSerial)),
+                    "app_id": .string(thread), "name": .string(name), "self_addr": .string(address), "self_name": "Ann", "max_serial": .number(Double(maxSerial)),
                     "files": .array(files.map { ["name": .string($0.key), "size": .number(Double(max(size, $0.value.utf8.count)))] })
                 ])
 

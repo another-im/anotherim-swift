@@ -281,7 +281,97 @@ final class WebxdcSealTests: XCTestCase {
         next.reply("")
         try await until("the words") { !words.isEmpty }
         XCTAssertEqual(words, ["hi|a.txt|3"])
-        try await until("the end") { next.hasEnded }
+        // the chat is under the app
+        try await until("the bar") { next.isMinimized }
+        XCTAssertFalse(next.hasEnded)
+    }
+}
+
+// MARK: - Put aside
+extension WebxdcSealTests {
+    /// out of the window webkit itself says it is hidden; moves and live data go on, nothing comes over another chat
+    func testAnAppPutAsideGoesOnAndAsksNothing() async throws {
+        var links: [URL] = []
+        let app = WebxdcFakeApp(files: ["index.html": Self.page, "app.js": "window.got = [];"], thread: "aside-\(UUID().uuidString)")
+        let running = try await run(app, doors: WebxdcDoors(toChat: { _, _ in true }, openLink: { links.append($0) }))
+        let runner = running.runner
+        let webView = running.webView
+        let window = try XCTUnwrap(windows.last)
+        _ = try await ask(webView, """
+        window.seen = []; document.addEventListener("visibilitychange", () => seen.push(document.visibilityState));
+        await webxdc.setUpdateListener((u) => got.push("u" + u.serial), 0);
+        window.ch = webxdc.joinRealtimeChannel(); ch.setListener((d) => got.push("r" + d[0])); return "";
+        """)
+        runner.minimize()
+        webView.removeFromSuperview()
+        for _ in 0 ..< 300 {
+            if try await ask(webView, "return document.visibilityState") == "hidden" { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        app.updates = [["serial": 1, "payload": "1"]]
+        runner.pump()
+        runner.hear(Data([7]))
+        let got = try await ask(webView, "for (let i = 0; i < 20 && got.length < 2; i++) await new Promise((r) => setTimeout(r, 100)); return got.sort().join(' ')")
+        XCTAssertEqual(got, "r7 u1")
+        _ = try await ask(webView, "ch.send(new Uint8Array([1])); return ''")
+        try await until("live data out") { running.transport.sent.contains { $0.method == "send_realtime" } }
+
+        let refused = try await ask(webView, "return await webxdc.sendToChat({ text: 'hi' }).then(() => 'in', (e) => e.message)")
+        XCTAssertEqual(refused, "busy")
+        _ = try await ask(webView, """
+        const a = document.createElement("a"); a.href = "https://example.org/x"; document.body.append(a); a.click();
+        const f = document.createElement("input"); f.type = "file"; document.body.append(f); f.click();
+        const s = navigator.share ? navigator.share({ text: "x" }).then(() => "shared", (e) => e.name) : "none"; window.shared = s; return "";
+        """)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertNil(runner.question)
+        XCTAssertEqual(links, [])
+        let presented = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .compactMap { $0.rootViewController?.presentedViewController }
+        XCTAssertEqual(presented, [])
+
+        // the page's own window waits for the person
+        _ = try await ask(webView, "setTimeout(() => { got.push('c' + confirm('Sure?')); }, 300); return ''")
+        try await until("the confirm held") { runner.isWaiting }
+        XCTAssertNil(runner.question)
+        window.addSubview(webView)
+        runner.restore()
+        XCTAssertFalse(runner.isWaiting)
+        try await until("the confirm") { runner.question != nil }
+        runner.reply("")
+        let after = try await ask(webView, "for (let i = 0; i < 100 && (!got.includes('ctrue') || seen.length < 2); i++) await new Promise((r) => setTimeout(r, 20)); return got.includes('ctrue') + ' ' + seen.join(' ')")
+        XCTAssertEqual(after, "true hidden visible")
+    }
+
+    /// the system took its page while it was put aside: loaded again only once it is wanted, with what it kept
+    func testAPageThatDiedPutAsideIsLoadedAgain() async throws {
+        let app = WebxdcFakeApp(files: ["index.html": Self.page, "app.js": "window.born = true;"], thread: "dead-\(UUID().uuidString)")
+        let running = try await run(app)
+        let runner = running.runner
+        let webView = running.webView
+        let window = try XCTUnwrap(windows.last)
+        _ = try await ask(webView, "localStorage.setItem('k', 'kept'); await webxdc.setUpdateListener(() => {}, 0); window.old = true; return ''")
+        try await Task.sleep(for: .seconds(1))
+        runner.minimize()
+        webView.removeFromSuperview()
+        let kill = NSSelectorFromString("_killWebContentProcess")
+        guard webView.responds(to: kill) else { return XCTFail("no way to end the page") }
+        webView.perform(kill)
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertFalse(runner.hasEnded)
+        app.updates = [["serial": 1, "payload": "1"]]
+        runner.pump()
+        window.addSubview(webView)
+        runner.restore()
+        var said = ""
+        for _ in 0 ..< 300 where said != "true undefined kept" {
+            try await Task.sleep(for: .milliseconds(50))
+            said = (try? await ask(webView, "return [window.born, window.old, localStorage.getItem('k')].map(String).join(' ')")) ?? ""
+        }
+        XCTAssertEqual(said, "true undefined kept")
+        let moves = try await ask(webView, "const g = []; await webxdc.setUpdateListener((u) => g.push(u.serial), 0); return g.join(' ')")
+        XCTAssertEqual(moves, "1")
+        XCTAssertFalse(runner.hasEnded)
     }
 }
 

@@ -23678,6 +23678,39 @@
         }
       }
     },
+    "Webxdc.bar.news" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New update"
+          }
+        }
+      }
+    },
+    "Webxdc.bar.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open %@"
+          }
+        }
+      }
+    },
+    "Webxdc.bar.waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for you"
+          }
+        }
+      }
+    },
     "Webxdc.card.app" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23696,6 +23729,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close app"
+          }
+        }
+      }
+    },
+    "Webxdc.closed.notInGroup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ was closed: you are not in its group"
           }
         }
       }
@@ -23788,6 +23832,17 @@
         }
       }
     },
+    "Webxdc.minimize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimize"
+          }
+        }
+      }
+    },
     "Webxdc.sentByYou" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23828,6 +23883,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Put"
+          }
+        }
+      }
+    },
+    "Webxdc.toChat.refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file could not be added"
           }
         }
       }

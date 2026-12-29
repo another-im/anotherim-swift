@@ -295,8 +295,11 @@ struct ChatFailedLine: View {
     static func reason(_ message: TackyMessage, isOpenRoom: Bool = false, isHeldByLobby: Bool = false) -> String {
         if message.isRefusedByOpenRoom, isOpenRoom || !message.isRefusedInClear {
             guard isOpenRoom else { return String(localized: "Chat.message.failed.encrypt", defaultValue: "Could not encrypt") }
-            return isHeldByLobby || message.attachments.contains(where: \.isEncryptedShare)
-                ? String(localized: "Chat.message.failed.roomHeld.file", defaultValue: "Not sent: this group can no longer be encrypted. Disable encryption and send it again")
+            if isHeldByLobby || message.attachments.contains(where: \.isEncryptedShare) {
+                return String(localized: "Chat.message.failed.roomHeld.file", defaultValue: "Not sent: this group can no longer be encrypted. Disable encryption and send it again")
+            }
+            return ProcessInfo.processInfo.isMacCatalystApp
+                ? String(localized: "Chat.message.failed.roomHeldMac", defaultValue: "Not sent: this group can no longer be encrypted. Right-click to send without encryption")
                 : String(localized: "Chat.message.failed.roomHeld", defaultValue: "Not sent: this group can no longer be encrypted. Hold to send without encryption")
         }
         // a room's private message from outside the room, a room that never said what it is, a stanza too large: our words, not the error's

@@ -686,7 +686,9 @@ private extension ChatScreen {
                     action: showEncryptionDetails
                 )
                 .kitHoldMenu { encryptionChoice }
-                .accessibilityHint(String(localized: "Chat.lock.hint", defaultValue: "Opens the OMEMO keys; hold to choose the encryption"))
+                .accessibilityHint(ProcessInfo.processInfo.isMacCatalystApp
+                    ? String(localized: "Chat.lock.hintMac", defaultValue: "Opens the OMEMO keys; right-click to choose the encryption")
+                    : String(localized: "Chat.lock.hint", defaultValue: "Opens the OMEMO keys; hold to choose the encryption"))
                 .accessibilityIdentifier("chat.header.lock")
                 .encryptionOffDialog(isPresented: $confirmingEncryptionOff, room: viewModel.room?.state) {
                     if viewModel.encryptionSwitch == true { viewModel.toggleEncryption() }

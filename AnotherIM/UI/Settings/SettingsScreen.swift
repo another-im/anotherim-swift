@@ -103,7 +103,7 @@ private extension SettingsScreen {
         Section {
             category(.privacy, icon: .privacy) { PrivacySettingsScreen(appEnv: env) }
             category(.security, icon: .security) { SecuritySettingsScreen() }
-            category(.notifications, icon: .notifications) { NotificationsSettingsScreen() }
+            notificationsCategory
             category(.appearance, icon: .appearance) { InterfaceSettingsScreen() }
             if let chats {
                 category(.folders, icon: .folders) { ChatFoldersList(viewModel: chats, isPage: true) }
@@ -117,6 +117,15 @@ private extension SettingsScreen {
             show(page, content)
         }
         .paneRow(isOpen(page))
+    }
+
+    var notificationsCategory: some View {
+        KitNavigationRow(action: { show(.notifications) { NotificationsSettingsScreen() } }, label: {
+            KitRow(title: SettingsPage.notifications.title, showsChevron: true, leading: { SettingsIcon.notifications.tile }, trailing: {
+                PushTroubleMark(troubles: env.pushTroubles, accounts: env.pushAccounts)
+            })
+        })
+        .paneRow(isOpen(.notifications))
     }
 
     var aboutSection: some View {
@@ -337,6 +346,7 @@ struct NotificationsSettingsScreen: View {
 
     var body: some View {
         KitForm {
+            PushTroubleSection(troubles: env.pushTroubles, accounts: env.pushAccounts)
             Section {
                 muteAllRow
                 SettingsOutsideRow(icon: .systemSettings, title: String(localized: .settingsGeneralIos)) {

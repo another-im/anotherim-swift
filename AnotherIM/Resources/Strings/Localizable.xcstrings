@@ -21917,6 +21917,127 @@
         }
       }
     },
+    "Settings.push.mark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs attention"
+          }
+        }
+      }
+    },
+    "Settings.push.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server has no push notifications"
+          }
+        }
+      }
+    },
+    "Settings.push.none.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server of %@ has no push notifications"
+          }
+        }
+      }
+    },
+    "Settings.push.none.accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The servers of %@ have no push notifications"
+          }
+        }
+      }
+    },
+    "Settings.push.refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server refused notifications: %@"
+          }
+        }
+      }
+    },
+    "Settings.push.refused.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server of %1$@ refused notifications: %2$@"
+          }
+        }
+      }
+    },
+    "Settings.push.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages may not arrive while another.im is closed"
+          }
+        }
+      }
+    },
+    "Settings.push.refused.calls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server refused call notifications: %@"
+          }
+        }
+      }
+    },
+    "Settings.push.refused.calls.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server of %1$@ refused call notifications: %2$@"
+          }
+        }
+      }
+    },
+    "Settings.push.title.calls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calls may not arrive while another.im is closed"
+          }
+        }
+      }
+    },
+    "Settings.push.tryAgain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
     "PinCode.dots" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -211,6 +211,9 @@ private extension AccountSettingsScreen {
                 set: { on in Task { await viewModel.setEnabled(on) } }
             ))
             .disabled(viewModel.isWorking)
+            if account.enabled {
+                PushTroubleAccountRows(troubles: env.pushTroubles, account: account.bareJID)
+            }
             SettingsLinkRow(
                 icon: .network,
                 title: String(localized: "Settings.Account.websocketUrl", defaultValue: "WebSocket URL"),

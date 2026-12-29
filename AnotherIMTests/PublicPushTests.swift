@@ -73,6 +73,31 @@ final class PublicPushWayTests: XCTestCase {
         XCTAssertEqual(push.way(of: account), .public)
     }
 
+    /// the App Server took it today, or refused it a moment ago: the person's Try again goes all the same
+    func testAskedByThePersonItGoesBeforeItsTime() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in "" }
+        let push = PublicPush(tags: AppPushTags(), sleep: { _ in throw CancellationError() }, save: { _ in })
+        push.note(services: [], account: account)
+        try await push.register(account, node: node, module: module, api: api, now: start)
+        let tag = push.tags.accounts[key]?.tag
+        XCTAssertFalse(push.isDue(account, node: node, module: module, now: start))
+        push.askAgain(account)
+        XCTAssertTrue(push.isDue(account, node: node, module: module, now: start))
+        XCTAssertEqual(push.tags.accounts[key]?.tag, tag)
+
+        transport.onSend = { [weak transport] frame in
+            if let token = frame.token { transport?.fail(token, "forbidden") }
+        }
+        do {
+            try await push.register(account, node: node, module: module, api: api, now: start)
+            XCTFail("refused")
+        } catch {}
+        XCTAssertFalse(push.isDue(account, node: node, module: module, now: start))
+        push.askAgain(account)
+        XCTAssertTrue(push.isDue(account, node: node, module: module, now: start))
+    }
+
     func testAServerThatDoesNotAnswerIsAskedAgain() async throws {
         let (api, transport) = try await makeAPI()
         transport.onSend = { [weak transport] frame in

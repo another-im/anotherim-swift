@@ -65,4 +65,38 @@ final class MessageExtrasTests: XCTestCase {
         XCTAssertFalse(TackyMessage(["timestamp": 1, "content": ["type": "text", "body": "hi"]]).isCaptioned)
         XCTAssertTrue(TackyMessage(["timestamp": 1, "has_history": true]).hasHistory)
     }
+
+    /// OMEMO 0.3 leaves a file's name beside the ciphertext (`outside`), JET a direct file's (`name_unauthenticated`): the
+    /// file's second line says so, but not over its progress or a failure
+    func testANameAServerCouldHaveChangedIsNoted() {
+        func file(_ fields: [String: JSONValue], name: String = "plan.pdf", size: Double = 2_400_000) -> TackyAttachment {
+            TackyAttachment(.object(["url": "https://x/a", "name": .string(name), "size": .number(size)].merging(fields) { $1 }))
+        }
+        XCTAssertFalse(file([:]).nameUnconfirmed)
+        XCTAssertTrue(file(["outside": true]).nameUnconfirmed)
+        XCTAssertTrue(file(["name_unauthenticated": 1]).nameUnconfirmed)
+
+        let here = AttachmentState.loaded(fileURL: URL(fileURLWithPath: "/tmp/a"), previewURL: nil)
+        func row(_ attachment: TackyAttachment, _ state: AttachmentState) -> String {
+            ChatFileRow(attachment: attachment, state: state, isOutgoing: false) {}.subtitle
+        }
+        let size = AttachmentFormatting.byteCount(2_400_000)
+        XCTAssertEqual(row(file([:]), .notLoaded), size)
+        for state in [.notLoaded, here] {
+            XCTAssertEqual(row(file(["outside": true]), state), size + " · Name unconfirmed")
+        }
+        XCTAssertEqual(row(file(["outside": true], size: 0), .notLoaded), "Tap to load · Name unconfirmed")
+        for state in [AttachmentState.loading(fraction: 0.4), .failed("gone")] {
+            XCTAssertEqual(row(file(["outside": true]), state), row(file([:]), state))
+        }
+
+        func sound(_ attachment: TackyAttachment, _ state: AttachmentState) -> String {
+            ChatAudioBubble(attachment: attachment, state: state, isOutgoing: false, player: ChatAudioPlayer(), onLoad: {}, onCancel: {}).details
+        }
+        let song: [String: JSONValue] = ["type": "audio", "outside": true]
+        XCTAssertEqual(sound(file(song), .notLoaded), size + " · Name unconfirmed")
+        XCTAssertEqual(sound(file(song), here), "Name unconfirmed")
+        XCTAssertEqual(sound(file(song), .failed("gone")), "")
+        XCTAssertEqual(sound(file(song.merging(["kind": "voice"]) { $1 }), .notLoaded), size, "a voice note shows no name")
+    }
 }

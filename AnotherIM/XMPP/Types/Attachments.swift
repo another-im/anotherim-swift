@@ -357,6 +357,17 @@ extension TackyAttachment {
         return scheme == "https"
     }
 
+    /// `details` and, where it is so, "Name unconfirmed": "2.4 MB · Name unconfirmed".
+    func nameNoted(_ details: String) -> String {
+        guard nameUnconfirmed else { return details }
+        let note = String(localized: "Chat.Attachments.nameUnconfirmed", defaultValue: "Name unconfirmed")
+        return details.isEmpty ? note : details + " · " + note
+    }
+
+    var nameHelp: String {
+        nameUnconfirmed ? String(localized: "Chat.Attachments.nameUnconfirmed.help", defaultValue: "A server on the way could have changed this name") : ""
+    }
+
     /// The width over the height the sender declared, or `nil`.
     var declaredAspectRatio: CGFloat? {
         guard thumbWidth > 0, thumbHeight > 0 else { return nil }

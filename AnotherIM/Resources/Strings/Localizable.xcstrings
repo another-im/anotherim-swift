@@ -21972,6 +21972,28 @@
         }
       }
     },
+    "Chat.Attachments.nameUnconfirmed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name unconfirmed"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.nameUnconfirmed.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A server on the way could have changed this name"
+          }
+        }
+      }
+    },
     "OwnVerify.device" : {
       "extractionState" : "manual",
       "localizations" : {

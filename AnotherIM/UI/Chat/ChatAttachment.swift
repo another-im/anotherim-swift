@@ -573,7 +573,8 @@ struct AttachmentProgressRing: View {
 // MARK: - Files
 
 /// Any other file: the round 44 (the type's glyph once here, the load, the progress or the retry), the name in the
-/// message's type, under it the size and the state; as wide as its words (style guide 4, Telegram's file row).
+/// message's type, under it the size, whether the name is unconfirmed, and the state; as wide as its words (style
+/// guide 4, Telegram's file row).
 struct ChatFileRow: View {
     let attachment: TackyAttachment
     let state: AttachmentState
@@ -582,6 +583,7 @@ struct ChatFileRow: View {
 
     @ScaledMetric(relativeTo: .body) private var side = SharedStyle.Size.floatingButton
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scrollEngineRowResized) private var rowResized
 
     var body: some View {
         Button(action: action) {
@@ -597,13 +599,16 @@ struct ChatFileRow: View {
                         .font(SharedStyle.Fonts.footnote.monospacedDigit())
                         // red does not read on our own accent bubble in the dark: the words' colour there
                         .foregroundStyle(isFailed && !onAccent ? SharedStyle.Colors.Status.red : ink.opacity(0.7))
-                        .lineLimit(1)
+                        // at a large text the note goes to the next lines, not cut
+                        .lineLimit(isNoted ? nil : 1)
                 }
             }
             .padding(.vertical, SharedStyle.Space.x2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(attachment.nameHelp)
+        .onChange(of: isNoted) { rowResized() }
         .accessibilityElement(children: .combine)
         .accessibilityValue(ChatAttachmentWords.state(state))
     }
@@ -645,11 +650,15 @@ struct ChatFileRow: View {
         return false
     }
 
-    private var subtitle: String {
+    private var isNoted: Bool {
+        attachment.nameUnconfirmed && (state == .notLoaded || state.isLoaded)
+    }
+
+    var subtitle: String {
         let size = attachment.size > 0 ? AttachmentFormatting.byteCount(attachment.size) : ""
         switch state {
         case .notLoaded:
-            return size.isEmpty ? String(localized: "Chat.Attachments.tapToLoad", defaultValue: "Tap to load") : size
+            return attachment.nameNoted(size.isEmpty ? String(localized: "Chat.Attachments.tapToLoad", defaultValue: "Tap to load") : size)
 
         case .loading(let fraction):
             return attachment.size > 0 && fraction > 0 ? AttachmentFormatting.progress(fraction, of: attachment.size) : String(localized: .chatAttachmentsDownloading)
@@ -658,7 +667,7 @@ struct ChatFileRow: View {
             return String(localized: "Chat.Attachments.downloadFailed", defaultValue: "Download failed") + " · " + String(localized: .globalRetry)
 
         case .loaded:
-            return size.isEmpty ? AttachmentNaming.mediaType(for: attachment) : size
+            return attachment.nameNoted(size.isEmpty ? AttachmentNaming.mediaType(for: attachment) : size)
         }
     }
 

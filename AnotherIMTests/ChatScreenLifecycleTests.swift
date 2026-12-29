@@ -273,6 +273,48 @@ final class ChatScreenLifecycleTests: XCTestCase {
         model.stop()
     }
 
+    // MARK: Opened in place
+
+    func testAMessageOpenedInPlaceTakesTheWaitingWordsOutOfItsRowAndTheQuotesOfIt() async throws {
+        let waiting = "[OMEMO] Waiting for the key of the sender's device"
+        func sealed(_ words: String, unreadable: String) -> JSONValue {
+            var fields = row(base).objectValue
+            fields["encryption"] = "omemo"
+            fields["unreadable"] = .string(unreadable)
+            fields["content"] = ["type": "text", "body": .string(words)]
+            return .object(fields)
+        }
+        func reply(_ quoted: String) -> JSONValue {
+            var fields = row(base + hour, outgoing: true).objectValue
+            fields["reply_id"] = "s1"
+            fields["reply_to_ts"] = .number(Double(base))
+            fields["reply_body"] = .string(quoted)
+            return .object(fields)
+        }
+        let (env, transport) = try await makeEnvironment(rows: [sealed(waiting, unreadable: "sealed"), reply(waiting)])
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
+        await model.start()
+        defer { model.stop() }
+        await waitUntil { await MainActor.run { model.messages.count == 2 } }
+        let banner = model.messages[0]
+        XCTAssertEqual(model.current(banner).body, "Waiting for the key to this message")
+        XCTAssertEqual(model.messages[1].quotedWords, "Waiting for the key to this message")
+
+        let stored = reply("hello")
+        transport.answerRequests { frame in
+            (frame.module, frame.method) == ("message", "history") ? .array([stored]) : .null
+        }
+        transport.emit("message", "Edited", ["acc": "me@example.org", "jid": "ann@example.org", "message": sealed("hello", unreadable: "")])
+        await waitUntil { await MainActor.run { model.messages[1].quotedWords == "hello" } }
+        XCTAssertEqual(model.messages[0].body, "hello")
+        XCTAssertEqual(model.current(banner).body, "hello")
+        let drawn = model.items.compactMap { item -> String? in
+            guard case .message(let container) = item else { return nil }
+            return container.message.body
+        }
+        XCTAssertEqual(drawn, ["hello", "hi"])
+    }
+
     // MARK: Autofetch
 
     func testOnlyARosterChatIsAContactsForTheAutofetch() {

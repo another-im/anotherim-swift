@@ -539,7 +539,7 @@ private extension ChatScreen {
                         attachmentLimit: Self.attachmentLimit,
                         tray: viewModel.tray,
                         editingMessage: editingMessage,
-                        replyingToMessage: replyingToMessage,
+                        replyingToMessage: replyingToMessage.map(viewModel.current),
                         replyAuthorName: { message in
                             viewModel.isGroupChat && !message.nick.isEmpty ? message.nick : viewModel.title
                         },

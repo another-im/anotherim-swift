@@ -85,6 +85,23 @@ extension ChatMenuActionsTests {
         XCTAssertTrue(model.canReply(ours("unreadable:too-large")))
     }
 
+    func testAMessageWaitingForItsKeyIsNeitherForwardedNorEdited() async throws {
+        let (model, _) = try await model()
+        await model.start()
+        defer { model.stop() }
+        func ours(_ unreadable: String) -> TackyMessage {
+            TackyMessage([
+                "id": "r1", "timestamp": 1, "is_outgoing": true, "server_status": "sent", "encryption": "omemo", "unreadable": .string(unreadable),
+                "content": ["type": "text", "body": "[OMEMO] Waiting for the key of the sender's device"]
+            ])
+        }
+        XCTAssertTrue(model.canForward(ours("")))
+        XCTAssertTrue(model.canEdit(ours("")))
+        XCTAssertFalse(model.canForward(ours("sealed")))
+        XCTAssertFalse(model.canEdit(ours("sealed")))
+        XCTAssertTrue(model.canReply(ours("sealed")))
+    }
+
     func testAnEncryptedFileNotSentIsNotOfferedInTheClear() async throws {
         let (model, transport) = try await model()
         func failed(_ content: JSONValue, forwarded: String = "", encryption: String = "omemo", reason: String = "encrypt") -> TackyMessage {

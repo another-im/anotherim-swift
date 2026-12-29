@@ -551,6 +551,66 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.count, 1, "a room nobody here knows is not told of")
     }
 
+    func testAFileWithNoCaptionIsToldByItsKind() async throws {
+        let (center, transport) = try await start()
+        let told: [(TackyArgs, String)] = [
+            (["file_kind": "picture"], "Picture"),
+            (["file_kind": "voice", "file_duration": 12_400], "Voice message, 0:12"),
+            (["file_kind": "voice", "file_duration": 300], "Voice message, 0:01"),
+            (["file_kind": "voice"], "Voice message"),
+            (["file_kind": "video", "file_duration": 3_725_000], "Video, 1:02:05"),
+            (["file_kind": "audio", "file_duration": 12_000], "Audio"),
+            (["file_kind": "file"], "File"),
+            (["file_kind": "hologram"], "1 new message"),
+            ([:], "1 new message"),
+            (["file_kind": "voice", "file_duration": 12_000, "body": "listen"], "listen"),
+            (["file_kind": "picture", "edited": true], "Edited: Picture")
+        ]
+        for (index, (extra, words)) in told.enumerated() {
+            notify(transport, ["body": "", "id": .string("f\(index)"), "server_id": ""].merging(extra) { _, new in new })
+            await waitUntil { await MainActor.run { center.posted.count == index + 1 } }
+            XCTAssertEqual(center.posted.last?.body, words)
+        }
+    }
+
+    func testAFileIsToldInTheChatListsWordsWhereItsRowCameFirst() async throws {
+        let (center, transport) = try await start()
+        let files: [(JSONValue, String)] = [
+            (["type": "file", "name": "plan\u{202E}.pdf"], "plan.pdf"),
+            (["type": "video", "kind": "video_note", "duration": 7000], "Video message, 0:07"),
+            (["type": "video", "kind": "animation", "duration": 7000], "GIF"),
+            (["type": "audio", "kind": "voice", "duration": 65_000], "Voice message, 1:05")
+        ]
+        for (index, (file, words)) in files.enumerated() {
+            let stamp = JSONValue(1_780_000_000_000_000 + index)
+            transport.emit("message", "New", ["acc": "me@example.org", "jid": "ann@example.org", "message": [
+                "id": "r1", "jid": "ann@example.org", "from_jid": "ann@example.org", "is_outgoing": false, "timestamp": stamp,
+                "content": ["type": "media", "attachments": [file]]
+            ]])
+            notify(transport, ["body": "", "file_kind": "file", "timestamp": stamp, "id": .string("f\(index)"), "server_id": ""])
+            await waitUntil { await MainActor.run { center.posted.count == index + 1 } }
+            XCTAssertEqual(center.posted.last?.body, words)
+        }
+    }
+
+    func testATelegramSecretChatsFileIsNotNamed() async throws {
+        let (center, transport) = try await start()
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "ann@example.org", "kind": "mtproto", "name": "Ann"]])
+        notify(transport, ["body": "", "file_kind": "picture"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "1 new message")
+    }
+
+    func testASealedFileIsNotNamed() async throws {
+        let (center, transport) = try await start()
+        transport.emit("notify", "Sealed", [
+            "acc": "me@example.org", "chat": "ann@example.org", "kind": "chat", "encrypted": false, "silent": false, "timestamp": 1,
+            "file_kind": "voice", "file_duration": 12_000
+        ])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "1 new message", "the messages are closed: who wrote, not what")
+    }
+
     func testAMessageThisDeviceCannotReadIsToldInTheAppsWords() async throws {
         let (center, transport) = try await start()
         notify(transport, ["unreadable": "not_for_us", "body": "This message was not encrypted for this device."])

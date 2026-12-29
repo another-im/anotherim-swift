@@ -22786,6 +22786,17 @@
         }
       }
     },
+    "Notice.fileLength" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
     "Notice.unreadable" : {
       "extractionState" : "manual",
       "localizations" : {

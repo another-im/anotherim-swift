@@ -143,6 +143,12 @@ targets:
           - local
           - .nvim
       - path: AnotherIMShared
+      # The licence texts Settings > About > Licenses shows, with
+      # Resources/Licences/third-party.txt (make licences).
+      - path: LICENSE
+        buildPhase: resources
+      - path: COPYING
+        buildPhase: resources
     settings:
       groups:
         - sharedVersioning

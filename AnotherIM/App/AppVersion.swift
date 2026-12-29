@@ -67,6 +67,14 @@ enum AppVersion {
         "https://dev.another.im/another-im"
     }
 
+    static var sourceUrlString: String {
+        "\(openSourceUrlString)/anotherim-swift"
+    }
+
+    static var tackySourceUrlString: String {
+        "\(openSourceUrlString)/libtacky"
+    }
+
     static var appstoreId: String {
         "6737611571"
     }

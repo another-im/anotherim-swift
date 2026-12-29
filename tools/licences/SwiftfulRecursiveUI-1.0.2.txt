@@ -1,0 +1,3 @@
+No licence published: neither the package's repository,
+https://github.com/SwiftfulThinking/SwiftfulRecursiveUI, nor its 1.0.2 release names one.
+SwiftfulRouting, by the same author, links it.

@@ -164,7 +164,7 @@ XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DER
 
 .PHONY: help all deps tacky-checkout check-make backend xcframework project \
         app app-ios app-macos run-macos app-catalyst run-catalyst app-sim run-sim app-device run-device archive \
-        test ui-test clean clean-backend distclean
+        test ui-test licences clean clean-backend distclean
 
 .DEFAULT_GOAL := help
 
@@ -322,6 +322,14 @@ ui-test: $(PACKAGE) project
 	TEST_RUNNER_ANOTHERIM_LIVE_REGISTRATION='$(ANOTHERIM_LIVE_REGISTRATION)' \
 	$(XCB) -configuration Debug -destination '$(SIM_DESTINATION)' \
 	    -resultBundlePath $(UI_RESULTS) -only-testing:AnotherIMUITests $(SIM_SIGNING) test
+
+## licences: AnotherIM/Resources/Licences/third-party.txt, the licence texts of
+##   the third-party code in the app (tools/licences.py), from the backend as
+##   built and the packages as resolved, no network. Commit the result; make it
+##   again on every move of libtacky or of a package.
+SOURCE_PACKAGES ?= $(DERIVED)/SourcePackages
+licences: tacky-checkout
+	python3 tools/licences.py --tacky $(TACKY) --backend $(BACKEND) --source-packages $(SOURCE_PACKAGES)
 
 ## clean: the generated Xcode project, DerivedData, the archive and results
 clean:

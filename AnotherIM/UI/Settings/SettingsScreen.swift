@@ -136,6 +136,7 @@ private extension SettingsScreen {
             SettingsOutsideRow(icon: .openSource, title: String(localized: .settingsAboutOpensource)) {
                 openURL(AppVersion.openSourceUrlString)
             }
+            category(.licenses, icon: .licenses) { LicensesScreen() }
             SettingsOutsideRow(icon: .rate, title: String(localized: .settingsAboutRate)) {
                 openURL(AppVersion.appstoreReviewUrlString)
             }

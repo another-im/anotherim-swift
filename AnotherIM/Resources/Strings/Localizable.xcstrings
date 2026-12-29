@@ -4857,6 +4857,50 @@
         }
       }
     },
+    "Settings.licenses.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licenses"
+          }
+        }
+      }
+    },
+    "Settings.licenses.components" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open source components"
+          }
+        }
+      }
+    },
+    "Settings.licenses.source" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source code"
+          }
+        }
+      }
+    },
+    "Settings.licenses.sourceNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "another.im includes libtacky, so the whole app is under the GPL 3.0. Anyone can get the source code of both here, free of charge"
+          }
+        }
+      }
+    },
     "Settings.debug.header" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

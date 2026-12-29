@@ -34,9 +34,9 @@ final class MainRailTests: XCTestCase {
         XCTAssertEqual(rail.count, 7, "All, Unread, Groups, Telegram, WhatsApp and the two own")
         let bar = try XCTUnwrap(holds(in: window).first { $0.midX > MainScreen.railWidth && $0.width < SharedStyle.Rail.width * 1.5 }, "the Chats tab")
         XCTAssertGreaterThan(bar.minY, window.bounds.midY)
-        XCTAssertLessThan(bar.maxX, MainScreen.railWidth + MainScreen.listWidth, "over the list, not the chat")
+        XCTAssertLessThan(bar.maxX, MainScreen.railWidth + PaneWidths.standard, "over the list, not the chat")
         let list = try XCTUnwrap(Self.descendants(of: window).compactMap { $0 as? UIScrollView }.first {
-            abs($0.bounds.width - MainScreen.listWidth) < 1 && $0.bounds.height > window.bounds.height / 2
+            abs($0.bounds.width - PaneWidths.standard) < 1 && $0.bounds.height > window.bounds.height / 2
         })
         XCTAssertGreaterThanOrEqual(list.adjustedContentInset.bottom, window.bounds.maxY - bar.minY)
     }
@@ -59,6 +59,19 @@ final class MainRailTests: XCTestCase {
         runner.stop()
         try await Task.sleep(for: .seconds(1))
         XCTAssertEqual(columns().tabs, before.tabs)
+    }
+
+    func testTheListIsAsWideAsItWasLeft() async throws {
+        let key = "MainScreen.listWidth"
+        let before = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.set(280, forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        let window = try show(try await environment(), style: .light, size: .large)
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(3))
+        XCTAssertTrue(Self.descendants(of: window).contains {
+            $0 is UIScrollView && abs($0.bounds.width - 280) < 1 && $0.bounds.height > window.bounds.height / 2
+        })
     }
 
     func testAFolderPickedBringsTheChatsUpAndPickedAgainGoesToTheTop() async throws {

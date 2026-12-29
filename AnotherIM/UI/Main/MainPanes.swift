@@ -40,13 +40,15 @@ struct ChatPaneView: View {
 /// not, rather than to a card in the middle of it.
 struct InfoDrawer: View {
     let pane: ChatPane
+    let width: CGFloat
+    let divider: PaneDivider
 
     var body: some View {
         HStack(spacing: 0) {
-            PaneSeparator()
+            divider
             ChatInfoPaneView(pane: pane)
+                .frame(width: width)
         }
-        .frame(width: MainScreen.infoWidth + 1)
         .shadow(color: .black.opacity(0.15), radius: 16, x: -4, y: 0)
     }
 }

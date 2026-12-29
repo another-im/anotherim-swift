@@ -513,3 +513,40 @@ extension ScrollEngineBehaviourTests {
         XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
     }
 }
+
+extension ScrollEngineBehaviourTests {
+    /// a column dragged beside the list: a width at every step
+    func testAListDraggedNarrowerStandsAsOneOpenedSo() {
+        for atEnd in [true, false] {
+            let host = open(count: 100)
+            defer { host.close() }
+            if !atEnd {
+                host.collectionView.contentOffset.y -= 1500
+                host.pump(0.2)
+            }
+            let first = host.visibleRows().first { (host.screenY(of: $0.id) ?? 0) >= host.model.insets.top }?.id
+            let place = first.flatMap { host.screenY(of: $0) } ?? 0
+            for width in stride(from: 384, through: 300, by: -6) {
+                host.window.frame.size.width = CGFloat(width)
+                host.turn()
+            }
+            host.pump(0.3)
+            if atEnd {
+                XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1, host.geometry)
+            } else {
+                XCTAssertEqual(first.flatMap { host.screenY(of: $0) } ?? 0, place, accuracy: 1, "the reader keeps their place")
+            }
+            let fresh = open(count: 100, width: 300)
+            if !atEnd {
+                fresh.collectionView.contentOffset.y = host.collectionView.contentOffset.y
+                fresh.pump(0.2)
+                if let first { fresh.model.scroll(.scrollToItem(id: first, position: .center, animated: false)) }
+                fresh.pump(0.3)
+            }
+            let heights = Dictionary(uniqueKeysWithValues: fresh.visibleRows().map { ($0.id, $0.frame.height) })
+            let shared = host.visibleRows().filter { heights[$0.id] != nil }
+            XCTAssertGreaterThan(shared.count, 3)
+            for row in shared { XCTAssertEqual(row.frame.height, heights[row.id] ?? 0, accuracy: 1) }
+        }
+    }
+}

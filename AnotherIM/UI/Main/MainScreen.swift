@@ -30,29 +30,27 @@ struct MainScreen: View {
     /// Below it the rail, the list and a chat do not fit side by side.
     static let wideWidth: CGFloat = 760
     static let railWidth = SharedStyle.Rail.width
-    /// The list column's width, as Telegram for macOS draws it at its default.
-    static let listWidth: CGFloat = 320
-    static let infoWidth: CGFloat = 320
-    /// What the chat keeps beside an open info panel; with less the panel
-    /// is laid over the chat's right side instead, a drawer.
-    static let chatMinimumWidth: CGFloat = 440
 
     /// Not observed: the screens read the environment themselves, and only
     /// the accounts revision is acted on here (`onReceive`).
     private let appEnv: AppEnvironment
     @StateObject private var models: MainModels
     @State private var selectedTab: MainTab
-    @State private var pane = ChatPane()
+    @State private var pane: ChatPane
     @State private var settingsPane = SettingsPane()
     /// ⌘F's so far (`MainCommands`), for the chat list's search field.
     @State private var searchRequests = 0
     /// The tab bar's selected item tapped again so far, per tab, for its list (`listTopRequests`).
     @State private var listTopRequests: [MainTab: Int] = [:]
     @State private var showsFolders = false
+    /// the columns as they were left
+    @AppStorage("MainScreen.listWidth") private var listWidth = Double(PaneWidths.standard)
+    @AppStorage("MainScreen.infoWidth") private var infoWidth = Double(PaneWidths.standard)
     @Environment(\.callBarShown) private var callBarShown
 
-    init(appEnv: AppEnvironment, selectedTab: MainTab = .chats) {
+    init(appEnv: AppEnvironment, selectedTab: MainTab = .chats, pane: ChatPane? = nil) {
         self.appEnv = appEnv
+        _pane = State(initialValue: pane ?? ChatPane())
         _selectedTab = State(initialValue: selectedTab)
         _models = StateObject(wrappedValue: MainModels(appEnv: appEnv))
     }
@@ -61,7 +59,8 @@ struct MainScreen: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let isWide = width >= Self.wideWidth
-            let infoFits = width >= Self.railWidth + Self.listWidth + Self.chatMinimumWidth + Self.infoWidth
+            let widths = PaneWidths(window: width, list: listWidth, panel: infoWidth, showsPanel: pane.showsInfo)
+            let infoFits = widths.panelFits
             // On the Mac the wide window's panes run under the hidden title
             // bar, as anotherim-js's do, and the rail's top is left to the
             // traffic lights: the title bar's height, which the window gives
@@ -103,10 +102,18 @@ struct MainScreen: View {
                 .environment(\.horizontalSizeClass, .compact)
                 .environment(\.listColumnBarBackground, isWide ? .color(SharedStyle.Colors.Background.light) : nil)
                 .modifier(WebxdcStage(host: appEnv.webxdc))
-                .frame(width: isWide ? Self.listWidth : width)
+                .frame(width: isWide ? widths.list : width)
 
                 if isWide {
-                    PaneSeparator()
+                    PaneDivider(
+                        label: String(localized: "Main.list.resize", defaultValue: "Resize the chat list"),
+                        width: widths.list, range: widths.listRange,
+                        grounds: .init(
+                            leading: SharedStyle.Colors.Background.light,
+                            trailing: pane.chat == nil || selectedTab == .settings ? SharedStyle.Colors.Background.light : SharedStyle.Colors.ChatBackground.base
+                        ),
+                        onSet: { set($0, to: $listWidth) }
+                    )
                     // the chat stays under the settings, so it is found where it was left
                     let isCovered = selectedTab == .settings
                     ZStack {
@@ -115,13 +122,13 @@ struct MainScreen: View {
                                 .frame(maxWidth: .infinity)
                                 .overlay(alignment: .trailing) {
                                     if !infoFits, pane.showsInfo {
-                                        InfoDrawer(pane: pane)
+                                        InfoDrawer(pane: pane, width: widths.panel, divider: infoDivider(widths))
                                     }
                                 }
                             if infoFits, pane.showsInfo {
-                                PaneSeparator()
+                                infoDivider(widths)
                                 ChatInfoPaneView(pane: pane)
-                                    .frame(width: Self.infoWidth)
+                                    .frame(width: widths.panel)
                             }
                         }
                         .opacity(isCovered ? 0 : 1)
@@ -142,13 +149,13 @@ struct MainScreen: View {
             .environment(\.chatSearchRequests, searchRequests)
             .environment(\.stepChat, isWide ? stepChat : nil)
             .xmppLinkAlerts(appEnv.links)
-            .onChange(of: isWide && pane.showsInfo, initial: true) { _, isOpen in
-                Self.fitMacWindow(toInfo: isOpen)
+            .onChange(of: isWide && pane.showsInfo ? widths.windowLeast(panel: infoWidth) : nil, initial: true) { _, least in
+                Self.fitMacWindow(least: least)
             }
             // The lock or the welcome in its place: the window's least
             // width let down with the panel.
             .onDisappear {
-                Self.fitMacWindow(toInfo: false)
+                Self.fitMacWindow(least: nil)
             }
             // The drawer is for the chat it was opened over.
             // a chat opened from the settings tab goes to the chats tab: settings own the pane
@@ -242,6 +249,19 @@ struct MainScreen: View {
 }
 
 extension MainScreen {
+    private func infoDivider(_ widths: PaneWidths) -> PaneDivider {
+        PaneDivider(
+            label: String(localized: "Main.panel.resize", defaultValue: "Resize the column"),
+            width: widths.panel, range: widths.panelRange,
+            grounds: .init(leading: SharedStyle.Colors.ChatBackground.base, trailing: SharedStyle.Colors.Background.light), isBeforeColumn: true,
+            onSet: { set($0, to: $infoWidth) }
+        )
+    }
+
+    private func set(_ width: CGFloat?, to kept: Binding<Double>) {
+        kept.wrappedValue = Double(width ?? PaneWidths.standard)
+    }
+
     private func reselect(_ tab: MainTab) {
         listTopRequests[tab, default: 0] &+= 1
     }
@@ -301,28 +321,26 @@ extension MainScreen {
         }
     }
 
-    static let infoWindowWidth = railWidth + listWidth + chatMinimumWidth + infoWidth + 3
     private static var macWindowLeastWidth: CGFloat?
 
-    static func fitMacWindow(toInfo isOpen: Bool) {
+    /// The window kept no narrower than `least` while the info is open; none lets it down again.
+    static func fitMacWindow(least: CGFloat?) {
         guard ProcessInfo.processInfo.isMacCatalystApp,
               let scene = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene }).first,
               let restrictions = scene.sizeRestrictions
         else { return }
-        if isOpen {
+        if let least {
             // A screen too narrow for the window keeps the drawer, rather
             // than a window made wider than the screen; so does a window in
             // full screen, which cannot widen (its half of a Split View
             // would be pushed out of it).
-            guard restrictions.minimumSize.width < infoWindowWidth,
-                  scene.screen.bounds.width >= infoWindowWidth,
-                  !isFullScreen(scene)
-            else { return }
-            macWindowLeastWidth = macWindowLeastWidth ?? restrictions.minimumSize.width
-            restrictions.minimumSize.width = infoWindowWidth
-        } else if let least = macWindowLeastWidth {
-            macWindowLeastWidth = nil
+            let own = macWindowLeastWidth ?? restrictions.minimumSize.width
+            guard own < least, scene.screen.bounds.width >= least, !isFullScreen(scene) else { return }
+            macWindowLeastWidth = own
             restrictions.minimumSize.width = least
+        } else if let own = macWindowLeastWidth {
+            macWindowLeastWidth = nil
+            restrictions.minimumSize.width = own
         }
     }
 

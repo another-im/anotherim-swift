@@ -117,7 +117,7 @@ struct RoomMemberCard: View {
     }
 
     private func actions(_ items: [RoomPeople.Item]) -> some View {
-        HStack(spacing: SharedStyle.Space.x8) {
+        KitActionTiles {
             ForEach(items, id: \.self) { item in
                 let label = item.label
                 KitActionButton(systemImage: copied && item.isCopy ? "checkmark" : label.systemImage, title: label.title) {

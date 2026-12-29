@@ -251,8 +251,68 @@ struct KitActionFace: View {
     }
 }
 
-/// A fact on a card: the caption over the value (a link opens), copied from its menu; an address keeps to one line,
-/// cut in the middle; an action at the trailing edge when there is one.
+/// The round actions in a row, alike in width while each word fits so, a long word's wider when it does not; in pairs
+/// where the row is too narrow for whole words.
+struct KitActionTiles: Layout {
+    private static let spacing = SharedStyle.Space.x8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let width = proposal.width ?? Self.length(needs(Array(subviews)))
+        return CGSize(width: width, height: Self.length(rows(subviews, width: width).map(\.height)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        var y = bounds.minY
+        for row in rows(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for (tile, width) in zip(row.tiles, row.widths) {
+                tile.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: width, height: row.height))
+                x += width + Self.spacing
+            }
+            y += row.height + Self.spacing
+        }
+    }
+
+    private struct Row {
+        let tiles: [LayoutSubview]
+        let widths: [CGFloat]
+        let height: CGFloat
+    }
+
+    private func needs(_ tiles: [LayoutSubview]) -> [CGFloat] {
+        tiles.map { max(SharedStyle.Size.hitTarget, $0.sizeThatFits(.unspecified).width.rounded(.up)) }
+    }
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> [Row] {
+        let tiles = Array(subviews)
+        let perRow = Self.length(needs(tiles)) <= width ? max(tiles.count, 1) : 2
+        return stride(from: 0, to: tiles.count, by: perRow).map { start in
+            let row = Array(tiles[start ..< min(start + perRow, tiles.count)])
+            let widths = Self.widths(needs(row), in: width - Self.spacing * CGFloat(row.count - 1))
+            let heights = zip(row, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
+            return Row(tiles: row, widths: widths, height: heights.max() ?? 0)
+        }
+    }
+
+    /// the room shared alike, no tile under its need while there is enough
+    static func widths(_ needs: [CGFloat], in room: CGFloat) -> [CGFloat] {
+        var room = room
+        var rest = needs.sorted()
+        while rest.count > 1, let widest = rest.last, widest > room / CGFloat(rest.count) {
+            room -= widest
+            rest.removeLast()
+        }
+        let share = room / CGFloat(max(rest.count, 1))
+        return needs.map { max($0, share) }
+    }
+
+    private static func length(_ lengths: [CGFloat]) -> CGFloat {
+        lengths.reduce(0, +) + spacing * CGFloat(max(lengths.count - 1, 0))
+    }
+}
+
+/// A fact on a card: the caption over the value (a link opens), copied from its menu; an action at the trailing edge
+/// when there is one. An address too long to stand beside its actions takes the row's whole width under them.
 struct KitFactRow<Trailing: View>: View {
     let caption: String
     let value: String
@@ -262,32 +322,63 @@ struct KitFactRow<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        HStack(spacing: SharedStyle.Space.x12) {
-            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                Text(caption)
-                    .font(SharedStyle.Fonts.subheadline)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-                Group {
-                    if let link {
-                        Link(value, destination: link)
-                            .foregroundStyle(SharedStyle.Colors.Elements.active)
-                    } else {
-                        Text(value)
-                            .foregroundStyle(SharedStyle.Colors.Text.main)
+        Group {
+            if isAddress {
+                ViewThatFits(in: .horizontal) {
+                    beside(lines: 1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: SharedStyle.Space.x12) {
+                            captionText
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            trailing()
+                        }
+                        valueText(lines: 2, breaksAtDots: true)
                     }
                 }
-                .font(SharedStyle.Fonts.body)
-                .lineLimit(isAddress ? 1 : nil)
-                .truncationMode(.middle)
-                .help(isAddress ? value : "")
+            } else {
+                beside(lines: nil)
+            }
+        }
+        .kitHoldMenu {
+            [.item(KitMenuItem(id: "copy", title: String(localized: .chatMessageActionsCopy), systemImage: "document.on.document", action: onCopy))]
+        }
+    }
+
+    private func beside(lines: Int?) -> some View {
+        HStack(spacing: SharedStyle.Space.x12) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                captionText
+                valueText(lines: lines)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             trailing()
         }
-        .kitHoldMenu {
-            [.item(KitMenuItem(id: "copy", title: String(localized: .chatMessageActionsCopy), systemImage: "document.on.document", action: onCopy))]
+    }
+
+    private var captionText: some View {
+        Text(caption)
+            .font(SharedStyle.Fonts.subheadline)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+    }
+
+    /// an address broken at its own marks, not with a hyphen that is not in it
+    private func valueText(lines: Int?, breaksAtDots: Bool = false) -> some View {
+        Group {
+            if let link {
+                Link(value, destination: link)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
+            } else {
+                Text(breaksAtDots ? value.replacing(/[@.]/) { "\($0.output)\u{200B}" } : value)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                    .accessibilityLabel(value)
+            }
         }
+        .font(SharedStyle.Fonts.body)
+        .lineLimit(lines)
+        .truncationMode(.middle)
+        .help(isAddress ? value : "")
     }
 }
 

@@ -53,6 +53,11 @@ struct KitSwipeAction: Identifiable {
     var action: () -> Void = {}
 }
 
+/// not drawn from
+private final class Measured {
+    var width: CGFloat = 0
+}
+
 /// A row with its swipe: the row moves over the buttons of the side it is dragged to. The buttons are for the
 /// eye and the finger; the row gives VoiceOver the same acts itself.
 struct KitSwipeRow<Content: View>: View {
@@ -65,7 +70,9 @@ struct KitSwipeRow<Content: View>: View {
     @ViewBuilder let content: Content
 
     @State private var dragOffset: CGFloat?
+    /// the row's as it moves; one at rest is not drawn again for another width (`measured`)
     @State private var width: CGFloat = 0
+    @State private var measured = Measured()
     @State private var isGone = false
 
     var body: some View {
@@ -76,7 +83,10 @@ struct KitSwipeRow<Content: View>: View {
                     buttons(edge)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                measured.width = $0
+                if openEdge != nil { width = $0 }
+            }
             .gesture(
                 KitSwipeGesture(
                     hasLeading: !leading.isEmpty,
@@ -199,6 +209,7 @@ struct KitSwipeRow<Content: View>: View {
     }
 
     private func began() {
+        width = measured.width
         if openEdge == nil {
             withAnimation(KitSwipe.settle) { onOpenChange(nil) }
         }

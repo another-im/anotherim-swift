@@ -133,7 +133,7 @@ final class UIShotsTests: XCTestCase {
                 .environmentObject(env.avatars)
         }
         // also at the pane's width beside the rail and the list in the Mac's first window
-        let pane = MainScreen.firstMacWindowSize.width - MainScreen.railWidth - MainScreen.listWidth - 2
+        let pane = MainScreen.firstMacWindowSize.width - MainScreen.railWidth - PaneWidths.standard - 2
         func both(_ name: String, _ view: some View, height: CGFloat) throws {
             try shoot("\(name)-light", view, style: .light, height: height)
             try shoot("\(name)-dark", view, style: .dark, height: height)

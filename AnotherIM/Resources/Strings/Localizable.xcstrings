@@ -8477,6 +8477,50 @@
         }
       }
     },
+    "Chat.unopened.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message could not be opened. Ask them to send it again"
+          }
+        }
+      }
+    },
+    "Chat.unopened.mismatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message not opened: it doesn’t match this chat, its sender or the time. Ask them if they sent it"
+          }
+        }
+      }
+    },
+    "Chat.unopened.noKey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message not opened: its key didn’t come. Ask them to send it again"
+          }
+        }
+      }
+    },
+    "Chat.unopened.unlisted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message not opened: it came from a device not on the sender’s list. Ask them if they sent it"
+          }
+        }
+      }
+    },
     "Chat.unreadable.above" : {
       "extractionState" : "manual",
       "localizations" : {

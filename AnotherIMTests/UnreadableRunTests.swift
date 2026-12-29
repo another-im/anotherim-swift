@@ -100,12 +100,76 @@ final class UnreadableRunTests: XCTestCase {
         XCTAssertNil(ChatScreenLayout.firstUnread(in: [row], after: 1))
     }
 
+    private func unopened(_ words: String, _ fields: [String: JSONValue] = [:]) -> TackyMessage {
+        let row: [String: JSONValue] = ["timestamp": 2, "encryption": "omemo", "content": ["type": "text", "body": .string(words)]]
+        return TackyMessage(.object(row.merging(fields) { $1 }))
+    }
+
+    func testAMessageThatDidNotOpenSaysWhyInTheAppsWords() {
+        let said = [
+            "[OMEMO] Message from a device the sender does not list":
+                "Message not opened: it came from a device not on the sender’s list. Ask them if they sent it",
+            "[OMEMO] Could not decrypt message: no key for this device yet": "Message not opened: its key didn’t come. Ask them to send it again",
+            "[OMEMO] Could not decrypt message": "Message could not be opened. Ask them to send it again",
+            "[OMEMO] Could not read message payload": "Message could not be opened. Ask them to send it again",
+            "[OMEMO] Message refused: written for another conversation":
+                "Message not opened: it doesn’t match this chat, its sender or the time. Ask them if they sent it"
+        ]
+        for (words, ours) in said {
+            let row = unopened(words)
+            XCTAssertEqual(row.body, ours)
+            XCTAssertEqual(ChatMessagePreview.text(for: row, limit: 200), ours)
+            XCTAssertTrue(row.isStandIn && row.isEncrypted)
+            XCTAssertEqual(unopened(words, ["is_outgoing": true]).body, "Encrypted message this device can't read", "ours, from another device")
+            XCTAssertEqual(ChatScreenLayout.firstUnread(in: [row], after: 1), 2)
+        }
+        let marked = [
+            "not_for_us": "[OMEMO] Message not encrypted for this device", "crypto": "[OMEMO] Could not decrypt message",
+            "unknown_sender": "[OMEMO] Could not decrypt message: the room did not say who sent it"
+        ]
+        for (reason, words) in marked {
+            let row = unopened(words, ["unreadable": .string(reason)])
+            XCTAssertEqual(row.body, "Encrypted message this device can't read")
+            XCTAssertTrue(row.isStandIn)
+        }
+    }
+
+    func testTheSameWordsWrittenBySomeoneStand() {
+        let words = "[OMEMO] Could not decrypt message"
+        XCTAssertEqual(unopened(words, ["encryption": ""]).body, words)
+        XCTAssertFalse(unopened(words, ["encryption": ""]).isStandIn)
+        XCTAssertEqual(unopened(words + ", he said").body, words + ", he said")
+        XCTAssertEqual(unopened(words, ["encryption": "matrix", "unreadable": "crypto"]).body, words)
+    }
+
+    /// these rows are told by libtacky's words alone, so a libtacky that says it otherwise fails here
+    func testLibtackysWordsAreTheOnesKnownHere() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("libtacky/tacky/xmpp")
+        guard let omemo = try? String(contentsOf: root.appendingPathComponent("modules/omemo.tcl"), encoding: .utf8) else {
+            throw XCTSkip("libtacky is not checked out here")
+        }
+        let start = try XCTUnwrap(omemo.range(of: "variable DECRYPT_FAILED {"))
+        let end = try XCTUnwrap(omemo.range(of: "\n    }", range: start.upperBound ..< omemo.endIndex))
+        let table = omemo[start.upperBound ..< end.lowerBound].split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let words = try table.map { line in
+            String(line[try XCTUnwrap(line.firstIndex(of: "{"))...].dropFirst().dropLast())
+        }
+        XCTAssertEqual(Set(words), Set(TackyMessage.Unopened.allCases.map(\.rawValue) + [TackyMessage.keyChangedBody]))
+        XCTAssertTrue(omemo.contains("variable KEY_WAIT_TEXT {\(TackyMessage.waitingForKeyBody)}"))
+        let limit = try String(contentsOf: root.appendingPathComponent("msglimit.tcl"), encoding: .utf8)
+        XCTAssertTrue(limit.replacingOccurrences(of: "\\", with: "").contains(TackyMessage.tooLargeBody))
+    }
+
     func testAQuoteOfWhatIsNotHereIsInTheAppsWords() {
         func quote(_ words: String) -> String {
             TackyMessage(["timestamp": 3, "reply_body": .string(words), "content": ["type": "text", "body": "x"]]).quotedWords
         }
         XCTAssertEqual(quote("[OMEMO] Waiting for the key of the sender's device"), "Waiting for the key to this message")
         XCTAssertEqual(quote("[A message here was too large to be read.]"), "Message too large to show")
+        XCTAssertEqual(quote("[OMEMO] Sender's identity key changed - possible MITM"), TackyMessage.keyChangedWords)
+        for unopened in TackyMessage.Unopened.allCases {
+            XCTAssertEqual(quote(unopened.rawValue), "Encrypted message this device can't read")
+        }
         XCTAssertEqual(quote("[OMEMO] is a protocol"), "[OMEMO] is a protocol")
     }
 

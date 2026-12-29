@@ -344,12 +344,12 @@ final class LocalNotices {
         } else if !(event.unreadable ?? "").isEmpty {
             // an OMEMO message this device has no key for or could not open (libtacky 1.5 tells of one, once a chat
             // until it is read): its body is libtacky's placeholder, in English
-            words = String(localized: "Notice.unreadable", defaultValue: "Encrypted message this device can't read")
+            words = TackyMessage.unreadableWords
         } else if event.spoiler ?? false {
             // libtacky's body is a spoiler's hint, else the word "Spoiler", never its words (js notifications.ts)
             words = ChatMessagePreview.spoilerWord(text == "Spoiler" ? "" : text)
-        } else if text == TackyMessage.tooLargeBody {
-            words = TackyMessage.tooLargeWords
+        } else if let notice = TackyMessage.noticeWords(text) {
+            words = notice
         } else {
             words = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AppPushTitle.body(count: 1) : text
         }

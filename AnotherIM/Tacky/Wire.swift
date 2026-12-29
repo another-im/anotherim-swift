@@ -635,6 +635,9 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             : String(localized: .chatMessageDeleted)
     }
 
+    /// libtacky's own words for it (omemo.tcl `DECRYPT_FAILED`)
+    static let keyChangedBody = "[OMEMO] Sender's identity key changed - possible MITM"
+
     static var keyChangedWords: String {
         String(
             localized: "Chat.unreadable.keyChanged",
@@ -671,9 +674,62 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         String(localized: "Chat.message.waitingForKey", defaultValue: "Waiting for the key to this message")
     }
 
+    /// libtacky's own words in the place of an OMEMO message that did not open (omemo.tcl `DECRYPT_FAILED`): for half of
+    /// them the row has nothing else to tell it by
+    enum Unopened: String, CaseIterable {
+        case notForUs = "[OMEMO] Message not encrypted for this device"
+        case failed = "[OMEMO] Could not decrypt message"
+        case malformed = "[OMEMO] Could not read message payload"
+        case unlisted = "[OMEMO] Message from a device the sender does not list"
+        case unknownSender = "[OMEMO] Could not decrypt message: the room did not say who sent it"
+        case noKey = "[OMEMO] Could not decrypt message: no key for this device yet"
+        case mismatch = "[OMEMO] Message refused: written for another conversation"
+
+        /// to the one it was sent to
+        var words: String {
+            switch self {
+            case .notForUs, .unknownSender:
+                TackyMessage.unreadableWords
+
+            case .failed, .malformed:
+                String(localized: "Chat.unopened.failed", defaultValue: "Message could not be opened. Ask them to send it again")
+
+            case .unlisted:
+                String(
+                    localized: "Chat.unopened.unlisted",
+                    defaultValue: "Message not opened: it came from a device not on the sender’s list. Ask them if they sent it"
+                )
+
+            case .noKey:
+                String(localized: "Chat.unopened.noKey", defaultValue: "Message not opened: its key didn’t come. Ask them to send it again")
+
+            case .mismatch:
+                String(
+                    localized: "Chat.unopened.mismatch",
+                    defaultValue: "Message not opened: it doesn’t match this chat, its sender or the time. Ask them if they sent it"
+                )
+            }
+        }
+    }
+
+    /// what a row says in the place of such a message; one written on another device of ours has nobody to ask
+    var unopenedWords: String? {
+        guard encryption == "omemo", let body = content?.body, body.hasPrefix("[OMEMO] "), let unopened = Unopened(rawValue: body) else { return nil }
+        return isOutgoing || !unreadable.isEmpty ? Self.unreadableWords : unopened.words
+    }
+
+    static var unreadableWords: String {
+        String(localized: "Notice.unreadable", defaultValue: "Encrypted message this device can't read")
+    }
+
+    /// a notification has only the words to tell such a message by
+    static func noticeWords(_ body: String) -> String? {
+        body == tooLargeBody ? tooLargeWords : Unopened(rawValue: body)?.words
+    }
+
     /// what it said is not here: nothing to pass on or correct
     var isStandIn: Bool {
-        isTooLarge || isWaitingForKey
+        isTooLarge || isWaitingForKey || unopenedWords != nil
     }
 
     /// a reply's quote is the quoted row's text as stored, libtacky's words for one that is not here
@@ -681,7 +737,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         switch replyBody {
         case Self.tooLargeBody: Self.tooLargeWords
         case Self.waitingForKeyBody: Self.waitingForKeyWords
-        default: replyBody
+        case Self.keyChangedBody: Self.keyChangedWords
+        default: Unopened(rawValue: replyBody) == nil ? replyBody : Self.unreadableWords
         }
     }
 
@@ -737,6 +794,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         if unreadable == "key_changed" { return Self.keyChangedWords }
         if isTooLarge { return Self.tooLargeWords }
         if isWaitingForKey { return Self.waitingForKeyWords }
+        if let unopenedWords { return unopenedWords }
         return content.type == .media ? content.caption : content.body
     }
 

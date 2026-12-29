@@ -2549,6 +2549,7 @@ final class ChatViewModel: ObservableObject {
 
     func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
         message.isOutgoing && message.isFailed && message.encryption == "omemo" && message.failReason == "encrypt" && !isBlocked
+            && !message.carriesFileKey
     }
 
     /// A room moderator may retract someone else's message (XEP-0425).

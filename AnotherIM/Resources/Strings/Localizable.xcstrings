@@ -2073,6 +2073,17 @@
         }
       }
     },
+    "Chat.message.split.tooLarge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not split: even a part is too long for your server"
+          }
+        }
+      }
+    },
     "Chat.message.views" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7586,6 +7597,17 @@
         }
       }
     },
+    "Chat.message.actions.sendAsFile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send as a file"
+          }
+        }
+      }
+    },
     "Chat.message.actions.sendUnencrypted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7593,6 +7615,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send without encryption…"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.split" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Split into %lld message"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Split into %lld messages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Chat.message.asFile.unsealed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: the message was encrypted, this chat no longer is"
           }
         }
       }

@@ -104,14 +104,18 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var atTail = true
     @Published private(set) var isOnline = false
     @Published private(set) var isBlocked = false
-    @Published private(set) var canSend = false
+    @Published private(set) var canSend = false {
+        didSet { marks.set(longRules: longRules) }
+    }
     @Published private(set) var canCall = false
     /// The logged calls' telephones (ChatCallLogRow.swift): the header's call.
     private(set) lazy var callBack = ChatCallBack(calls: appEnv.calls) { [weak self] in
         self?.startCall()
     }
     /// `nil` while `omemo is_enabled` has not answered; the padlock is drawn once known.
-    @Published private(set) var omemoEnabled: Bool?
+    @Published private(set) var omemoEnabled: Bool? {
+        didSet { marks.set(longRules: longRules) }
+    }
     /// The peer's devices as `omemo trust_list` reports them; `nil` until it answers.
     @Published private(set) var omemoDevices: [OmemoTrustRow]?
     @Published private(set) var peerDisplayName: String?
@@ -264,7 +268,9 @@ final class ChatViewModel: ObservableObject {
     /// the contact's domain is a gateway to another network: the presence gate lets it be written to
     @Published private(set) var isBehindGateway = false
     /// the chat goes through a bridge that reads it, where OMEMO is not offered; nil while that is asked
-    @Published private(set) var isBridged: Bool?
+    @Published private(set) var isBridged: Bool? {
+        didSet { marks.set(longRules: longRules) }
+    }
     private var disappearingChange: AnyCancellable?
     private var presenceChange: AnyCancellable?
     /// A message the screen lands on when it opens, a search hit's (the
@@ -303,6 +309,11 @@ final class ChatViewModel: ObservableObject {
     /// for the message being written: a member who is out, and the whole
     /// room, are named only when picked (anotherim-js state/mentions.ts).
     private var pickedMentions: Set<String> = []
+    /// our too long messages on their way out in parts; a chat closed and opened again knows of them
+    private static var splitting: Set<String> = []
+    private var partCounts: [String: Int] = [:]
+    /// too long for the server even in parts
+    private var unsplittable: Set<String> = []
     /// The catch-up brackets heard, so the runtime's answer about one
     /// (`learnCatchup`) never overrides a bracket heard while it was asked.
     private var catchupEvents: UInt64 = 0
@@ -371,6 +382,7 @@ final class ChatViewModel: ObservableObject {
         // (§0), and an occupant's presence -- the members page's -- nothing.
         // Compared once the change is made, on the next turn.
         marks.set(canEncrypt: canEncrypt)
+        marks.set(longRules: longRules)
         roomChange = room.map { room in
             room.objectWillChange
                 .receive(on: DispatchQueue.main)
@@ -381,6 +393,7 @@ final class ChatViewModel: ObservableObject {
                 .sink { [weak self] _ in
                     guard let self else { return }
                     marks.set(canEncrypt: canEncrypt)
+                    marks.set(longRules: longRules)
                     objectWillChange.send()
                 }
         }
@@ -2266,7 +2279,8 @@ final class ChatViewModel: ObservableObject {
     func retryUpload(_ upload: PendingUpload) async {
         guard let service = try? appEnv.attachmentService() else { return }
         do {
-            try await service.retryUpload(id: upload.id, account: owner)
+            let message = messages.first { $0.isTooLongToSend && $0.asTextFileID == upload.id }
+            if try await service.retryUpload(id: upload.id, account: owner), let message { await dropResent(message) }
         } catch is CancellationError {
         } catch {
             setError(error, operation: "attachment.retry")
@@ -2447,6 +2461,109 @@ final class ChatViewModel: ObservableObject {
         Task { await api.messageResend(owner.rawValue, chat: chatJID, id: message.rowID, plaintext: true) }
     }
 
+    /// our words too long for the server, as a text file in this chat, encrypted as they were; their row stays until libtacky
+    /// has the file (anotherim-js chat-view.ts `#resendLong`)
+    func sendAsFile(_ message: TackyMessage) {
+        guard canSendAsFile(message), !Self.splitting.contains(message.asTextFileID), let service = try? appEnv.attachmentService() else { return }
+        let file = message.asTextFile
+        if let upload = pendingUploads.first(where: { $0.id == file.id }) {
+            guard upload.error != nil else { return }
+            Task { await retryUpload(upload) }
+            return
+        }
+        Task {
+            do {
+                let sent = try await service.send(
+                    file, replyTo: message.answeredID, options: message.sendOptions, account: owner, chat: chatJID
+                )
+                if sent { await dropResent(message) }
+            } catch is CancellationError {
+            } catch {
+                setError(error, operation: "attachment.send")
+            }
+        }
+    }
+
+    /// Our words too long for the server, as numbered messages in order; their row stays until libtacky has them all.
+    func split(_ message: TackyMessage) {
+        let id = message.asTextFileID
+        guard partCount(message) > 0, !pendingUploads.contains(where: { $0.id == id && $0.error == nil }), let api = try? appEnv.api(),
+              Self.splitting.insert(id).inserted
+        else { return }
+        Task {
+            defer { Self.splitting.remove(id) }
+            do {
+                try await sendParts(of: message, api: api)
+                await dropResent(message)
+            } catch {
+                setError(error, operation: "message.split")
+            }
+        }
+    }
+
+    /// Each part is a row of its own once libtacky has it, so one that fails later keeps its words. The first tells whether
+    /// the size fits: refused, nothing has gone yet, and the words are cut smaller, twice at most and never
+    /// into more than `countMax`. A split that was interrupted goes on with the parts not sent.
+    private func sendParts(of message: TackyMessage, api: TackyAPI) async throws {
+        let bytes = LongMessage.partBytes(under: LongMessage.limit(from: message.error))
+        let body = message.body
+        let cuts = await Task.detached { [bytes, bytes / 2, bytes / 4].map { LongMessage.split(body, bytes: $0) }.filter { $0.count <= LongMessage.countMax } }.value
+        let sent = try await ownWords(after: message.timestamp, api: api)
+        let begun = cuts.firstIndex { sent.contains($0[0]) }
+        for parts in cuts[(begun ?? 0)...] {
+            if begun == nil {
+                let stamp = try await sendPart(parts[0], of: message, replyTo: message.answeredID, api: api)
+                let row = try await api.messageStoredRow(owner.rawValue, chat: chatJID, timestamp: stamp).first
+                if let row, row.timestamp == stamp, row.isTooLongToSend {
+                    try await api.messageDelete(owner.rawValue, chat: chatJID, ids: [row.rowID])
+                    continue
+                }
+            }
+            for part in parts.dropFirst() where !sent.contains(part) {
+                _ = try await sendPart(part, of: message, replyTo: nil, api: api)
+            }
+            return
+        }
+        unsplittable.insert(message.asTextFileID)
+        marks.set(longRules: longRules)
+        throw XMPPError(.unsupported, String(localized: "Chat.message.split.tooLarge", defaultValue: "Not split: even a part is too long for your server"))
+    }
+
+    private func sendPart(_ words: String, of message: TackyMessage, replyTo: String?, api: TackyAPI) async throws -> Int64 {
+        if !message.encryption.isEmpty, !isSecretChat, try await !api.messageUploadEncrypt(owner.rawValue, chat: chatJID) {
+            throw AttachmentService.wordsUnsealed
+        }
+        return try await api.messageSend(
+            owner.rawValue, chat: chatJID, body: words, replyToID: replyTo, options: message.sendOptions, linkPreview: isSecretChat ? nil : false,
+            clearsDraft: false
+        )
+    }
+
+    private func ownWords(after: Int64, api: TackyAPI) async throws -> Set<String> {
+        var words: Set<String> = []
+        var last = after
+        while true {
+            let page = try await api.messageGoto(owner.rawValue, chat: chatJID, date: last, limit: 200, tag: "\(chatJID)/split")
+            let rows = page.messages.filter { $0.timestamp > last }
+            words.formUnion(rows.filter(\.isOutgoing).map(\.body))
+            guard let next = rows.map(\.timestamp).max() else { return words }
+            last = next
+        }
+    }
+
+    /// The row whose words went as a file or in parts, read from the store: the chat may be closed by now. One edited
+    /// meanwhile stays.
+    private func dropResent(_ message: TackyMessage) async {
+        do {
+            let api = try appEnv.api()
+            let row = try await api.messageStoredRow(owner.rawValue, chat: chatJID, timestamp: message.timestamp).first
+            guard let row, row.isTooLongToSend, row.asTextFileID == message.asTextFileID else { return }
+            try await api.messageDelete(owner.rawValue, chat: chatJID, ids: [row.rowID])
+        } catch {
+            deleteRefused(error)
+        }
+    }
+
     /// Forward from the backend's own rows, each copy arriving as a `New` in its chat. Several messages go oldest first to each chat in turn, from one task
     /// so the order holds; a `comment` goes to each ahead of its forwards,
     /// as a message of its own (anotherim-js `forwardWithComment`).
@@ -2517,7 +2634,32 @@ final class ChatViewModel: ObservableObject {
 
     func canRetry(_ message: TackyMessage) -> Bool {
         message.isOutgoing && message.isFailed && !message.retracted && !isBlocked && (secret == nil || canSend)
-            && (canEncrypt || !message.isRefusedByOpenRoom)
+            && (canEncrypt || !message.isRefusedByOpenRoom) && (!message.isTooLongToSend || (message.edited && message.fitsTheServer))
+    }
+
+    func canSendAsFile(_ message: TackyMessage) -> Bool {
+        canSendAnotherWay(message) && longRules.canAttach
+    }
+
+    /// into how many messages our words too long for the server can be split, 0 where they cannot
+    func partCount(_ message: TackyMessage) -> Int {
+        guard canSendAnotherWay(message), !unsplittable.contains(message.asTextFileID) else { return 0 }
+        let limit = LongMessage.limit(from: message.error)
+        let key = "\(message.asTextFileID)/\(limit ?? 0)"
+        let count = partCounts[key] ?? LongMessage.split(message.body, bytes: LongMessage.partBytes(under: limit)).count
+        partCounts[key] = count
+        return (2 ... LongMessage.countMax).contains(count) ? count : 0
+    }
+
+    private func canSendAnotherWay(_ message: TackyMessage) -> Bool {
+        message.isTooLongToSend && longRules.canWrite && (message.encryption.isEmpty || longRules.canSeal)
+    }
+
+    private var longRules: ChatLongRules {
+        ChatLongRules(
+            canWrite: canSend && room?.canSend != false && room?.state.omemo?.isHeld != true,
+            canSeal: encryptionSwitch != false, canAttach: canAttach, unsplittable: unsplittable
+        )
     }
 
     /// a group once open or anonymous can be made members only again: what it refused then goes with Retry

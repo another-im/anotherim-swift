@@ -78,7 +78,7 @@ extension ChatMessageRow {
     }
 
     /// Our message that did not go out has a short menu of its own, no reactions over it (anotherim-js
-    /// `failed-message`): Retry, Send without encryption…; Edit, Copy text; View XML; Delete, at once and here only,
+    /// `failed-message`): Retry, Send without encryption…, Send as a file, Split into N messages; Edit, Copy text; View XML; Delete, at once and here only,
     /// since it never left this device. Why it failed is said under the bubble
     private var failedEntries: [KitMenuEntry] {
         var send: [KitMenuEntry] = []
@@ -89,6 +89,12 @@ extension ChatMessageRow {
             send.append(item(
                 "plaintext", String(localized: "Chat.message.actions.sendUnencrypted", defaultValue: "Send without encryption…"), "lock.open", onPlaintextFallback
             ))
+        }
+        if let asFile = longWays.asFile {
+            send.append(item("file", ChatLongWays.fileTitle, "doc", asFile))
+        }
+        if longWays.parts > 0 {
+            send.append(item("split", ChatLongWays.splitTitle(longWays.parts), "scissors", longWays.split))
         }
         var words: [KitMenuEntry] = []
         if canEdit {

@@ -758,6 +758,15 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         serverStatus == "failed"
     }
 
+    /// our words over the size our server takes (XEP-0478), which no Retry changes: libtacky wrote nothing of them
+    var isTooLongToSend: Bool {
+        isOutgoing && isFailed && !retracted && failReason == "too-large" && content?.type == .text && attachments.isEmpty && !body.isEmpty
+    }
+
+    static var tooLongWords: String {
+        String(localized: "Chat.message.failed.tooLarge", defaultValue: "Too long for your server")
+    }
+
     /// our server refused it: we block them (XEP-0191 3.5)
     var isRefusedByBlock: Bool {
         isFailed && failReason == "blocked"

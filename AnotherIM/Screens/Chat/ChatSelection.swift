@@ -177,6 +177,7 @@ struct ChatRowMarks {
     private var isBlocked = false
     /// false in a group that is open or anonymous, or has not said yet
     private var canEncrypt = true
+    private var longRules = ChatLongRules()
     /// the rows a correction made unread again that this visit has shown, by row id (ChatViewModel `sawEdited`)
     private var seenEdited: Set<String> = []
 
@@ -234,6 +235,12 @@ struct ChatRowMarks {
         mark()
     }
 
+    mutating func set(longRules: ChatLongRules) {
+        guard longRules != self.longRules else { return }
+        self.longRules = longRules
+        mark()
+    }
+
     mutating func set(seenEdited: Set<String>) {
         guard seenEdited != self.seenEdited else { return }
         self.seenEdited = seenEdited
@@ -243,7 +250,7 @@ struct ChatRowMarks {
     private mutating func mark() {
         rows = Self.apply(
             to: items, pinned: pinned, picked: picked, readers: counting ? readers : nil, searchMark: searchMark, hiding: hiding,
-            seenEdited: seenEdited, isBlocked: isBlocked, canEncrypt: canEncrypt
+            seenEdited: seenEdited, isBlocked: isBlocked, canEncrypt: canEncrypt, longRules: longRules
         )
         pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
     }
@@ -257,10 +264,13 @@ struct ChatRowMarks {
         hiding: ChatHidingMark? = nil,
         seenEdited: Set<String> = [],
         isBlocked: Bool = false,
-        canEncrypt: Bool = true
+        canEncrypt: Bool = true,
+        longRules: ChatLongRules = ChatLongRules()
     ) -> [ChatScreenItem] {
         let hiding = hiding?.keys.isEmpty == false ? hiding : nil
-        guard isBlocked || !canEncrypt || !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil || hiding != nil || !seenEdited.isEmpty else {
+        guard isBlocked || !canEncrypt || longRules != ChatLongRules() || !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil
+            || hiding != nil || !seenEdited.isEmpty
+        else {
             return items
         }
         return items.map { item in
@@ -275,6 +285,7 @@ struct ChatRowMarks {
             config.staysEdited = !message.unreadAgain && seenEdited.contains(message.rowID)
             config.isRefusedByBlock = isBlocked && message.isRefusedByBlock
             config.isRefusedByOpenRoom = !canEncrypt && message.isRefusedByOpenRoom
+            if message.isTooLongToSend { config.longRules = longRules }
             if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable

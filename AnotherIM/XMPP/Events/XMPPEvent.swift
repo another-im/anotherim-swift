@@ -378,7 +378,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("message", "Cleared"): return .messageCleared(jid: jid)
 
         case ("message", "EditRefused"):
-            let why = args["error"].stringValue
+            let why = args["condition"].stringValue == "too-large" ? TackyMessage.tooLongWords : args["error"].stringValue
             return .messageEditRefused(jid: jid, change: args["change"].stringValue, reason: why.isEmpty ? args["condition"].stringValue : why)
 
         case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)

@@ -19,6 +19,8 @@ final class ChatMessageMenuTests: XCTestCase {
         var canRetract = false
         var canRetry = false
         var plaintext = false
+        var asFile = false
+        var parts = 0
         var pins = ChatPinMenu(canPin: true)
         var canReport = false
         var seen = ChatSeenBy.none
@@ -66,6 +68,7 @@ final class ChatMessageMenuTests: XCTestCase {
             row.authors = authors
         }
         row.canDeleteForMe = true
+        row.longWays = ChatLongWays(asFile: spec.asFile ? {} : nil, parts: spec.parts)
         row.pins = spec.pins
         row.canReport = spec.canReport
         row.seenBy = { spec.seen }
@@ -194,6 +197,17 @@ final class ChatMessageMenuTests: XCTestCase {
         XCTAssertEqual(try ids(spec), ["retry", "plaintext", "-", "edit", "copy", "-", "xml", "-", "delete"])
         guard case .item(let delete) = try row(spec).menuEntries.last else { return XCTFail("no delete") }
         XCTAssertEqual(delete.title, "Delete")
+    }
+
+    /// too long for the server: a file and a split in Retry's place, each where it can go
+    func testOurTooLongMessageOffersAFileAndASplit() throws {
+        let rest = ["-", "edit", "copy", "-", "xml", "-", "delete"]
+        let both = Case(isOwn: true, failed: true, canEdit: true, asFile: true, parts: 3)
+        XCTAssertEqual(try ids(both), ["file", "split"] + rest)
+        let titles = try row(both).menuEntries.prefix(2).map { if case .item(let item) = $0 { item.title } else { "" } }
+        XCTAssertEqual(titles, ["Send as a file", "Split into 3 messages"])
+        XCTAssertEqual(try ids(Case(isOwn: true, failed: true, canEdit: true, asFile: true)), ["file"] + rest)
+        XCTAssertEqual(try ids(Case(isOwn: true, failed: true, canEdit: true, parts: 2)), ["split"] + rest)
     }
 
     /// a hidden sender's folded row: Show, Stop hiding; one shown by Show: Hide and Stop hiding in the menu

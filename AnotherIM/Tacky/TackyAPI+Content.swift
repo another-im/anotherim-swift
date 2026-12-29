@@ -41,14 +41,15 @@ extension TackyAPI {
         replyToID: String? = nil,
         mentions: [TackyTypes.Mention] = [],
         options: ChatSendOptions = ChatSendOptions(),
-        linkPreview: Bool?
+        linkPreview: Bool?,
+        clearsDraft: Bool = true
     ) async throws -> Int64 {
         let stamp = try await backend.call(TackyWire.Message.send(
             acc: acc, body: body, chat: chat, linkPreview: linkPreview,
             mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: options.silent ? true : nil,
             spoiler: options.spoiler == nil ? nil : true, spoilerHint: options.spoiler.flatMap { $0.isEmpty ? nil : $0 }
         ))
-        await clearDraftAfterSend(acc, chat: chat)
+        if clearsDraft { await clearDraftAfterSend(acc, chat: chat) }
         return stamp
     }
 

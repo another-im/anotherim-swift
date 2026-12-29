@@ -353,6 +353,14 @@ private extension ChatScreen {
 
 // MARK: - Rows
 private extension ChatScreen {
+    func longWays(_ message: TackyMessage) -> ChatLongWays {
+        ChatLongWays(
+            asFile: viewModel.canSendAsFile(message) ? { viewModel.sendAsFile(message) } : nil,
+            parts: viewModel.partCount(message),
+            split: { viewModel.split(message) }
+        )
+    }
+
     @ViewBuilder
     func cellContent(_ item: ChatScreenItem) -> some View {
         switch item {
@@ -371,10 +379,9 @@ private extension ChatScreen {
                 canForward: viewModel.canForward(message),
                 allowsPlaintextFallback: viewModel.allowsPlaintextFallback(message) && Self.offersPlaintextFallback(viewModel.room?.state.omemo),
                 replyAuthor: viewModel.replyAuthorName(for: message),
-                onRetry: {
-                    viewModel.retry(message)
-                },
+                onRetry: { viewModel.retry(message) },
                 onUnblock: { Task { await viewModel.unblock() } },
+                longWays: longWays(message),
                 onReply: {
                     editingMessage = nil
                     replyingToMessage = message

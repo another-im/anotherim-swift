@@ -50,6 +50,7 @@ extension ChatMenuActionsTests {
         defer { hold.disappeared() }
         let refusals: [(fields: TackyArgs, words: String)] = [
             (["change": "edit", "condition": "not-acceptable", "error": "Too old"], "Edit not sent: Too old"),
+            (["change": "edit", "condition": "too-large", "error": "send: the <message/> element is"], "Edit not sent: Too long for your server"),
             (["condition": "not-acceptable", "error": ""], "Edit not sent: not-acceptable"),
             (["change": "retract", "condition": "encrypt", "error": "No keys"], "Message not deleted: No keys"),
             (["change": "reaction", "condition": "forbidden", "error": "Muted"], "Reaction not sent: Muted")

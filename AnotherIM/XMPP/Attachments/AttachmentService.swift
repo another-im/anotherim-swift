@@ -470,18 +470,21 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     /// the backend to send (`message send_file`, the picked caption attached
     /// to it); a file staged from the tray sends what went up, waiting while
     /// it goes. Returns once the share is sent; throws with the upload kept
-    /// as a failed `PendingUpload` the chat can retry or dismiss.
+    /// as a failed `PendingUpload` the chat can retry or dismiss. False when
+    /// the file is listed already and nothing was sent here.
+    @discardableResult
     func send(
         _ picked: PickedAttachment, replyTo: String? = nil, options: ChatSendOptions = ChatSendOptions(), account: BareJID, chat: String
-    ) async throws {
+    ) async throws -> Bool {
         let key = UploadKey(account: account, id: picked.id)
         guard adopt(picked, caption: picked.caption, replyTo: replyTo, options: options, key: key, chat: chat) else {
             // Listed already: a voice note recorded offline, kept for its retry.
             if suspendedAccounts.contains(account) { throw XMPPError.offline }
-            return
+            return false
         }
-        await sendFile(try await uploaded(key), caption: picked.caption, replyTo: replyTo, options: options, account: account, chat: chat)
+        try await sendFile(try await uploaded(key), caption: picked.caption, replyTo: replyTo, options: options, account: account, chat: chat)
         finishUpload(key, removeFile: true)
+        return true
     }
 
     /// Several files as one album (`message send_album`), the
@@ -521,7 +524,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             }
         } else if sent.count == 1 || options.spoiler != nil {
             for (index, file) in sent.enumerated() {
-                await sendFile(
+                try await sendFile(
                     file, caption: index == sent.count - 1 ? caption : nil, replyTo: index == 0 ? replyTo : nil, options: options,
                     account: account, chat: chat
                 )
@@ -553,17 +556,19 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         try await send(picked, account: account, chat: chat)
     }
 
-    /// Try a failed upload again with the same file.
-    func retryUpload(id: String, account: BareJID) async throws {
+    /// Try a failed upload again with the same file; false when there is none to try.
+    @discardableResult
+    func retryUpload(id: String, account: BareJID) async throws -> Bool {
         let key = UploadKey(account: account, id: id)
-        guard let entry = uploads[key], entry.task == nil else { return }
+        guard let entry = uploads[key], entry.task == nil else { return false }
         guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
         restartUpload(key)
-        await sendFile(
+        try await sendFile(
             try await runUpload(key), caption: entry.caption, replyTo: entry.replyTo, options: entry.options, account: account,
             chat: entry.pending.chat
         )
         finishUpload(key, removeFile: true)
+        return true
     }
 
     /// Drop an upload: a failed one from the list, a running one is stopped.
@@ -719,9 +724,31 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
 
     private func sendFile(
         _ file: Uploaded, caption: String?, replyTo: String? = nil, options: ChatSendOptions = ChatSendOptions(), account: BareJID, chat: String
-    ) async {
+    ) async throws {
         let picked = file.picked
-        await runtime.api.messageSendFile(
+        guard picked.wordsSealed != nil else {
+            return try await share(file, caption: caption, replyTo: replyTo, options: options, account: account, chat: chat)
+        }
+        // a message's words: their row goes after, so libtacky has to have the file; a refusal leaves it listed
+        do {
+            if picked.wordsSealed == true, !(await uploadsEncrypted(account: account, chat: chat)) { throw Self.wordsUnsealed }
+            try await share(file, caption: caption, replyTo: replyTo, options: options, account: account, chat: chat)
+        } catch {
+            failUpload(UploadKey(account: account, id: picked.id), error: error)
+            throw error
+        }
+    }
+
+    /// the words were encrypted and the chat no longer is
+    static var wordsUnsealed: XMPPError {
+        XMPPError(.unsupported, String(localized: "Chat.message.asFile.unsealed", defaultValue: "Not sent: the message was encrypted, this chat no longer is"))
+    }
+
+    private func share(
+        _ file: Uploaded, caption: String?, replyTo: String?, options: ChatSendOptions, account: BareJID, chat: String
+    ) async throws {
+        let picked = file.picked
+        try await runtime.api.messageSendFile(
             account.rawValue,
             chat: chat,
             url: file.url,
@@ -736,7 +763,8 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             hash: file.hash,
             caption: caption ?? "",
             replyToID: replyTo,
-            options: options
+            options: options,
+            confirmed: picked.wordsSealed != nil
         )
         logger.log("[attachment]", .debug, "sent", ["account": account.rawValue, "bytes": String(picked.size), "hashed": file.hash == nil ? "0" : "1"])
     }
@@ -810,6 +838,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         }
         // the chat went clear since it was asked: the file waits for send
         if sealedOnly, !slot.encrypt { throw ClearBeforeSend() }
+        if entry.picked.wordsSealed == true, !slot.encrypt { throw Self.wordsUnsealed }
         try Task.checkCancellation()
 
         var uploadURL = plainURL

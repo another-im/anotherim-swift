@@ -16,6 +16,7 @@ struct ChatScreen: View {
     @Environment(\.replaceChat) private var replaceChat
     @Environment(\.isChatPaneCovered) private var isChatPaneCovered
     @Environment(\.isWideWindow) private var isWideWindow
+    @Environment(\.docksApps) private var docksApps
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: ChatViewModel
     /// Tells a page pushed over the screen from the screen going (ChatScreenHold.swift).
@@ -1160,6 +1161,8 @@ private extension ChatScreen {
         // take itself comes down the responder chain to the window's own
         // shortcuts, and is not the chat's to close behind it.
         guard !Self.isWindowCovered else { return }
+        // the key of an app beside the chat while it is typed in
+        guard env.webxdc.shown?.hasFocus != true else { return }
         if isSelecting {
             viewModel.selection.clear()
         } else if viewModel.search.isOpen {
@@ -1481,7 +1484,7 @@ private extension ChatScreen {
             router.showStatusToast(.warning(title: refusal))
             return
         }
-        isInputFocused = false
+        if !docksApps { isInputFocused = false }
         let name = message.nick.isEmpty ? viewModel.title : message.nick
         let sender = message.isOutgoing
             ? String(localized: "Webxdc.sentByYou", defaultValue: "Sent by you") : String(localized: "Webxdc.from", defaultValue: "from \(name)")

@@ -39,6 +39,8 @@ final class WebxdcRunner: NSObject, Identifiable {
     private(set) var hasEnded = false
     /// put aside under the bar: its web view lives on out of the window, where webkit itself tells the page it is hidden
     private(set) var isMinimized = false
+    /// beside the chat, not over it: nothing it opens there is covered by it
+    @ObservationIgnored var isDocked = false
     /// an update of another's came meanwhile
     private(set) var hasNews = false
     /// a window of the page's own is held until the person is back
@@ -120,6 +122,12 @@ final class WebxdcRunner: NSObject, Identifiable {
         }
         webView = nil
         files = [:]
+    }
+
+    /// the keys go to its page
+    var hasFocus: Bool {
+        func holds(_ view: UIView) -> Bool { view.isFirstResponder || view.subviews.contains(where: holds) }
+        return webView.map(holds) ?? false
     }
 
     // MARK: - Put aside
@@ -311,7 +319,7 @@ final class WebxdcRunner: NSObject, Identifiable {
         guard doors.toChat(text, file) else { return tellSent(id, error: "declined") }
         tellSent(id, error: nil)
         // the message box is under this screen
-        minimize()
+        if !isDocked { minimize() }
     }
 
     private func tellSent(_ id: Int, error: String?) {
@@ -325,7 +333,7 @@ final class WebxdcRunner: NSObject, Identifiable {
             yes: String(localized: "Chat.link.open", defaultValue: "Open")
         )) == true else { return }
         // an address of ours opens in the screens under this one
-        if url.scheme?.lowercased() == "xmpp" { minimize() }
+        if url.scheme?.lowercased() == "xmpp", !isDocked { minimize() }
         doors.openLink(url)
     }
 

@@ -116,6 +116,31 @@ enum ChatMessagePreview {
         }
     }
 
+    /// A file with no caption as its notice says it (anotherim-js `noticeWords`): the row's words, a voice message's
+    /// or a video's with its length; nil for any other message.
+    static func fileNotice(for message: TackyMessage) -> String? {
+        guard message.content?.type == .media, !message.attachments.isEmpty, collapsed(shownBody(message)).isEmpty else { return nil }
+        let parts = parts(for: message, limit: .max)
+        let words = parts.words.withoutInvisibleControls
+        guard parts.kind == .voice || parts.kind == .video, let file = message.attachments.first, file.kind != "animation" else {
+            return words.isEmpty ? nil : words
+        }
+        return withLength(words, milliseconds: file.durationMilliseconds)
+    }
+
+    /// The same by `notify <Notify>`'s `file_kind` alone, where the row did not come first; nil for a kind not known.
+    static func fileNotice(kind: String, milliseconds: Int) -> String? {
+        guard let word = ChatReplyPreview.kindPreview(kind == "picture" ? "image" : kind)?.label else { return nil }
+        return kind == "voice" || kind == "video" ? withLength(word, milliseconds: Int64(milliseconds)) : word
+    }
+
+    /// "Voice message, 0:12"
+    private static func withLength(_ word: String, milliseconds: Int64) -> String {
+        guard milliseconds > 0 else { return word }
+        let length = AttachmentFormatting.duration(milliseconds: max(1000, milliseconds))
+        return String(localized: "Notice.fileLength", defaultValue: "\(word), \(length)")
+    }
+
     /// What a sticker is called where its picture is not drawn (anotherim-js
     /// `stickerWord`): its name when that is one emoji, else "Sticker".
     static func stickerWord(_ message: TackyMessage) -> String {

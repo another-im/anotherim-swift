@@ -82,8 +82,8 @@ final class LocalNotices {
     private var chats: [String: [String: Chat]] = [:]
     /// per thread, the messages a sealed notice counted since the chat was last read
     private var sealed: [String: Int] = [:]
-    /// the occupant ids messages came with, which their notices do not name (js `#seen`), by `messageKey`
-    private var occupantIDs: [String: String] = [:]
+    /// what messages came with and their notices do not say (js `#seen`), by `messageKey`
+    private var seen: [String: Seen] = [:]
     /// per account, when a message of its was last judged here: told, left out for its mute, or read on another device
     private var judged: [String: ContinuousClock.Instant] = [:]
     /// the accounts online now, and per account when its session last came online
@@ -100,6 +100,12 @@ final class LocalNotices {
     private var holdTask: Task<Void, Never>?
     /// what this app's notices told of
     private var toldHere = AppToldMirror()
+
+    private struct Seen {
+        let occupantID: String
+        /// a file with no caption, in the chat list's words
+        let file: String?
+    }
 
     private struct Walked {
         let notice: LocalNotice
@@ -165,7 +171,7 @@ final class LocalNotices {
             return jid.isEmpty
 
         case .messageNew(_, let message):
-            return !message.isOutgoing && !message.occupantID.isEmpty
+            return !message.isOutgoing && (!message.occupantID.isEmpty || !message.attachments.isEmpty)
 
         default:
             return false
@@ -179,8 +185,10 @@ final class LocalNotices {
 
         case .messageNew(let jid, let message):
             // a notice comes right after its message: only the latest are kept
-            if occupantIDs.count >= 500 { occupantIDs = [:] }
-            occupantIDs[Self.messageKey(event.account?.rawValue ?? "", jid, message.timestamp)] = message.occupantID
+            if seen.count >= 500 { seen = [:] }
+            seen[Self.messageKey(event.account?.rawValue ?? "", jid, message.timestamp)] = Seen(
+                occupantID: message.occupantID, file: ChatMessagePreview.fileNotice(for: message)
+            )
 
         case .notifySealed(let sealed):
             await post(sealed)
@@ -258,7 +266,7 @@ final class LocalNotices {
         case .storageDestroyed:
             chats = [:]
             sealed = [:]
-            occupantIDs = [:]
+            seen = [:]
             readUpTo = [:]
             judged = [:]
             online = []
@@ -320,7 +328,8 @@ final class LocalNotices {
         let row = chat(account: account, jid: jid) ?? chat(account: account, jid: bare)
         let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
         let inRoom = raw.hasSuffix("?join") || (chat(account: account, jid: bare)?.isRoom ?? mirror.isRoom(bare))
-        let occupantID = event.timestamp.flatMap { occupantIDs[Self.messageKey(account, jid, Int64($0))] } ?? ""
+        let came = event.timestamp.flatMap { seen[Self.messageKey(account, jid, Int64($0))] }
+        let occupantID = came?.occupantID ?? ""
         // someone hidden in the room: no notice, a mention neither (js `fromHidden`)
         if inRoom, !jid.contains("/"), !nick.isEmpty, await hides(account, bare, nick, occupantID) { return }
         if inRoom, jid.contains("/"), await blocks(account, jid, occupantID) { return }
@@ -334,23 +343,7 @@ final class LocalNotices {
         } else {
             title = row?.name ?? (nick.isEmpty ? Self.localPart(bare) : "\(nick) (\(bare))")
         }
-        // a Telegram secret chat's words stay on the device that owns it
-        let text = row?.kind == "mtproto" ? "" : (event.body ?? "").withoutInvisibleControls
-        let words: String
-        if isSecret {
-            words = Self.secretBody
-        } else if event.unreadable == "key_changed" {
-            words = TackyMessage.keyChangedWords
-        } else if !(event.unreadable ?? "").isEmpty {
-            // an OMEMO message this device has no key for or could not open (libtacky 1.5 tells of one, once a chat
-            // until it is read): its body is libtacky's placeholder, in English
-            words = String(localized: "Notice.unreadable", defaultValue: "Encrypted message this device can't read")
-        } else if event.spoiler ?? false {
-            // libtacky's body is a spoiler's hint, else the word "Spoiler", never its words (js notifications.ts)
-            words = ChatMessagePreview.spoilerWord(text == "Spoiler" ? "" : text)
-        } else {
-            words = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AppPushTitle.body(count: 1) : text
-        }
+        let words = isSecret ? Self.secretBody : Self.words(of: event, isTelegramSecret: row?.kind == "mtproto", file: came?.file)
         // no new message: one read already that a correction made unread again, told without a sound
         let edited = event.edited ?? false
         let body = edited ? String(localized: "Notice.edited", defaultValue: "Edited: \(words)") : words

@@ -142,6 +142,9 @@ extension OMEMODevice {
 extension TackyTypes.OmemoChatState {
     /// the room has not said yet whether it is encrypted, though `enabled` is true: neither padlock is drawn
     var isPending: Bool { reason == "mode_pending" }
+
+    /// a list of the contact's devices is not known, so what is written waits
+    var waitsForKeys: Bool { enabled && unknownLists?.isEmpty == false }
 }
 
 extension TackyTypes.OmemoRoomStatus {
@@ -193,14 +196,17 @@ enum OMEMOChatWords {
     }
 
     /// Why the chat is so; `name` is the contact's.
-    static func reason(_ state: TackyTypes.OmemoChatState?, name: String) -> String {
+    static func reason(_ state: TackyTypes.OmemoChatState?, name: String, isOnline: Bool) -> String {
         guard let state, !state.isPending else { return "" }
         switch state.reason {
-        case "explicit":
-            return String(localized: "Omemo.reason.explicit", defaultValue: "End-to-end encrypted, turned on by you")
-
         case "default" where state.peerSupports == "unknown":
             return String(localized: "Omemo.reason.fetching", defaultValue: "End-to-end encrypted. Fetching their keys")
+
+        case _ where isOnline && state.waitsForKeys:
+            return String(localized: "Omemo.reason.waiting", defaultValue: "End-to-end encrypted. Messages wait for \(name)’s keys")
+
+        case "explicit":
+            return String(localized: "Omemo.reason.explicit", defaultValue: "End-to-end encrypted, turned on by you")
 
         case "off_by_user":
             return String(localized: "Omemo.reason.offByUser", defaultValue: "Not encrypted: turned off by you")

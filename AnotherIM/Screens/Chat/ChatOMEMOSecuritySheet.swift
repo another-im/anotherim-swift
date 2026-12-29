@@ -170,7 +170,7 @@ struct OMEMOKeysScreen: View {
             card(
                 systemImage: isPending ? "clock" : isOff ? "lock.open.fill" : "lock.fill",
                 tint: isPending ? SharedStyle.Colors.Text.sub : isOff ? SharedStyle.Colors.Status.orange : SharedStyle.Colors.Status.green,
-                title: OMEMOChatWords.title(state), reason: OMEMOChatWords.reason(state, name: name)
+                title: OMEMOChatWords.title(state), reason: OMEMOChatWords.reason(state, name: name, isOnline: model.connection.permitsOnlineActions)
             )
         }
     }

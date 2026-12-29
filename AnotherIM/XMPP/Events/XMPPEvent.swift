@@ -152,6 +152,8 @@ enum XMPPEventKind: Equatable, Sendable {
     // -- OMEMO --
     case omemoTrustList(jid: String, rows: [OmemoTrustRow])
     case omemoEnabled(jid: String, enabled: Bool)
+    /// `omemo ChatState`: a chat's encryption or why it is so changed, or a list its messages wait for could not be read
+    case omemoChatState(jid: String)
     case omemoBlindTrust(Bool)
     case omemoTrustChanged(jid: String, device: Int)
     /// `fingerprint`: the key the device claims now, lowercase hex. Sent
@@ -422,6 +424,7 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("omemo", "TrustList"): return .omemoTrustList(jid: jid, rows: args["trustList"].arrayValue.map(OmemoTrustRow.init))
         case ("omemo", "Enabled"): return .omemoEnabled(jid: jid, enabled: args["value"].boolValue)
+        case ("omemo", "ChatState"): return .omemoChatState(jid: jid)
         case ("omemo", "BlindTrust"): return .omemoBlindTrust(args["value"].boolValue)
         case ("omemo", "TrustChanged"): return .omemoTrustChanged(jid: jid, device: args["device"].intValue)
 

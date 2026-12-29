@@ -229,6 +229,18 @@ enum SharedStyle {
             )
         }
 
+        /// A page of text laid out in columns of characters (a licence), for UIKit: on a phone small enough for a line
+        /// of 72, in a wide window's pane at a caption's size.
+        static func longTextUIFont(inPane: Bool) -> UIFont {
+            if isMac { return .monospacedSystemFont(ofSize: MacType.size(.caption2) * TextScale.shared.macFactor, weight: .regular) }
+            // the number is scaled, not the font: scaledFont rounds to whole points
+            let size = UIFontMetrics(forTextStyle: .caption2).scaledValue(
+                for: inPane ? 11 : 8.5,
+                compatibleWith: UITraitCollection(preferredContentSizeCategory: TextScale.shared.contentSizeCategory)
+            )
+            return .monospacedSystemFont(ofSize: size, weight: .regular)
+        }
+
         /// A size drawn beside the text (a glyph's frame, an avatar):
         /// `value` at the default text size, scaled with the reader's step.
         static func element(_ value: CGFloat) -> CGFloat {

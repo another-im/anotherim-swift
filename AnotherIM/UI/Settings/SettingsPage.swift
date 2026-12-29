@@ -11,6 +11,7 @@ enum SettingsPage: Hashable {
     case appearance
     case folders
     case storage
+    case licenses
     case debug
 
     /// a category's row and its page say the same word
@@ -23,6 +24,7 @@ enum SettingsPage: Hashable {
         case .appearance: String(localized: "Settings.category.appearance", defaultValue: "Appearance")
         case .folders: String(localized: "Folder.list.title", defaultValue: "Folders")
         case .storage: String(localized: "Settings.category.storage", defaultValue: "Data and storage")
+        case .licenses: String(localized: "Settings.licenses.title", defaultValue: "Licenses")
         case .debug: String(localized: "Settings.debug.open", defaultValue: "Debug")
         }
     }
@@ -121,7 +123,7 @@ enum SettingsIcon {
     case linkPreviews, fileMetadata, hideIP, profilePictures, preserveHistory, serverHistory
     case autolock, lockNow, biometry(String), muteAll(Bool), systemSettings
     case theme, accent, textSize, autofocus, styling, menuBar, autodownload, files, wifi, cellular
-    case website, privacyPolicy, openSource, rate, collectLogs, logs, deleteLogs, server
+    case website, privacyPolicy, openSource, licenses, rate, collectLogs, logs, deleteLogs, server
 
     var symbol: String {
         switch self {
@@ -182,6 +184,7 @@ enum SettingsIcon {
         case .website: "globe"
         case .privacyPolicy: "hand.raised"
         case .openSource: "chevron.left.forwardslash.chevron.right"
+        case .licenses: "doc.text"
         case .rate: "star"
         case .collectLogs: "doc.text"
         case .logs: "square.and.arrow.up"
@@ -207,7 +210,7 @@ enum SettingsIcon {
         case .strangerMessages, .strangerCalls, .contactsFirst, .blocked:
             Color(.systemOrange)
 
-        case .network, .linkPreviews, .fileMetadata, .hideIP, .profilePictures, .website, .wifi, .cellular, .openSource:
+        case .network, .linkPreviews, .fileMetadata, .hideIP, .profilePictures, .website, .wifi, .cellular, .openSource, .licenses:
             Color(.systemTeal)
 
         case .clearHistory, .removeAccount, .deleteAccount, .deleteLogs:

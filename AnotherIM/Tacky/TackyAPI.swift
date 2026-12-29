@@ -1309,6 +1309,11 @@ extension TackyAPI {
         try await backend.request(TackyWire.Push.supported(acc: acc)).stringValue
     }
 
+    /// The declared targets and what became of them. Their nodes are the device's tokens: never logged.
+    func pushTargetStates(_ acc: String) async throws -> [TackyTypes.PushTargetState] {
+        try await backend.call(TackyWire.Push.targetStates(acc: acc))
+    }
+
     /// Declare a target this device wants registered; re-sent with every
     /// sibling on each fresh session, so APNs and PushKit tokens correlate.
     func pushSetTarget(_ acc: String, serviceJID: String, node: String, options: [String: String]) async {

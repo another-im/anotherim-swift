@@ -88,6 +88,18 @@ final class AppEnvironment: ObservableObject {
         }
         return push
     }()
+    /// the accounts whose messages or calls may not arrive while the app is closed, of those that are on (`pushAccounts`)
+    private(set) lazy var pushTroubles = PushTroubles(
+        read: { [weak self] in try await self?.pushStanding(of: $0) },
+        askAgain: { [weak self] account in
+            self?.publicPush.askAgain(account.rawValue)
+            await self?.syncPushRegistration(for: account)
+        }
+    )
+
+    var pushAccounts: [BareJID] {
+        accounts.filter(\.enabled).map(\.bareJID)
+    }
 
     private let runtime: XMPPRuntime?
     private let callKit: CallKitController
@@ -2033,6 +2045,31 @@ extension AppEnvironment {
         defaults.set(current, forKey: key)
     }
 
+    private func syncPushRegistration(for account: BareJID) async {
+        await declarePushTargets(for: account)
+        pushTroubles.look(account)
+    }
+
+    /// nil while the account is off or the store is shut
+    private func pushStanding(of account: BareJID) async throws -> PushTroubles.Standing? {
+        guard let runtime, storageStatus?.isOpen == true, accounts.contains(where: { $0.enabled && $0.bareJID == account }) else { return nil }
+        let support = try await runtime.api.pushSupported(account.rawValue)
+        let targets = try await runtime.api.pushTargetStates(account.rawValue)
+        #if DEBUG
+            for target in targets where target.state != "pending" && [regularPushTokenHex, voIPPushTokenHex].contains(target.node) {
+                AppPushDiagnosticsStore.recordRegistration(
+                    target.node == regularPushTokenHex ? .regular : .voIP,
+                    account: account.rawValue, success: target.state == "registered", error: target.reason
+                )
+            }
+        #endif
+        // before a token has come this launch, the one declared last
+        let callsNode = voIPPushTokenHex ?? UserDefaults.standard.string(forKey: "push.declaredToken.voIP")
+        return PushTroubles.Standing(
+            support: support, targets: targets.map { .init($0, callsNode: callsNode) }, hasToken: regularPushTokenHex != nil
+        )
+    }
+
     /// Declare both targets (APNs, PushKit) to the backend's push module,
     /// which persists the intent and re-sends them together on every fresh
     /// session so the server correlates them (push.tcl, D7: the app's own
@@ -2044,7 +2081,7 @@ extension AppEnvironment {
     /// An account whose server does not have push.another.im as its own, or
     /// runs no mod_apush, takes the public path (`PublicPush`), once that is
     /// known: until then what was declared before stands.
-    private func syncPushRegistration(for account: BareJID) async {
+    private func declarePushTargets(for account: BareJID) async {
         guard let runtime else { return }
         switch await pushWay(of: account, runtime: runtime) {
         case .own:
@@ -2083,9 +2120,6 @@ extension AppEnvironment {
                 node: registration.token,
                 options: options
             )
-            #if DEBUG
-                AppPushDiagnosticsStore.recordRegistration(registration.isVoIP ? .voIP : .regular, account: account.rawValue, success: true)
-            #endif
             logger.log(
                 "[push]",
                 .trace,
@@ -2131,9 +2165,6 @@ extension AppEnvironment {
                 account.rawValue, node: regularPushTokenHex, module: AppPushConfiguration.pushModule, envelopeKey: envelopeKey,
                 api: runtime.api
             )
-            #if DEBUG
-                if registered { AppPushDiagnosticsStore.recordRegistration(.regular, account: account.rawValue, success: true) }
-            #endif
             logger.log("[push]", .trace, "public push target", ["jid": account.rawValue, "registered": registered ? "1" : "0"])
         } catch {
             #if DEBUG
@@ -2145,6 +2176,7 @@ extension AppEnvironment {
 
     private func disablePushRegistration(for account: BareJID) async {
         publicPush.forget(account: account.rawValue)
+        pushTroubles.forget(account)
         guard let runtime else { return }
         // before a token has come this launch, the ones declared last (`removeReplacedPushTarget`)
         let defaults = UserDefaults.standard
@@ -2285,7 +2317,7 @@ extension AppEnvironment {
         case .settingChanged(let key, _, _):
             return key == MessageStyling.settingKey || PrivacyChoice.changes(key)
 
-        case .connectionState(.ready), .searchServices:
+        case .connectionState(.ready), .searchServices, .pushRefused, .pushAccepted:
             return true
 
         case .room(.destroyed), .room(.gone), .room(.joined):
@@ -2410,10 +2442,16 @@ extension AppEnvironment {
             }
 
         case .searchServices(let services):
-            if let account = event.account, !PublicPush.isHome(account.rawValue) {
+            guard let account = event.account else { break }
+            if PublicPush.isHome(account.rawValue) {
+                pushTroubles.look(account)
+            } else {
                 publicPush.note(services: services.map(\.jid), account: account.rawValue)
                 Task { await syncPushRegistration(for: account) }
             }
+
+        case .pushRefused, .pushAccepted:
+            pushTroubles.handle(event)
 
         case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {
@@ -2474,6 +2512,7 @@ extension AppEnvironment {
         calls?.forgetCallers()
         showUnread([:])
         publicPush.forgetAll()
+        pushTroubles.forgetAll()
         localNotices.forgetTold()
         IdleReport.shared.forget()
     }

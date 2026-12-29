@@ -89,6 +89,10 @@ enum XMPPEventKind: Equatable, Sendable {
     case notifySealed(TackyTypes.NotifySealedEvent)
     /// `notify SealedRead`: a chat read on another device while the messages are closed.
     case notifySealedRead(chat: String)
+    /// A push registration that did not go through, told for every failed attempt.
+    case pushRefused(TackyTypes.PushRefusedEvent)
+    /// One refused before went through.
+    case pushAccepted(TackyTypes.PushAcceptedEvent)
 
     // -- messages (all keyed by `jid` = the chat) --
     case messageNew(jid: String, message: TackyMessage)
@@ -330,6 +334,8 @@ struct XMPPEvent: Equatable, Sendable {
         case ("notify", "MissedCall"): return event.decode(TackyTypes.NotifyMissedCallEvent.self).map(XMPPEventKind.notifyMissedCall) ?? .other
         case ("notify", "Sealed"): return event.decode(TackyTypes.NotifySealedEvent.self).map(XMPPEventKind.notifySealed) ?? .other
         case ("notify", "SealedRead"): return .notifySealedRead(chat: args["chat"].stringValue)
+        case ("push", "Refused"): return event.decode(TackyTypes.PushRefusedEvent.self).map(XMPPEventKind.pushRefused) ?? .other
+        case ("push", "Accepted"): return event.decode(TackyTypes.PushAcceptedEvent.self).map(XMPPEventKind.pushAccepted) ?? .other
 
         case ("message", "New"): return .messageNew(jid: jid, message: TackyMessage(args["message"]))
         case ("message", "Edited"): return .messageEdited(jid: jid, message: TackyMessage(args["message"]))

@@ -185,6 +185,13 @@ final class PublicPush {
         return true
     }
 
+    /// The person asks: neither a failure being waited out nor the day since the last command holds the next try.
+    func askAgain(_ account: String) {
+        let key = account.lowercased()
+        backoff[key]?.until = .distantPast
+        change { $0.accounts[key]?.registeredAt = nil }
+    }
+
     private func backOff(_ key: String, now: Date) {
         let delay = min((backoff[key]?.delay ?? Self.firstDelay / 2) * 2, Self.longestDelay)
         backoff[key] = (now.addingTimeInterval(delay), delay)

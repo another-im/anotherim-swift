@@ -348,6 +348,8 @@ final class LocalNotices {
         } else if event.spoiler ?? false {
             // libtacky's body is a spoiler's hint, else the word "Spoiler", never its words (js notifications.ts)
             words = ChatMessagePreview.spoilerWord(text == "Spoiler" ? "" : text)
+        } else if text == TackyMessage.tooLargeBody {
+            words = TackyMessage.tooLargeWords
         } else {
             words = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AppPushTitle.body(count: 1) : text
         }

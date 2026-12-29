@@ -8545,6 +8545,17 @@
         }
       }
     },
+    "Chat.message.tooLarge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message too large to show"
+          }
+        }
+      }
+    },
     "Chat.unreadable.keyChanged" : {
       "extractionState" : "manual",
       "localizations" : {

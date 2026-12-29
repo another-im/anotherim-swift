@@ -68,6 +68,23 @@ extension ChatMenuActionsTests {
         XCTAssertNil(model.lastError, "another chat's")
     }
 
+    func testAMessageTooLargeToReadIsNeitherForwardedNorEdited() async throws {
+        let (model, _) = try await model()
+        await model.start()
+        defer { model.stop() }
+        func ours(_ encryption: String) -> TackyMessage {
+            TackyMessage([
+                "id": "r1", "timestamp": 1, "is_outgoing": true, "server_status": "sent", "encryption": .string(encryption),
+                "content": ["type": "text", "body": "[A message here was too large to be read.]"]
+            ])
+        }
+        XCTAssertTrue(model.canForward(ours("")))
+        XCTAssertTrue(model.canEdit(ours("")))
+        XCTAssertFalse(model.canForward(ours("unreadable:too-large")))
+        XCTAssertFalse(model.canEdit(ours("unreadable:too-large")))
+        XCTAssertTrue(model.canReply(ours("unreadable:too-large")))
+    }
+
     func testAnEncryptedFileNotSentIsNotOfferedInTheClear() async throws {
         let (model, transport) = try await model()
         func failed(_ content: JSONValue, forwarded: String = "", encryption: String = "omemo", reason: String = "encrypt") -> TackyMessage {

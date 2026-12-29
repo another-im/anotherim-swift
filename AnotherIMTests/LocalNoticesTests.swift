@@ -566,6 +566,13 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.first?.sound, true)
     }
 
+    func testAMessageTooLargeToReadIsToldInTheAppsWords() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["body": "[A message here was too large to be read.]"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "Message too large to show")
+    }
+
     func testASealedMessageWithNoKeyForThisDeviceIsCountedWithoutASecondAlert() async throws {
         let (center, transport) = try await start()
         var sealed: TackyArgs = [

@@ -2536,7 +2536,7 @@ final class ChatViewModel: ObservableObject {
     /// Our own words, or the caption under our own file. A kind this app
     /// does not draw (a place, a poll) is no words to correct.
     func canEdit(_ message: TackyMessage) -> Bool {
-        guard canSend, message.isOutgoing, !message.retracted, message.call == nil else { return false }
+        guard canSend, message.isOutgoing, !message.retracted, !message.isTooLarge, message.call == nil else { return false }
         if message.isCaptioned { return true }
         guard message.content?.type == .text, message.attachments.isEmpty else { return false }
         return !message.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -2555,7 +2555,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func canForward(_ message: TackyMessage) -> Bool {
-        !isSecretChat && !message.retracted && message.call == nil && (!message.body.isEmpty || !message.attachments.isEmpty)
+        !isSecretChat && !message.retracted && !message.isTooLarge && message.call == nil && (!message.body.isEmpty || !message.attachments.isEmpty)
     }
 
     func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {

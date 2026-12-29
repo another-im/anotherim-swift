@@ -78,6 +78,13 @@ enum Muc2Rules {
         return (String(room.split(separator: "/", maxSplits: 1).first ?? Substring(room)), token)
     }
 
+    /// How long to wait before asking the service about the link in the field, which counts the tries: not at all for one
+    /// that came whole (a paste), until the typing stops for one typed by hand; nil for no link.
+    static func previewPause(from old: String, to new: String) -> Duration? {
+        guard tokenOfLink(new) != nil else { return nil }
+        return new.count - old.count > 1 ? .zero : .seconds(1)
+    }
+
     private static let cyrillic: [Character: String] = [
         "а": "a", "б": "b", "в": "v", "г": "g", "ґ": "g", "д": "d", "е": "e", "ё": "e", "є": "ye", "ж": "zh", "з": "z",
         "и": "i", "і": "i", "ї": "yi", "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r",

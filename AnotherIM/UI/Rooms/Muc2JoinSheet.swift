@@ -22,6 +22,7 @@ struct Muc2JoinSheet: View {
     // join by link
     @State private var link = ""
     @State private var preview: TackyTypes.MuxPreview?
+    @State private var previewTask: Task<Void, Never>?
     @State private var knocked = false
     // create
     @State private var service = ""
@@ -61,7 +62,7 @@ struct Muc2JoinSheet: View {
             }
         )
         .task { await load() }
-        .onChange(of: link) { _, _ in readPreview() }
+        .onChange(of: link) { old, new in readPreview(after: Muc2Rules.previewPause(from: old, to: new)) }
         .onChange(of: owner) { _, _ in pickService() }
         .onChange(of: store.revision) { _, _ in pickService() }
     }
@@ -219,23 +220,26 @@ struct Muc2JoinSheet: View {
         if !services.contains(where: { $0.jid == service }) { service = services.first?.jid ?? "" }
     }
 
-    private func readPreview() {
+    private func readPreview(after pause: Duration?) {
+        previewTask?.cancel()
         preview = nil
         knocked = false
         error = nil
-        guard let parsed, let owner else { return }
-        Task {
+        guard let pause, let parsed, let owner else { return }
+        previewTask = Task {
             do {
+                try await Task.sleep(for: pause)
                 let card = try await store.preview(owner, room: parsed.room, token: parsed.token)
-                if Muc2Rules.tokenOfLink(link)?.token == parsed.token { preview = card }
+                if !Task.isCancelled { preview = card }
             } catch {
-                self.error = ErrorText.message(error)
+                if !Task.isCancelled { self.error = ErrorText.message(error) }
             }
         }
     }
 
     private func join() {
         guard let parsed, let owner else { return }
+        previewTask?.cancel()
         busy = true
         Task {
             switch await store.join(owner, room: parsed.room, token: parsed.token) {

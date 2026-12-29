@@ -44,6 +44,7 @@ struct InviteContactSheet: View {
                 qrCode
                 if !model.uri.isEmpty {
                     Text(model.uri)
+                        .kitNoHyphens()
                         .font(SharedStyle.Fonts.caption2.monospaced())
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)

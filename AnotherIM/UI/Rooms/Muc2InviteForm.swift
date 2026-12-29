@@ -53,6 +53,7 @@ struct Muc2InviteForm: View {
                 : nil
         ) {
             Text(link)
+                .kitNoHyphens()
                 .font(SharedStyle.Fonts.callout.monospaced())
                 .foregroundStyle(SharedStyle.Colors.Text.main)
                 .textSelection(.enabled)
@@ -232,6 +233,7 @@ struct Muc2InviteForm: View {
             do {
                 try await store.revokeInvite(owner, room: room, id: id)
                 links?.removeAll { $0.id == id }
+                if made?.id == id { made = nil }
             } catch {
                 self.error = ErrorText.message(error)
             }

@@ -528,6 +528,12 @@ private extension ChatScreen {
                             onDismiss: { upload in Task { await viewModel.dismissUpload(upload) } }
                         )
                     }
+                    if viewModel.entry?.isClear(omemo: viewModel.room?.state.omemo) == true {
+                        Text(OMEMOChatWords.bridged)
+                            .font(SharedStyle.Fonts.caption.weight(.semibold))
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .accessibilityIdentifier("chat.notEncrypted")
+                    }
                     ChatComposer(
                         isFocused: $isInputFocused,
                         text: draftBinding,

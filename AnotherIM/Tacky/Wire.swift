@@ -245,6 +245,8 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let muc2Room: String
     /// Beside `muc2Room`: `text`, `voice` or `feed`.
     let muc2Kind: String
+    /// Any MUX row's: how its messages go (`mux_encryption`): `none`, `omemo`, `megolm`, `unknown`, `unsupported`.
+    let muxEncryption: String
     /// What a client needs to use the channel (`requires`, feature vars).
     let requires: [String]
     let raw: JSONValue
@@ -293,6 +295,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         quiet = value["quiet"].boolValue
         muc2Room = value["mux_room"].stringValue
         muc2Kind = value["mux_kind"].stringValue
+        muxEncryption = value["mux_encryption"].stringValue
         requires = value["requires"].arrayValue.map(\.stringValue)
         raw = value
     }

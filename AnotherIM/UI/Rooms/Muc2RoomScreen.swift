@@ -273,6 +273,7 @@ private extension Muc2RoomScreen {
             Muc2ChannelRow(
                 title: Muc2ChannelRow.title(channel), systemImage: "number",
                 unread: UInt64(max(entry?.unread ?? 0, 0)), isMuted: env.isMuted(account: owner, jid: jid),
+                isClear: channel.encryption == "none" && jid != RoomAddress.room(room),
                 menu: channelMenu(channel), action: { openChannel(jid) }
             )
         }

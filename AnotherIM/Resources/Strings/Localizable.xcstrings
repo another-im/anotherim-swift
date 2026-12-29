@@ -14238,7 +14238,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Open group: end-to-end encryption is not available"
+            "value" : "End-to-end encryption is not available"
           }
         }
       }
@@ -23156,6 +23156,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "The gateway at %@ reads your messages to pass them on"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.reason.clearChannel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This channel was made without end-to-end encryption"
           }
         }
       }

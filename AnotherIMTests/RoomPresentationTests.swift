@@ -166,6 +166,26 @@ final class RoomPresentationTests: XCTestCase {
         }
     }
 
+    func testARoomInTheClearIsMarked() {
+        func row(_ jid: String, _ encryption: String?, in room: String? = "team@mux.example") -> ChatEntry {
+            ChatEntry(JSONValue.object([
+                "jid": .string("\(jid)?join"), "kind": "muc", "groupchat": true,
+                "mux_room": room.map(JSONValue.string) ?? .null, "mux_encryption": encryption.map(JSONValue.string) ?? .null
+            ]))
+        }
+        let off = status(enabled: false)
+        XCTAssertTrue(row("dev.team@mux.example", "none").isClear(omemo: nil), "before the room says anything")
+        for encryption in ["omemo", "megolm", "unknown", "unsupported", nil] {
+            XCTAssertFalse(row("dev.team@mux.example", encryption).isClear(omemo: off), encryption ?? "absent")
+        }
+        let lobby = row("team@mux.example", "none")
+        XCTAssertTrue(lobby.isClear(omemo: off))
+        XCTAssertFalse(lobby.isClear(omemo: status()), "we encrypt there all the same")
+        XCTAssertFalse(lobby.isClear(omemo: nil))
+        XCTAssertFalse(lobby.isClear(omemo: status(enabled: false, eligible: false, reasons: ["anonymous"])))
+        XCTAssertFalse(row("room@conf.example", nil, in: nil).isClear(omemo: off))
+    }
+
     func testEncryptionSummaryNamesTheCountAndTheReasons() {
         XCTAssertTrue(RoomPresentation.encryptionSummary(status()).contains("2 members"))
         XCTAssertTrue(RoomPresentation.encryptionSummary(status(list: "partial")).contains("member list is incomplete"))
@@ -178,6 +198,14 @@ final class RoomPresentationTests: XCTestCase {
         XCTAssertTrue(open.contains("hides its members"))
         XCTAssertTrue(open.contains("weird"), "an unknown reason is shown as it came")
         XCTAssertFalse(RoomPresentation.encryptionSummary(nil).isEmpty)
+        XCTAssertEqual(
+            RoomPresentation.encryptionSummary(status(enabled: false, eligible: false, reasons: ["anonymous"])),
+            "End-to-end encryption is not available. The group hides its members' addresses", "an invite-only one is not open"
+        )
+        XCTAssertEqual(
+            RoomPresentation.encryptionSummary(status(enabled: false, eligible: false, reasons: ["anonymous", "clear_channel"])),
+            "This channel was made without end-to-end encryption"
+        )
         for list in ["presence", "pending", "none"] {
             XCTAssertFalse(RoomPresentation.memberListNote(list).isEmpty, list)
         }

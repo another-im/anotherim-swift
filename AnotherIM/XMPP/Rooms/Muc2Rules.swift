@@ -322,4 +322,11 @@ extension ChatEntry {
     var isMuc2Lobby: Bool {
         isMuc2 && bareJID.lowercased() == ChatEntry.stripJoin(muc2Room).lowercased()
     }
+
+    /// Marked as not encrypted (omemo-room.ts `isClearRoom`): a channel made so, or a lobby in the clear where encryption
+    /// could be on and is not; nobody takes an open or anonymous one for encrypted.
+    func isClear(omemo: TackyTypes.OmemoRoomStatus?) -> Bool {
+        guard isMuc2, muxEncryption == "none" else { return false }
+        return !isMuc2Lobby || RoomPresentation.encryptionIndicator(omemo) == .disabledByUser
+    }
 }

@@ -199,9 +199,12 @@ enum RoomPresentation {
         case .unavailable(let reasons) where reasons.contains("gateway"):
             return "\(OMEMOChatWords.bridged). \(reasonText("gateway"))"
 
+        case .unavailable(let reasons) where reasons.contains("clear_channel"):
+            return reasonText("clear_channel")
+
         case .unavailable(let reasons):
             let why = reasons.map(reasonText).joined(separator: ". ")
-            let base = String(localized: "Rooms.omemo.unavailable", defaultValue: "Open group: end-to-end encryption is not available")
+            let base = String(localized: "Rooms.omemo.unavailable", defaultValue: "End-to-end encryption is not available")
             return why.isEmpty ? base : "\(base). \(why)"
         }
     }
@@ -241,6 +244,9 @@ enum RoomPresentation {
 
         case "gateway":
             return String(localized: "Rooms.omemo.reason.gateway", defaultValue: "Its gateway reads the messages to pass them on")
+
+        case "clear_channel":
+            return String(localized: "Rooms.omemo.reason.clearChannel", defaultValue: "This channel was made without end-to-end encryption")
 
         case "unknown":
             return String(localized: "Rooms.omemo.reason.unknown", defaultValue: "The group has not said what it is yet")

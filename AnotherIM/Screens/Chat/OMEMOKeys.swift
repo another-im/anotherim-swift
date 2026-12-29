@@ -185,7 +185,7 @@ enum OMEMOChatWords {
             )
     }
 
-    /// a chat through a bridge: its strip, its encryption page, a group's
+    /// a chat through a bridge: its strip, its encryption page, a group's; a room in the clear: over its composer, in its list
     static var bridged: String { String(localized: "Omemo.bridge.title", defaultValue: "Not end-to-end encrypted") }
 
     /// why a chat through a bridge is not encrypted (gateway-chat.ts `gatewayExplanation`)

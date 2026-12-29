@@ -9,6 +9,7 @@ struct Muc2ChannelRow: View {
     var unread: UInt64 = 0
     var isMuted = false
     var isDimmed = false
+    var isClear = false
     var hint: String?
     var menu: [KitMenuEntry] = []
     var action: (() -> Void)?
@@ -29,6 +30,12 @@ struct Muc2ChannelRow: View {
                             Text(value)
                                 .font(SharedStyle.Fonts.body)
                                 .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        }
+                        if isClear {
+                            Image(systemName: "lock.open")
+                                .font(SharedStyle.Fonts.caption)
+                                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                                .accessibilityLabel(OMEMOChatWords.bridged)
                         }
                         if unread > 0 { KitCountBadge(count: unread, isMuted: isMuted) }
                     }

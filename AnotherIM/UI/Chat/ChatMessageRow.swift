@@ -361,7 +361,7 @@ private extension ChatMessageRow {
     var content: some View {
         if message.retracted {
             standIn("trash", tombstone)
-        } else if message.isTooLarge {
+        } else if message.isTooLarge || message.unopenedWords != nil {
             standIn("exclamationmark.circle", message.body)
         } else if message.isWaitingForKey {
             standIn("key", message.body)
@@ -417,7 +417,7 @@ private extension ChatMessageRow {
         }
     }
 
-    /// the words in the place of a message that is not shown: deleted, hidden, too large, its key still to come
+    /// the words in the place of a message that is not shown: deleted, hidden, too large, not opened, its key still to come
     func standIn(_ systemImage: String, _ words: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
             Image(systemName: systemImage)

@@ -102,6 +102,20 @@ extension ChatMenuActionsTests {
         XCTAssertTrue(model.canReply(ours("sealed")))
     }
 
+    func testAMessageThatDidNotOpenIsNeitherForwardedNorEdited() async throws {
+        let (model, _) = try await model()
+        await model.start()
+        defer { model.stop() }
+        for unopened in TackyMessage.Unopened.allCases {
+            let ours = TackyMessage([
+                "id": "r1", "timestamp": 1, "is_outgoing": true, "server_status": "sent", "encryption": "omemo",
+                "content": ["type": "text", "body": .string(unopened.rawValue)]
+            ])
+            XCTAssertFalse(model.canForward(ours))
+            XCTAssertFalse(model.canEdit(ours))
+        }
+    }
+
     func testAnEncryptedFileNotSentIsNotOfferedInTheClear() async throws {
         let (model, transport) = try await model()
         func failed(_ content: JSONValue, forwarded: String = "", encryption: String = "omemo", reason: String = "encrypt") -> TackyMessage {

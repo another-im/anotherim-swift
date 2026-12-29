@@ -7,7 +7,7 @@ extension LocalNotices {
         if !(event.unreadable ?? "").isEmpty {
             // an OMEMO message this device has no key for or could not open (libtacky 1.5 tells of one, once a chat
             // until it is read): its body is libtacky's placeholder, in English
-            return String(localized: "Notice.unreadable", defaultValue: "Encrypted message this device can't read")
+            return TackyMessage.unreadableWords
         }
         // a Telegram secret chat's words stay on the device that owns it
         let text = isTelegramSecret ? "" : (event.body ?? "").withoutInvisibleControls
@@ -15,7 +15,7 @@ extension LocalNotices {
             // libtacky's body is a spoiler's hint, else the word "Spoiler", never its words (js notifications.ts)
             return ChatMessagePreview.spoilerWord(text == "Spoiler" ? "" : text)
         }
-        if text == TackyMessage.tooLargeBody { return TackyMessage.tooLargeWords }
+        if let notice = TackyMessage.noticeWords(text) { return notice }
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
         guard !isTelegramSecret, let kind = event.fileKind else { return AppPushTitle.body(count: 1) }
         return file ?? ChatMessagePreview.fileNotice(kind: kind, milliseconds: event.fileDuration ?? 0) ?? AppPushTitle.body(count: 1)

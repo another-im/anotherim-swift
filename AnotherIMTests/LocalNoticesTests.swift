@@ -633,6 +633,13 @@ extension LocalNoticesTests {
         XCTAssertEqual(center.posted.first?.body, "Message too large to show")
     }
 
+    func testAMessageThatDidNotOpenIsToldInTheAppsWords() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["body": "[OMEMO] Could not decrypt message: no key for this device yet"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "Message not opened: its key didn’t come. Ask them to send it again")
+    }
+
     func testASealedMessageWithNoKeyForThisDeviceIsCountedWithoutASecondAlert() async throws {
         let (center, transport) = try await start()
         var sealed: TackyArgs = [

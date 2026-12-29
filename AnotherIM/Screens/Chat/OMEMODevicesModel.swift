@@ -219,6 +219,22 @@ final class OMEMODevicesModel: ObservableObject {
         await api.omemoSetDeviceLabel(owner.rawValue, label: trimmed)
     }
 
+    /// One of the account's other devices, on its list: libtacky takes a wipe of this one as a reinstall, and has
+    /// nothing to take off for one no list names.
+    func canRemove(_ device: OMEMODevice) -> Bool {
+        isOwn && device.active && ownDeviceID != 0 && device.id != ownDeviceID
+    }
+
+    /// The device taken off the account's lists and its bundles deleted (`omemo wipe_own_device`); false when any of it failed.
+    func removeOwnDevice(_ device: Int) async -> Bool {
+        guard isOwn, ownDeviceID != 0, device != ownDeviceID, let api = api() else { return false }
+        isLoading = true
+        let removed = await (try? api.omemoWipeOwnDevice(owner.rawValue, device: device)) ?? false
+        await refresh()
+        await env.ownVerify.readUndecided(owner)
+        return removed
+    }
+
     // MARK: - Private
 
     func api() -> TackyAPI? {

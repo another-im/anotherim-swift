@@ -22775,6 +22775,50 @@
         }
       }
     },
+    "Omemo.devices.verifyOrRemoveFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify your devices to share history and settings between them, or remove those you no longer use"
+          }
+        }
+      }
+    },
+    "Omemo.devices.remove.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove this device?"
+          }
+        }
+      }
+    },
+    "Omemo.devices.remove.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ #%2$@ will get no new encrypted messages. If it is still in use, it adds itself back"
+          }
+        }
+      }
+    },
+    "Omemo.devices.remove.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device could not be removed"
+          }
+        }
+      }
+    },
     "OwnVerify.decline.title" : {
       "extractionState" : "manual",
       "localizations" : {

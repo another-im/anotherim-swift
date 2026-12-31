@@ -2,8 +2,8 @@ import SwiftUI
 
 // MARK: - Shape
 
-/// The bubble: rounded 17, its corners on the author's side 6 where the author's bubble above or below joins it
-/// (owner, 2026-12-09).
+/// The bubble: rounded, its corners on the author's side less so where the author's bubble above or below
+/// joins it (`SharedStyle.Radius`).
 struct ChatBubbleShape: Shape {
     var isOwn = false
     var joinsAbove = false

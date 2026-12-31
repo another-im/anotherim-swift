@@ -215,9 +215,10 @@ extension Muc2Rules {
     }
 
     /// Whether a row goes onto its room's: a MUC2 channel that is not
-    /// pinned (a pin keeps its own place) (`grouped`).
+    /// pinned (a pin keeps its own place) (`grouped`), nor an invitation,
+    /// which is answered on its own row.
     static func isGrouped(_ item: ChatListItem) -> Bool {
-        item.entry.isMuc2 && item.entry.pinned == 0
+        item.entry.isMuc2 && item.entry.pinned == 0 && !item.entry.invited
     }
 
     /// One account's rows with each MUC2 room one row where the room's

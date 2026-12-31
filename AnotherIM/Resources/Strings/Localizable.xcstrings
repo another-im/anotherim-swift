@@ -21092,6 +21092,17 @@
         }
       }
     },
+    "Muc2.room.unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load the room"
+          }
+        }
+      }
+    },
     "Muc2.room.leave.confirm" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -37,6 +37,8 @@ final class Muc2Store: ObservableObject {
         /// Our permissions by room or channel JID (lower case).
         var perms: [String: TackyTypes.MuxPermissions] = [:]
         var asking: Set<String> = []
+        /// rooms that could not be read: a redraw does not ask again
+        var unreadable: Set<String> = []
         /// Rooms whose join waits for a moderator.
         var knocked: Set<String> = []
         /// The last `<JoinRefused>` per room: its conditions.
@@ -122,9 +124,7 @@ final class Muc2Store: ObservableObject {
         startEventsIfNeeded()
         let key = RoomAddress.room(room)
         let found = accounts[owner]?.rooms[key]
-        if found == nil, accounts[owner]?.asking.contains("r \(key)") != true {
-            Task { await refreshRoom(owner, key) }
-        }
+        if found == nil { readRoomOnce(owner, key) }
         return found
     }
 
@@ -133,11 +133,15 @@ final class Muc2Store: ObservableObject {
         guard let api else { return nil }
         let key = RoomAddress.room(room)
         accounts[owner, default: Account()].asking.insert("r \(key)")
+        if accounts[owner]?.unreadable.remove(key) != nil { changed() }
         defer {
             accounts[owner, default: Account()].asking.remove("r \(key)")
             changed()
         }
-        guard var found = try? await api.muc2Room(owner.rawValue, jid: key) else { return nil }
+        guard var found = try? await api.muc2Room(owner.rawValue, jid: key) else {
+            accounts[owner, default: Account()].unreadable.insert(key)
+            return nil
+        }
         if found.jid.isEmpty { found.jid = key }
         accounts[owner, default: Account()].rooms[key] = found
         return found
@@ -438,7 +442,13 @@ extension Muc2Store {
     func setRows(_ entries: [ChatEntry], owner: BareJID) {
         let channels = entries.filter(\.isMuc2)
         guard rows[owner] != channels else { return }
+        let known = Set((rows[owner] ?? []).filter(\.invited).map(\.jid))
         rows[owner] = channels
+        // a room hidden from strangers can be read once it invites us
+        let invited = channels.filter { $0.invited && !known.contains($0.jid) }.map { RoomAddress.room($0.muc2Room) }
+        guard accounts[owner]?.unreadable.isDisjoint(with: invited) == false else { return }
+        accounts[owner]?.unreadable.subtract(invited)
+        changed()
     }
 
     /// The chat rows of a room's channels the list has.
@@ -502,6 +512,7 @@ extension Muc2Store {
         case .connectionState(.ready):
             // A reconnect: what failed to be read is asked again at once.
             accounts[owner]?.permsRetry.removeAll()
+            accounts[owner]?.unreadable.removeAll()
             accounts[owner]?.servicesRetry = .distantPast
             changed()
 
@@ -522,6 +533,7 @@ extension Muc2Store {
         var reread: (room: Bool, channels: Bool) = (false, false)
         switch change {
         case .roomChanged(let room, let gone):
+            account.unreadable.remove(room)
             if gone {
                 account.rooms[room] = nil
                 account.channels[room] = nil
@@ -539,11 +551,13 @@ extension Muc2Store {
 
         case .joined(let room, _, _):
             account.knocked.remove(room)
+            account.unreadable.remove(room)
             account.accepted = account.accepted.filter { !Muc2Rules.isJoined(through: room, invited: $0) }
             account.membership[room] = true
             reread.room = account.rooms[room] != nil
 
         case .left(let room):
+            account.unreadable.remove(room)
             let channels = Set((account.channels[room] ?? []).map { RoomAddress.room($0.jid) })
             account.perms = account.perms.filter { $0.key != room && !channels.contains($0.key) }
             account.membership[room] = false
@@ -569,6 +583,19 @@ extension Muc2Store {
 }
 
 extension Muc2Store {
+    /// asked from a draw: one request at a time, none after a failure
+    private func readRoomOnce(_ owner: BareJID, _ key: String) {
+        guard api != nil, accounts[owner]?.asking.contains("r \(key)") != true, !isUnreadable(owner, key) else { return }
+        accounts[owner, default: Account()].asking.insert("r \(key)")
+        Task { await refreshRoom(owner, key) }
+    }
+
+    /// the room could not be read; `refreshRoom` tries again
+    func isUnreadable(_ owner: BareJID, _ room: String) -> Bool {
+        let key = RoomAddress.room(room)
+        return accounts[owner]?.rooms[key] == nil && accounts[owner]?.unreadable.contains(key) == true
+    }
+
     /// join by a stored invitation; answered before the room is asked
     func acceptInvite(_ owner: BareJID, chat: String, id: String, room: String) async throws {
         guard let api else { throw XMPPError.notRunning }

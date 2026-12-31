@@ -264,6 +264,8 @@ struct ChatsListScreen: View {
         }
         // the Mac's tabs go by the trackpad, so a mouse drag moves the row from anywhere
         .environment(\.kitSwipeEdgesOnly, swipesTabs && !SharedStyle.isMac)
+        // laid out anew for another folder: kept from a long one scrolled deep, the stack left a short one blank
+        .id(viewModel.activeFolderID)
     }
 
     /// one chat's row

@@ -49,7 +49,7 @@ struct InfoDrawer: View {
             ChatInfoPaneView(pane: pane)
                 .frame(width: width)
         }
-        .shadow(color: .black.opacity(0.15), radius: 16, x: -4, y: 0)
+        .shadow(.floating)
     }
 }
 

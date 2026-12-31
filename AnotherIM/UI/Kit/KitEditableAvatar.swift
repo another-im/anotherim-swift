@@ -106,6 +106,6 @@ private extension KitEditableAvatar {
             Circle()
                 .stroke(SharedStyle.Colors.Shape.lightBorder, lineWidth: 1)
         }
-        .lightShadow()
+        .shadow(.raised)
     }
 }

@@ -294,6 +294,21 @@ enum SharedStyle {
         static let x32: CGFloat = 32
     }
 
+    /// The shadows: one kind of thing, one shadow, the same on the phone and the Mac. Black in both themes, a light one
+    /// glows.
+    struct Shadow {
+        let opacity: Double
+        let radius: CGFloat
+        let y: CGFloat
+
+        /// a small thing raised off its ground: a round button, the camera on an own picture
+        static let raised = Shadow(opacity: 0.08, radius: Space.x12, y: Space.x4)
+        /// a panel or a small video floating over the screen
+        static let floating = Shadow(opacity: 0.15, radius: Space.x16, y: Space.x4)
+        /// a glyph on a picture, to be read on a light one
+        static let overMedia = Shadow(opacity: 0.33, radius: Space.x2, y: 0)
+    }
+
     /// A row of a form or a list in a card: room over and under its words.
     /// The Mac's own rows are drawn for its small type and leave ours at
     /// the card's edge; the iPhone's keep their height, so less is added.

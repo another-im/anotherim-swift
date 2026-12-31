@@ -216,13 +216,13 @@ struct ContactMediaRows: View {
                         Image(systemName: "arrow.down.circle.fill")
                             .font(SharedStyle.Fonts.title2)
                             .foregroundStyle(.white)
-                            .shadow(radius: 2)
+                            .shadow(.overMedia)
 
                     case .failed:
                         Image(systemName: "exclamationmark.circle.fill")
                             .font(SharedStyle.Fonts.title2)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
-                            .shadow(radius: 2)
+                            .shadow(.overMedia)
 
                     case .loaded:
                         if attachment.isVideo {
@@ -240,7 +240,7 @@ struct ContactMediaRows: View {
             Image(systemName: "play.fill")
                 .font(SharedStyle.Fonts.title3)
                 .foregroundStyle(.white)
-                .shadow(radius: 2)
+                .shadow(.overMedia)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if attachment.durationMilliseconds > 0 {
                 Text(AttachmentFormatting.duration(milliseconds: attachment.durationMilliseconds))

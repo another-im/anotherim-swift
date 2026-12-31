@@ -97,7 +97,7 @@ struct CallVideoTile<Content: View>: View {
     }
 
     /// the shadow is a still shape's behind the video, not the video's own: that one would be worked out again
-    /// with every frame. dark in both themes: the kit's black turns light in the dark one and glowed
+    /// with every frame
     private var tile: some View {
         content
             .frame(width: size.width, height: size.height)
@@ -110,7 +110,7 @@ struct CallVideoTile<Content: View>: View {
             .background {
                 RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous)
                     .fill(SharedStyle.Colors.OverMedia.shade)
-                    .shadow(color: SharedStyle.Colors.OverMedia.shade.opacity(0.4), radius: SharedStyle.Space.x16, y: SharedStyle.Space.x8)
+                    .shadow(.floating)
             }
             .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous))
     }

@@ -7917,6 +7917,17 @@
         }
       }
     },
+    "Chat.message.failed.roomHeldMac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: this group can no longer be encrypted. Right-click to send without encryption"
+          }
+        }
+      }
+    },
     "Chat.message.failed.roomHeld.file" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16971,6 +16982,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens the OMEMO keys; hold to choose the encryption"
+          }
+        }
+      }
+    },
+    "Chat.lock.hintMac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the OMEMO keys; right-click to choose the encryption"
           }
         }
       }

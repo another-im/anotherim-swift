@@ -171,7 +171,7 @@ private extension ContactInfoScreen {
     /// Open chat, Call, Encryption and More: four share a phone's width, so their words stop growing a little past
     /// the default size
     var actions: some View {
-        HStack(spacing: SharedStyle.Space.x8) {
+        KitActionTiles {
             KitActionButton(systemImage: "message", title: String(localized: "ContactInfo.tile.openChat", defaultValue: "Open chat"), action: openChat)
             if env.calls != nil, !viewModel.isSelf {
                 KitActionButton(systemImage: "phone", title: String(localized: "ContactInfo.tile.call", defaultValue: "Call")) {

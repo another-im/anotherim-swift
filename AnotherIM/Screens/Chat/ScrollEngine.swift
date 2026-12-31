@@ -530,14 +530,16 @@ private extension ScrollEngineCoordinator {
 
     /// The list is another width than the rows were measured at (its first
     /// real one, a resized window): the rows measured at this width before
-    /// are known, the rest are read again as they show.
+    /// are known, the rest are read again as they show. The cells stay:
+    /// made anew they were most of what a step of a dragged column cost.
     func remeasureIfWidthChanged() {
         guard let controller else { return }
         let width = controller.collectionView.bounds.width
         guard width != renderedWidth else { return }
         renderedWidth = width
         guard !rendered.isEmpty else { return }
-        reloadRows(controller)
+        takeHeights(controller)
+        controller.layout.invalidateLayout()
     }
 
     func remeasureEverything() {
@@ -545,14 +547,13 @@ private extension ScrollEngineCoordinator {
         heightCache.removeAll()
         estimates.removeAll()
         guard !rendered.isEmpty else { return }
-        reloadRows(controller)
+        takeHeights(controller)
+        controller.collectionView.reloadData()
     }
 
-    /// Every row's height from the cache or kept as an estimate, and the
-    /// cells on screen made again: each measures itself as it is laid out,
-    /// moving the offset so the reader stays put.
-    func reloadRows(_ controller: ScrollEngineController) {
-        let layout = controller.layout
+    /// Every row's height from the cache, else an estimate until it is laid out.
+    func takeHeights(_ controller: ScrollEngineController) {
+        let rows = controller.layout.rows
         var heights: [CGFloat] = []
         var measured: [Bool] = []
         heights.reserveCapacity(rendered.count)
@@ -562,12 +563,11 @@ private extension ScrollEngineCoordinator {
                 heights.append(cached.height)
                 measured.append(true)
             } else {
-                heights.append(index < layout.rows.count ? layout.rows.heights[index] : estimate(for: item).height)
+                heights.append(index < rows.count ? rows.heights[index] : estimate(for: item).height)
                 measured.append(false)
             }
         }
-        layout.rows.replace(heights: heights, measured: measured)
-        controller.collectionView.reloadData()
+        controller.layout.rows.replace(heights: heights, measured: measured)
     }
 }
 

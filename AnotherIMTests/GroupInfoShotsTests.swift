@@ -4,7 +4,7 @@ import XCTest
 @testable import AnotherIM
 
 /// Group info, the members page and a member's card drawn into PNGs, for
-/// the eye: the info panel's width beside a Mac's chat (`MainScreen.infoWidth`),
+/// the eye: the info panel's width beside a Mac's chat (`PaneWidths.standard`),
 /// the modal's for the members, and a phone's. A group like the one the
 /// user saw: seven people, a long Cyrillic nick of ours under the owner's
 /// crown, Moderator and Owner on us, a long address. Only with
@@ -28,7 +28,7 @@ final class GroupInfoShotsTests: XCTestCase {
 
     func testGroupInfo() async throws {
         let (env, room) = try await makeRoom()
-        let width: CGFloat = SharedStyle.isMac ? MainScreen.infoWidth : 393
+        let width: CGFloat = SharedStyle.isMac ? PaneWidths.standard : 393
         try shoot("group-info", env: env, size: CGSize(width: width, height: 1720)) { RoomInfoScreen(room: room) }
     }
 
@@ -36,7 +36,7 @@ final class GroupInfoShotsTests: XCTestCase {
         let (env, room) = try await makeRoom()
         let width: CGFloat = SharedStyle.isMac ? SharedModalSize.list.width : 393
         try shoot("members", env: env, size: CGSize(width: width, height: 760)) { RoomMembersScreen(room: room, onMention: { _ in }) }
-        try shoot("members-panel", env: env, size: CGSize(width: SharedStyle.isMac ? MainScreen.infoWidth : 320, height: 760)) {
+        try shoot("members-panel", env: env, size: CGSize(width: SharedStyle.isMac ? PaneWidths.standard : 320, height: 760)) {
             RoomMembersScreen(room: room, onMention: { _ in })
         }
     }

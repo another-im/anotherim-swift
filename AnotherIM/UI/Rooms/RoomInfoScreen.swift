@@ -180,7 +180,7 @@ private extension RoomInfoScreen {
     /// Members, Call, Invite and More; encryption is a row under the members, as on the web, so four share a phone's
     /// width
     var actions: some View {
-        HStack(spacing: SharedStyle.Space.x8) {
+        KitActionTiles {
             KitActionButton(systemImage: "person.2", title: String(localized: "Rooms.members.title", defaultValue: "Members"), action: showMembers)
             KitActionButton(systemImage: "phone", title: String(localized: "ContactInfo.tile.call", defaultValue: "Call"), action: startCall)
                 .disabled(!canCall)

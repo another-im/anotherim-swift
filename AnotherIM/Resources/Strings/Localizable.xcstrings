@@ -17494,6 +17494,28 @@
         }
       }
     },
+    "Main.list.resize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resize the chat list"
+          }
+        }
+      }
+    },
+    "Main.panel.resize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resize the column"
+          }
+        }
+      }
+    },
     "Main.pane.empty" : {
       "extractionState" : "manual",
       "localizations" : {

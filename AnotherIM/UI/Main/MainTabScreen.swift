@@ -55,11 +55,13 @@ struct MainTabScreen: View {
         ZStack {
             ForEach(MainTab.allCases.filter { shown.contains($0) || $0 == selectedTab }, id: \.self) { tab in
                 let isSelected = tab == selectedTab
-                screen(for: tab)
-                    .safeAreaPadding(.bottom, barRoom)
-                    .opacity(isSelected ? 1 : 0)
-                    .allowsHitTesting(isSelected)
-                    .accessibilityHidden(!isSelected)
+                SizeWhileShown(isShown: isSelected) {
+                    screen(for: tab)
+                        .safeAreaPadding(.bottom, barRoom)
+                }
+                .opacity(isSelected ? 1 : 0)
+                .allowsHitTesting(isSelected)
+                .accessibilityHidden(!isSelected)
             }
         }
         .onChange(of: selectedTab, initial: true) { _, tab in
@@ -99,6 +101,27 @@ struct MainTabScreen: View {
         case .settings:
             SettingsScreen(viewModel: settings, presentation: .tab, chats: chats)
         }
+    }
+}
+
+/// A tab gone from sight keeps the size it had, so a column dragged lays out the one tab seen.
+struct SizeWhileShown: Layout {
+    let isShown: Bool
+
+    func makeCache(subviews _: Subviews) -> CGSize? {
+        nil
+    }
+
+    func updateCache(_: inout CGSize?, subviews _: Subviews) {}
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews _: Subviews, cache _: inout CGSize?) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache: inout CGSize?) {
+        let size = isShown ? bounds.size : cache ?? bounds.size
+        cache = size
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(size))
     }
 }
 

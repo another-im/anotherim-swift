@@ -99,8 +99,6 @@ extension SharedStyle.Colors {
 }
 
 extension SharedStyle.Bubble {
-    /// a picture at the bubble's edge stands this far in (Telegram's 2)
-    static let mediaInset: CGFloat = SharedStyle.Space.x2
     /// between pictures in one bubble
     static let mediaGap: CGFloat = SharedStyle.Space.x2
 

@@ -364,22 +364,28 @@ extension SharedStyle {
         static let itemPadding: CGFloat = Space.x4
     }
 
-    /// A message's bubble (`ChatMessageRow`): the same room over
-    /// the first line, a sender's name too, as beside it, so no line
-    /// touches the bubble's edge; rows closer on the Mac.
+    /// A message's bubble (`ChatMessageRow`): steps of the scale, the same on the phone, the iPad and the Mac (owner,
+    /// 2026-12-31).
     enum Bubble {
         /// From the list's edge to the row's first and last thing.
         static let edge: CGFloat = Space.x8
         /// Between the sender's picture and the bubble.
         static let gutterGap: CGFloat = Space.x4
-        static let rowPadding: CGFloat = isMac ? Space.x2 : Space.x4
-        static let top: CGFloat = Space.x8
-        /// Over the words under a sender's name.
-        static let topUnderName: CGFloat = Space.x4
+        /// Under a row of the chat, closer where the author's next bubble joins this one. There is none over a row, so one
+        /// landing above changes no height.
+        static func rowGap(joined: Bool = false) -> CGFloat { joined ? Space.x2 : Space.x6 }
+
         static let side: CGFloat = Space.x12
-        /// Between the words and the time.
-        static let gap: CGFloat = isMac ? Space.x4 : Space.x6
-        static let bottom: CGFloat = isMac ? Space.x6 : Space.x8
+        /// Over the words, under a quote too.
+        static let top: CGFloat = Space.x6
+        static let bottom: CGFloat = Space.x6
+        /// Under the sender's name or the forward's line.
+        static let underName: CGFloat = Space.x2
+        /// Over a picture, a file, a card, and under a name or a quote.
+        static let cardTop: CGFloat = Space.x8
+        static let cardUnderHead: CGFloat = Space.x4
+        /// From the content to the reactions and the time.
+        static let gap: CGFloat = Space.x4
     }
 
     /// The composer's bar (`ChatComposer`): about 46 high on the Mac,

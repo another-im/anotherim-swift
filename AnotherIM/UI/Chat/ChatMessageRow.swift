@@ -110,7 +110,7 @@ struct ChatMessageRow: View {
             ChatSelectionCircle(mark: config.selection)
         }
         .padding(.horizontal, SharedStyle.Bubble.edge)
-        .padding(.vertical, SharedStyle.Bubble.rowPadding)
+        .padding(.bottom, SharedStyle.Bubble.rowGap(joined: container.joins.below))
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
         .offset(x: -min(pull, Self.pullLimit))
         .background(alignment: .trailing) {
@@ -240,14 +240,18 @@ extension ChatMessageRow {
     var bubble: some View {
         ChatBubbleColumn {
             senderName(on: isSticker ? .chat : .bubble)
+            if showsForward {
+                forwardLine
+                    .padding(.horizontal, isSticker ? 0 : SharedStyle.Bubble.side)
+                    .padding(.top, isSticker ? 0 : isNamed ? SharedStyle.Bubble.underName : SharedStyle.Bubble.top)
+            }
+            if showsQuote {
+                quote
+                    .padding(.horizontal, isSticker ? 0 : SharedStyle.Bubble.side)
+                    .padding(.top, quoteTop)
+                    .layoutValue(key: ChatBubbleSpans.self, value: true)
+            }
             ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
-                if message.isForward && !message.retracted {
-                    forwardLine
-                }
-                if hasReply && !message.retracted {
-                    quote
-                        .layoutValue(key: ChatBubbleSpans.self, value: true)
-                }
                 content
             }
             .padding(contentPadding)
@@ -276,7 +280,9 @@ extension ChatMessageRow {
         ChatBubbleColumn {
             senderName(on: .bubble)
             standIn("eye.slash", String(localized: "Chat.hide.folded", defaultValue: "Hidden message"))
-                .padding(contentPadding)
+                .padding(.horizontal, SharedStyle.Bubble.side)
+                .padding(.top, isNamed ? SharedStyle.Bubble.underName : SharedStyle.Bubble.top)
+                .padding(.bottom, SharedStyle.Bubble.bottom)
         }
         .background(ground)
         .clipShape(shape)
@@ -292,7 +298,7 @@ extension ChatMessageRow {
 private extension ChatMessageRow {
     @ViewBuilder
     func senderName(on ground: HatColor.Ground) -> some View {
-        if config.showsSenderName && !isOwn {
+        if isNamed {
             let name = isGroupChat ? authors.name(for: message, fallback: config.senderDisplayName) : config.senderDisplayName
             HatsBesideName(hats: senderHats, spoken: name, ground: ground) {
                 Text(name)
@@ -459,7 +465,8 @@ private extension ChatMessageRow {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .padding(.init(top: 0, leading: SharedStyle.Bubble.side, bottom: SharedStyle.Bubble.bottom, trailing: SharedStyle.Bubble.side))
+        .padding(.horizontal, SharedStyle.Bubble.side)
+        .padding(.bottom, SharedStyle.Bubble.bottom)
     }
 
     var meta: some View {
@@ -473,14 +480,20 @@ private extension ChatMessageRow {
         }
     }
 
+    var quoteTop: CGFloat {
+        if isSticker { return showsForward ? SharedStyle.Space.x4 : 0 }
+        return showsForward || isNamed ? SharedStyle.Bubble.underName : SharedStyle.Bubble.side
+    }
+
     var contentPadding: EdgeInsets {
-        if isSticker { return EdgeInsets() }
-        return .init(
-            top: config.showsSenderName ? SharedStyle.Bubble.topUnderName : SharedStyle.Bubble.top,
-            leading: SharedStyle.Bubble.side,
-            bottom: SharedStyle.Bubble.gap,
-            trailing: SharedStyle.Bubble.side
-        )
+        let hasHead = showsForward || showsQuote
+        if isSticker { return EdgeInsets(top: hasHead ? SharedStyle.Space.x4 : 0, leading: 0, bottom: 0, trailing: 0) }
+        let top = if !startsInWords {
+            hasHead || isNamed ? SharedStyle.Bubble.cardUnderHead : SharedStyle.Bubble.cardTop
+        } else {
+            !showsQuote && (showsForward || isNamed) ? SharedStyle.Bubble.underName : SharedStyle.Bubble.top
+        }
+        return .init(top: top, leading: SharedStyle.Bubble.side, bottom: SharedStyle.Bubble.gap, trailing: SharedStyle.Bubble.side)
     }
 }
 
@@ -495,6 +508,19 @@ extension ChatMessageRow {
     /// a sticker (XEP-0449), drawn without a bubble
     var isSticker: Bool { $container.isSticker }
     var hasReply: Bool { !message.replyID.isEmpty || !message.replyBody.isEmpty || message.replyToTimestamp > 0 }
+    var isNamed: Bool { config.showsSenderName && !isOwn }
+    var showsForward: Bool { message.isForward && !message.retracted }
+    var showsQuote: Bool { hasReply && !message.retracted }
+    /// words in the place of a message that is not shown (`standIn`)
+    var isStoodInFor: Bool {
+        message.retracted || message.isTooLarge || message.unopenedWords != nil || message.isWaitingForKey
+    }
+    /// one thing that is not words, whatever the row has
+    var isCard: Bool {
+        !isStoodInFor && ((message.spoiler && !spoilerShown) || message.invite != nil || message.callInvite != nil
+            || message.location != nil || message.contactCard != nil)
+    }
+    var startsInWords: Bool { isStoodInFor || (!isCard && message.attachments.isEmpty) }
     /// the bubble's words' colour
     var words: Color { isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr }
     /// a link's, a styled quotation's rule: the accent, our own bubble's words' colour on it

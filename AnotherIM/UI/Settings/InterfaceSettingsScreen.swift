@@ -106,7 +106,7 @@ private extension InterfaceSettingsScreen {
         }
         .padding(.horizontal, SharedStyle.Bubble.side)
         .padding(.top, SharedStyle.Bubble.top)
-        .padding(.bottom, SharedStyle.Bubble.gap)
+        .padding(.bottom, SharedStyle.Bubble.bottom)
         .background(
             SharedStyle.Colors.Chat.outbound,
             in: RoundedRectangle(cornerRadius: SharedStyle.Radius.bubble, style: .continuous)

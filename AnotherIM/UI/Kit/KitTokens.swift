@@ -34,7 +34,16 @@ extension SharedStyle {
         static let markSlot: CGFloat = 18
     }
 
+    /// The one scale of lengths, `quick`, `standard` and `slow`: one kind of change, one step. A beat that repeats and
+    /// a wait are not on it.
     enum Motion {
+        /// a press answered, a page going out of the way
+        static let quick: TimeInterval = 0.12
+        /// a thing appearing, going or turning into another
+        static let standard: TimeInterval = 0.2
+        /// a picture's flight, a light over a whole chat or a whole row
+        static let slow: TimeInterval = 0.3
+
         /// a bar, a strip or a banner coming and going
         static let bar = Animation.spring(response: 0.32, dampingFraction: 0.9)
         /// a thing let go by the finger settling as a bar does, from the speed it had (a fraction of its way a second)
@@ -44,7 +53,7 @@ extension SharedStyle {
         /// the own menu lifting a row and closing
         static let menu = Animation.spring(response: 0.3, dampingFraction: 0.86)
         /// a fade
-        static let fade = Animation.easeInOut(duration: 0.2)
+        static let fade = Animation.easeInOut(duration: standard)
         /// a press lies still this long before the view under it starts to give (style guide 4в8)
         static let holdBegin: TimeInterval = 0.12
         /// the view gives for this long, and the own menu opens at its end

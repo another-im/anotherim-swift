@@ -178,7 +178,7 @@ private struct ShutterButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.9 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .animation(.easeOut(duration: SharedStyle.Motion.quick), value: configuration.isPressed)
     }
 }
 
@@ -238,7 +238,7 @@ private final class ChatCameraModel: ObservableObject {
         guard state == .live, let engine else { return }
         state = .taken
         flash = true
-        withAnimation(.easeOut(duration: 0.3)) {
+        withAnimation(.easeOut(duration: SharedStyle.Motion.slow)) {
             flash = false
         }
         Task {

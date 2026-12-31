@@ -88,7 +88,7 @@ struct ChatSearchPanel: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .animation(.snappy(duration: 0.18), value: isOn)
+        .animation(.snappy(duration: SharedStyle.Motion.standard), value: isOn)
         .accessibilityHint(String(localized: "Chat.search.server.hint", defaultValue: "Also search the server's archive"))
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier("chat.search.server")

@@ -126,7 +126,7 @@ struct ChatMessageRow: View {
         .gesture(ChatReplyPanGesture(isEnabled: canSwipeToReply, onChanged: pulled, onEnded: released))
         .modifier(ChatMacDoubleClickReply(isEnabled: canSwipeToReply, onReply: onReply))
         .sensoryFeedback(.selection, trigger: isArmed) { was, now in !was && now }
-        .animation(.easeOut(duration: 0.4), value: config.isHighlighted)
+        .animation(.easeOut(duration: SharedStyle.Motion.slow), value: config.isHighlighted)
         .modifier(ChatSelectionTap(mark: config.selection, message: message, action: onToggleSelection))
     }
 

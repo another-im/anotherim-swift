@@ -310,7 +310,7 @@ final class PhotoViewerController: UIViewController {
             setChromeAlpha(1)
         }
         guard let origin, let image = origin.image ?? current?.picture, !UIAccessibility.isReduceMotionEnabled else {
-            UIView.animate(withDuration: 0.2) {
+            UIView.animate(withDuration: SharedStyle.Motion.standard) {
                 shown()
                 self.pager.view.alpha = 1
             }
@@ -318,7 +318,7 @@ final class PhotoViewerController: UIViewController {
         }
         let flight = flyingPicture(image, frame: view.convert(origin.frame, from: nil), cornerRadius: origin.cornerRadius)
         origin.setHidden(true)
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
+        UIView.animate(withDuration: SharedStyle.Motion.slow, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
             flight.frame = self.current?.restingFrame(in: self.view) ?? AVMakeRect(aspectRatio: image.size, insideRect: self.view.bounds)
             flight.layer.cornerRadius = 0
             shown()
@@ -333,7 +333,7 @@ final class PhotoViewerController: UIViewController {
         isClosing = true
         let backToBubble = current?.item.id == openedID && !UIAccessibility.isReduceMotionEnabled
         guard let origin, backToBubble, let current, let shown = current.shownPicture(in: view) else {
-            UIView.animate(withDuration: 0.2) {
+            UIView.animate(withDuration: SharedStyle.Motion.standard) {
                 self.view.alpha = 0
             } completion: { _ in
                 self.finish()
@@ -342,7 +342,7 @@ final class PhotoViewerController: UIViewController {
         }
         let flight = flyingPicture(shown.image, frame: shown.frame, cornerRadius: 0)
         pager.view.alpha = 0
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
+        UIView.animate(withDuration: SharedStyle.Motion.slow, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
             flight.frame = self.view.convert(origin.frame, from: nil)
             flight.layer.cornerRadius = origin.cornerRadius
             self.view.backgroundColor = .clear
@@ -398,7 +398,7 @@ final class PhotoViewerController: UIViewController {
 
     private func toggleControls() {
         controlsHidden.toggle()
-        UIView.animate(withDuration: 0.3) {
+        UIView.animate(withDuration: SharedStyle.Motion.standard) {
             self.setChromeAlpha(self.controlsHidden ? 0 : 1)
             self.setNeedsStatusBarAppearanceUpdate()
         }
@@ -433,14 +433,14 @@ extension PhotoViewerController {
             if pan.state == .ended, abs(offset) > view.bounds.height / 4 || abs(velocity) > 1000 {
                 isClosing = true
                 let away = (velocity == 0 ? offset : velocity) < 0 ? -view.bounds.height : view.bounds.height
-                UIView.animate(withDuration: 0.2, delay: 0, options: .curveLinear) {
+                UIView.animate(withDuration: SharedStyle.Motion.standard, delay: 0, options: .curveLinear) {
                     page.transform = CGAffineTransform(translationX: 0, y: away)
                     self.view.backgroundColor = .clear
                 } completion: { _ in
                     self.finish()
                 }
             } else {
-                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
+                UIView.animate(withDuration: SharedStyle.Motion.slow, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
                     page.transform = .identity
                     self.view.backgroundColor = .black
                     self.setChromeAlpha(self.controlsHidden ? 0 : 1)

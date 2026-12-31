@@ -247,7 +247,7 @@ final class ChatsListViewModelTests: XCTestCase {
         let (model, transport) = try await model(server)
 
         var publishes = 0
-        let subscription = model.$chats.dropFirst().sink { _ in publishes += 1 }
+        let subscription = model.$listed.dropFirst().sink { _ in publishes += 1 }
         defer { subscription.cancel() }
         for index in 0 ..< 30 {
             item(transport, row("user\(index)@example.org", activity: Int64(200 + index), unread: 1, text: "m\(index)"))
@@ -268,7 +268,7 @@ final class ChatsListViewModelTests: XCTestCase {
         let (model, transport) = try await model(server)
 
         var publishes = 0
-        let subscription = model.$chats.dropFirst().sink { _ in publishes += 1 }
+        let subscription = model.$listed.dropFirst().sink { _ in publishes += 1 }
         defer { subscription.cancel() }
         for index in 0 ..< 20 {
             item(transport, row("user\(index)@example.org", activity: Int64(200 + index), text: "m"))

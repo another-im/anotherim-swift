@@ -314,7 +314,7 @@ extension MainScreen {
         // would take down what it hangs on (the chat's Esc has the same guard).
         guard !ChatScreen.isWindowCovered else { return }
         let current = pane.chat.map { (owner: $0.owner, chat: $0.chatJID) }
-        guard let item = ChatsListViewModel.step(models.chats.listedItems, from: current, by: delta),
+        guard let item = ChatsListViewModel.step(models.chats.listed.items, from: current, by: delta),
               let peer = item.peer
         else { return }
         selectedTab = .chats

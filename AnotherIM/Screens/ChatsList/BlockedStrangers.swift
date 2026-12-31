@@ -2,13 +2,15 @@ import Foundation
 
 /// A stranger whose one-to-one messages libtacky dropped, coalesced.
 struct BlockedSender: Identifiable, Equatable, Sendable {
+    let account: BareJID
     let jid: BareJID
     var first: Date
     var last: Date
     /// How many were dropped since the notice was last dismissed.
     var count: Int
 
-    var id: BareJID { jid }
+    /// one stranger may write to several accounts, all in one list
+    var id: String { "\(account.rawValue)|\(jid.rawValue)" }
 }
 
 /// The strangers who wrote while "Messages from strangers" is off (anotherim-js
@@ -34,7 +36,7 @@ struct BlockedStrangers: Equatable {
             list[index].last = now
             list[index].count += 1
         } else {
-            list.append(BlockedSender(jid: jid, first: now, last: now, count: 1))
+            list.append(BlockedSender(account: account, jid: jid, first: now, last: now, count: 1))
         }
         if list.count > Self.limit,
            let quiet = list.filter({ $0.jid != jid }).min(by: { $0.last < $1.last }) {

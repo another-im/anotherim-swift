@@ -33,10 +33,15 @@ enum ChatFolderMenu {
         } + [.separator("folders"), editItem(onEdit)]
     }
 
-    /// an own folder is changed or deleted, a built-in one only leads to the list of them
-    static func entries(of folder: ChatListFolder, onSheet: @escaping (ChatFolderSheet) -> Void, onDelete: @escaping (ChatListFolder) -> Void) -> [KitMenuEntry] {
-        guard !folder.builtin else { return [editItem { onSheet(.list) }] }
-        return [
+    /// any folder is split by account or not, an own one is changed or deleted, a built-in one leads to the list of them
+    @MainActor
+    static func entries(
+        of folder: ChatListFolder, in viewModel: ChatsListViewModel,
+        onSheet: @escaping (ChatFolderSheet) -> Void, onDelete: @escaping (ChatListFolder) -> Void
+    ) -> [KitMenuEntry] {
+        let split = viewModel.canSplitFolders ? [splitItem(folder, in: viewModel), .separator("folder.split")] : []
+        guard !folder.builtin else { return split + [editItem { onSheet(.list) }] }
+        return split + [
             .item(KitMenuItem(id: "folder.edit", title: String(localized: "Folder.menu.edit", defaultValue: "Edit folder…"), systemImage: "pencil") {
                 onSheet(.editor(folder))
             }),
@@ -48,6 +53,18 @@ enum ChatFolderMenu {
                 role: .destructive
             ) { onDelete(folder) })
         ]
+    }
+
+    @MainActor
+    private static func splitItem(_ folder: ChatListFolder, in viewModel: ChatsListViewModel) -> KitMenuEntry {
+        .item(KitMenuItem(
+            id: "folder.split",
+            title: String(localized: "Folder.menu.split", defaultValue: "Split by account"),
+            subtitle: String(localized: "Folder.menu.split.note", defaultValue: "A section for each account"),
+            isChecked: folder.isSplit
+        ) {
+            Task { await viewModel.setSplit(folder, !folder.isSplit) }
+        })
     }
 
     static var editTitle: String {

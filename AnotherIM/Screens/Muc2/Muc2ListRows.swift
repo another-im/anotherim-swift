@@ -7,14 +7,13 @@ import SwiftUI
 struct Muc2GroupedRows<Row: View>: View {
     @ObservedObject var store: Muc2Store
     let avatars: AvatarService
-    let owner: BareJID
     let items: [ChatListItem]
     let grouping: Bool
     let today: Date
     let onOpenRoom: (BareJID, String) -> Void
     @ViewBuilder let row: (ChatListItem) -> Row
     /// The grouped lines of the last draw and the rows they came from: the list redraws for many
-    /// reasons (a swipe, the search, another account's rows), the grouping is done again only when
+    /// reasons (a swipe, the search), the grouping is done again only when
     /// these rows or the store changed. Kept where writing it redraws nothing.
     @State private var cache = LinesCache()
 
@@ -26,7 +25,7 @@ struct Muc2GroupedRows<Row: View>: View {
     private var lines: [Muc2ListItem] {
         guard grouping else { return items.map { .row($0) } }
         if cache.items == items { return cache.lines }
-        let lines = Muc2Rules.group(items, owner: owner, source: store.groupingSource(owner))
+        let lines = Muc2Rules.group(items, source: store.groupingSource)
         (cache.items, cache.lines) = (items, lines)
         return lines
     }
@@ -38,7 +37,7 @@ struct Muc2GroupedRows<Row: View>: View {
                 row(item)
 
             case .head(let head):
-                Muc2HeadRow(avatars: avatars, head: head, today: today) { onOpenRoom(owner, head.room) }
+                Muc2HeadRow(avatars: avatars, head: head, today: today) { onOpenRoom(head.owner, head.room) }
             }
         }
         // a change in the store (a channel, a room's name) groups again

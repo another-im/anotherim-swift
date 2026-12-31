@@ -339,8 +339,75 @@ extension ListsShotsTests {
         }
     }
 
-    /// the Chats tab of the bar held by its own recognizer: the window and the menu's over it
-    private func shootTheChatsTabHeld(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: DynamicTypeSize) async throws {
+    /// two accounts in one list, a stranger's notice for each, then split; the menu of the first folder, where the tick is
+    func testOneListOverTwoAccounts() async throws {
+        let accounts = ["norma@example.org", "vtoraya@example.org"]
+        let now = Date().timeIntervalSince1970 * 1_000_000
+        func row(_ jid: String, _ name: String, _ minutesAgo: Double, _ words: String, nick: String = "", unread: Double = 0, pinned: Double = 0) -> JSONValue {
+            let isRoom = !nick.isEmpty
+            let chat = JSONValue.string(isRoom ? "\(jid)@conference.example.org?join" : "\(jid)@example.org")
+            let stamp = JSONValue.number(now - minutesAgo * 60_000_000)
+            return [
+                "jid": chat, "name": .string(name), "last_activity": stamp, "unread": .number(unread), "pinned": .number(pinned),
+                "groupchat": .bool(isRoom), "kind": isRoom ? "muc" : "chat", "autojoin": .bool(isRoom), "room_state": isRoom ? "joined" : "",
+                "last_message": [
+                    "id": .string(jid), "timestamp": stamp, "jid": chat, "nick": .string(nick), "from_jid": chat,
+                    "content": ["type": "text", "body": .string(words)]
+                ]
+            ]
+        }
+        let lists: [String: JSONValue] = [
+            accounts[0]: [
+                row("razdacha", "Отдел раздачи", 190, "Завтра выдают в девять, не опаздывать", nick: "кладовщик", pinned: 1),
+                row("sosed", "Сосед", 9, "Опять стучат. Норму принёс?", unread: 1), row("master", "Мастер цеха", 31, "Съел, расписался, ушёл"),
+                row("mama", "Мама", 75, "Кушай, пока не остыло, и шапку надень"), row("dacha", "Дачники", 1680, "Рассада взошла, норма нет", nick: "агроном", unread: 4),
+                row("norma", "", 95, "Купить крышки")
+            ],
+            accounts[1]: [
+                row("lena", "Лена", 2, "Ты свою уже съел? Я ещё нет", unread: 2), row("podezd", "Подъезд 4", 14, "Кто оставил пакет у лифта? Он тёплый", nick: "лифтёр", unread: 37),
+                row("sosed", "Сосед", 48, "Стучите тише, я ем"), row("buh", "Бухгалтерия и справки", 1560, "Справка о съеденном готова"),
+                row("vtoraya", "", 100, "Пароль от подъезда у лифтёра")
+            ]
+        ]
+        let env = try await environment { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": .array(accounts.map(JSONValue.string))
+            case "account get": ["jid": frame.args["acc"], "enabled": true]
+            case "chatlist get": lists[frame.args["acc"].stringValue]
+            default: nil
+            }
+        }
+        let model = ChatsListViewModel(appEnv: env)
+        await model.activate()
+        await waitUntil { await MainActor.run { model.listed.accounts.count == 2 } }
+        try shoot("one-list", env: env) { ChatsListScreen(viewModel: model, onNewChat: {}) }
+        await model.setSplit(model.folders[0], true)
+        try shoot("split", env: env) { ChatsListScreen(viewModel: model, onNewChat: {}) }
+        await model.setSplit(model.folders[0], false)
+        for account in accounts {
+            transport.emit("message", "Blocked", ["acc": .string(account), "from": "prodam-normu@spam.example", "reason": "stranger"])
+        }
+        let owners = try accounts.map { try BareJID($0) }
+        await waitUntil { await MainActor.run { owners.allSatisfy { !model.blockedStrangers.rows($0).isEmpty } } }
+        try shoot("one-list-strangers", env: env) { ChatsListScreen(viewModel: model, onNewChat: {}) }
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shootTheChatsTabHeld("folder-held-\(suffix)", env: env, style: style, size: .large, inStrip: true)
+        }
+        let screen = ChatsListScreen(viewModel: model, onNewChat: {})
+        await model.setSplit(model.folders[0], true)
+        try shoot("folder-menu-split", env: env) {
+            VStack(spacing: 40) {
+                KitMenuPanel(entries: screen.folderMenu("all")) {}
+                KitMenuPanel(entries: ChatFolderMenu.entries(of: ChatListFolder(id: "own", name: "Work", builtin: false), in: model, onSheet: { _ in }, onDelete: { _ in })) {}
+            }
+            .padding(40)
+        }
+    }
+
+    /// the Chats tab of the bar, or the strip's first folder, held by its own recognizer: the window and the menu's over it
+    private func shootTheChatsTabHeld(
+        _ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: DynamicTypeSize, inStrip: Bool = false
+    ) async throws {
         let shell = Shell(env: env)
         await shell.activate()
         let host = UIHostingController(rootView: RouterView { _ in shell.screen(.chats) }
@@ -359,7 +426,8 @@ extension ListsShotsTests {
         let holds = (window.gestureRecognizers ?? []).compactMap { $0 as? KitHoldRecognizer }
         let place = { (hold: KitHoldRecognizer) in hold.anchor.map { $0.convert($0.bounds, to: nil) } ?? .zero }
         let tabs = holds.filter { place($0).width < SharedStyle.Rail.width * 1.5 && place($0).width > 0 }
-        let hold = try XCTUnwrap(tabs.max { place($0).minY < place($1).minY }, "no hold on the tab")
+        let folders = tabs.filter { place($0).minY < 250 }
+        let hold = try XCTUnwrap(inStrip ? folders.min { place($0).minX < place($1).minX } : tabs.max { place($0).minY < place($1).minY }, "no hold on the tab")
         hold.onHold()
         try await Task.sleep(for: .seconds(1.5))
         let covers = scene.windows.filter { !before.contains(ObjectIdentifier($0)) }

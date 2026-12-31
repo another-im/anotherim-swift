@@ -562,10 +562,14 @@ extension LocalNoticesTests {
         var keeper = ToldKeeper.memory
         keeper.load = { mirror }
         keeper.save = { kept = $0 }
-        keeper.forgetPushed = { forgotten.append($0) }
+        let done = expectation(description: "both notes let the account go")
+        keeper.forgetPushed = {
+            forgotten.append($0)
+            done.fulfill()
+        }
         rig.notices.keeper = keeper
         rig.transport.emit("account", "Removed", ["acc": "me@example.org"])
-        await settle()
+        await fulfillment(of: [done], timeout: 5)
         XCTAssertEqual(forgotten, ["me@example.org"])
         XCTAssertEqual(Array(kept.chats.keys), ["me@example.org.uk|ann@example.org"])
         XCTAssertEqual(Array(kept.noted.keys), ["me@example.org.uk|ann@example.org"])

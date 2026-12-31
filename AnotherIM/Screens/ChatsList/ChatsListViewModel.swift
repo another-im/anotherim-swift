@@ -385,20 +385,21 @@ final class ChatsListViewModel: ObservableObject {
 
     /// The invite an `invited` row holds is its newest message (§3.3); a row
     /// without one is joined through its bookmark.
-    func acceptRoomInvite(_ item: ChatListItem) async {
-        guard let peer = item.peer, let api = try? appEnv.api() else { return }
+    func acceptRoomInvite(_ item: ChatListItem) async throws {
+        guard let peer = item.peer else { return }
+        let api = try appEnv.api()
         if let last = item.entry.lastMessage, last.invite != nil {
-            guard (try? await api.mucAcceptInvite(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)) != nil else { return }
+            try await appEnv.muc2.acceptInvite(item.owner, chat: item.entry.jid, id: last.rowID, room: peer.rawValue)
         } else {
             await api.bookmarksJoin(item.owner.rawValue, jid: peer.rawValue)
+            Task { await RoomService(api: api, account: item.owner.rawValue, room: peer.rawValue).followAfterJoin(preferredNick: nil) }
         }
-        await RoomService(api: api, account: item.owner.rawValue, room: peer.rawValue).followAfterJoin(preferredNick: nil)
     }
 
-    func declineRoomInvite(_ item: ChatListItem) async {
-        guard let api = try? appEnv.api() else { return }
+    func declineRoomInvite(_ item: ChatListItem) async throws {
+        let api = try appEnv.api()
         if let last = item.entry.lastMessage, last.invite != nil {
-            try? await api.mucDeclineInvite(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
+            try await api.mucDeclineInvite(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
         } else {
             await api.chatClose(item.owner.rawValue, jid: item.entry.jid)
         }

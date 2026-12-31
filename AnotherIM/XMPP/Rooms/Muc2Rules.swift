@@ -124,6 +124,13 @@ enum Muc2Rules {
         condition == "registration-required" && app == "approval-required"
     }
 
+    /// an invitation is to the room itself or to a channel of it, `room.channel@service`
+    static func isJoined(through room: String, invited: String) -> Bool {
+        guard invited != room else { return true }
+        guard JIDText.domain(invited) == JIDText.domain(room), let dot = invited.firstIndex(of: ".") else { return false }
+        return invited[..<dot] == room.prefix { $0 != "@" }
+    }
+
     // MARK: - Encryption asked for
 
     /// On a service: its text channels can be made without encryption (mux-0 §6.3).

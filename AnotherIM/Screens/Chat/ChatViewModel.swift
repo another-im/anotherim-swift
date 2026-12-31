@@ -456,6 +456,7 @@ final class ChatViewModel: ObservableObject {
             })
         }
         disappearing.onError = { [weak self] text in self?.lastError = text }
+        if room != nil { sayRefusedInvite() }
         // The composer shows the sending account's face only while there are others to send as; the face
         // watches the list itself.
         sendAsChange = sendAs.$others.map(\.isEmpty).removeDuplicates().dropFirst().sink { [weak self] _ in
@@ -2855,19 +2856,24 @@ final class ChatViewModel: ObservableObject {
         )
     }
 
-    /// Accept a stored room invite (in this chat or the room's own `?join` chat).
-    func acceptInvite(_ message: TackyMessage) {
-        guard let invite = message.invite, let api = try? appEnv.api() else { return }
-        let acc = owner.rawValue
-        let chat = chatJID
-        Task { [weak self] in
-            do {
-                try await api.mucAcceptInvite(acc, chat: chat, id: message.rowID)
-                await RoomService(api: api, account: acc, room: invite.room).followAfterJoin(preferredNick: nil)
-            } catch {
-                self?.setError(error, operation: "muc.acceptInvite")
-            }
+    /// Accept a stored room invite (in this chat or the room's own `?join` chat): the room to open, nil when it is this
+    /// chat's or the accept failed.
+    func acceptInvite(_ message: TackyMessage) async -> BareJID? {
+        guard let invite = message.invite else { return nil }
+        do {
+            try await appEnv.muc2.acceptInvite(owner, chat: chatJID, id: message.rowID, room: invite.room)
+            return isThisChat(RoomAddress.chat(invite.room)) ? nil : try BareJID(invite.room)
+        } catch {
+            setError(error, operation: "muc.acceptInvite")
+            return nil
         }
+    }
+
+    private func sayRefusedInvite() {
+        marksChange.append(appEnv.muc2.refusedInvites.sink { [weak self] refused in
+            guard let self, refused.owner == owner, isThisChat(RoomAddress.chat(refused.room)) else { return }
+            lastError = refused.why
+        })
     }
 
     func declineInvite(_ message: TackyMessage) {
@@ -3467,8 +3473,9 @@ final class ChatViewModel: ObservableObject {
 
         case .chatListRemove(let jid):
             guard isThisChat(jid) else { return }
+            // a group only invited to goes from the list once the invitation is declined
+            if secret != nil || entry?.invited == true { isGone = true }
             entry = nil
-            if secret != nil { isGone = true }
             updateCanSend()
 
         case .chatListMoved(let from, let to):

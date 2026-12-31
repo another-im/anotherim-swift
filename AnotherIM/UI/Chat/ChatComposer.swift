@@ -55,6 +55,10 @@ struct ChatComposer: View {
     @ScaledMetric(relativeTo: .body) private var grownColumn = SharedStyle.Size.hitTarget
     @StateObject private var recorder = VoiceRecorder()
 
+    static func row(_ column: CGFloat) -> CGFloat {
+        max(column, ceil(ChatComposerField.font.lineHeight) + 2 * SharedStyle.Composer.fieldPadding)
+    }
+
     static let largestColumn = UIFontMetrics(forTextStyle: .body).scaledValue(
         for: SharedStyle.Size.hitTarget, compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraExtraExtraLarge)
     )
@@ -145,6 +149,11 @@ private extension ChatComposer {
         min(grownColumn, Self.largestColumn)
     }
 
+    /// a button's height: its column, or a one line field where that is taller (the Mac), so they share a centre
+    var row: CGFloat {
+        Self.row(column)
+    }
+
     /// a reply's banner with a pencil: what is being edited, and the cross that leaves it
     func editingBanner(_ message: TackyMessage) -> some View {
         let title = message.isCaptioned
@@ -182,7 +191,7 @@ private extension ChatComposer {
                     Image(systemName: "paperclip")
                         .font(SharedStyle.Fonts.glyph)
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
-                        .frame(width: column, height: column)
+                        .frame(width: column, height: row)
                         .kitTextCap()
                         .contentShape(Rectangle())
                 }
@@ -313,7 +322,7 @@ private extension ChatComposer {
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
                 }
             }
-            .frame(width: column, height: column)
+            .frame(width: column, height: row)
             .kitTextCap()
             .contentShape(Rectangle())
         }
@@ -346,7 +355,7 @@ private extension ChatComposer {
             Image(systemName: name)
                 .font(SharedStyle.Fonts.glyph)
                 .foregroundStyle(tint)
-                .frame(width: column, height: column)
+                .frame(width: column, height: row)
                 .kitTextCap()
                 .contentShape(Rectangle())
         }
@@ -361,7 +370,7 @@ private extension ChatComposer {
             Image(systemName: "face.smiling")
                 .font(SharedStyle.Fonts.glyph)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .frame(width: column, height: column)
+                .frame(width: column, height: row)
                 .kitTextCap()
                 .contentShape(Rectangle())
         }

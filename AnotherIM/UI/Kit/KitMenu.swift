@@ -99,8 +99,8 @@ struct KitMenuPanel: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: panelWidth, height: min(contentHeight, maxHeight))
-        .kitGlass(in: RoundedRectangle(cornerRadius: SharedStyle.Radius.menu, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.menu, style: .continuous))
+        .kitGlass(in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x32, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x32, style: .continuous))
         .animation(SharedStyle.Motion.menu, value: path.count)
         .animation(SharedStyle.Motion.menu, value: expanded)
         .onAppear {
@@ -277,7 +277,7 @@ struct KitMenuBar<Line: View>: View {
 
     var body: some View {
         // half the bar's height at most, so a capsule until it opens
-        let shape = RoundedRectangle(cornerRadius: SharedStyle.Radius.menu, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: SharedStyle.Radius.x32, style: .continuous)
         line()
             .environment(\.kitMenuExpand, KitMenuExpand(isExpanded: isExpanded, onExpand))
             .environment(\.kitMenuDismiss, KitMenuDismiss(onAct))

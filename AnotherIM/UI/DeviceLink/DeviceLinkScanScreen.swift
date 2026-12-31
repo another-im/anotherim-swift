@@ -102,7 +102,7 @@ struct DeviceLinkScanScreen: View {
                 QRScannerView(session: model.session, isPaused: model.busy) { code in
                     model.scanned(code)
                 }
-                RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
+                RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous)
                     .stroke(Color.white.opacity(0.8), lineWidth: 2)
                     .padding(SharedStyle.Space.x32)
                 if model.busy {
@@ -136,7 +136,7 @@ struct DeviceLinkScanScreen: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
         .frame(maxWidth: 320)
     }
 

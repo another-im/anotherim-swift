@@ -144,7 +144,7 @@ struct WebxdcBar: View {
                 .resizable()
                 .scaledToFill()
                 .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Space.x4))
+                .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x4))
         } else {
             Image(systemName: "square.grid.2x2.fill")
                 .font(SharedStyle.Fonts.footnote)

@@ -164,7 +164,7 @@ private struct KitHoldMenuCover<Lifted: View>: View {
                 lifted
                     .kitTextCap(isOn: isCapped)
                     // a tab's count stands past its edge
-                    .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous).inset(by: staysPut ? -SharedStyle.Fonts.element(SharedStyle.Size.hitTarget) : 0))
+                    .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous).inset(by: staysPut ? -SharedStyle.Fonts.element(SharedStyle.Size.hitTarget) : 0))
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }

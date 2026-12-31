@@ -58,7 +58,7 @@ struct StickerPictureView: View {
     }
 
     private var placeholder: some View {
-        RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+        RoundedRectangle(cornerRadius: SharedStyle.Radius.x12)
             .fill(SharedStyle.Colors.Elements.inactive.opacity(0.12))
     }
 

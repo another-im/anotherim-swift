@@ -32,7 +32,7 @@ struct KitStripQuote: View {
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x8) {
-            RoundedRectangle(cornerRadius: 1)
+            Capsule()
                 .fill(tint)
                 .frame(width: 2)
             VStack(alignment: .leading, spacing: 0) {

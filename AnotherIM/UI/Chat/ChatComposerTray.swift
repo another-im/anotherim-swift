@@ -40,7 +40,7 @@ private struct ChatTrayTile: View {
             .frame(width: side, height: side)
             .background(Color(.secondarySystemFill))
             .overlay { uploadOverlay }
-            .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.small, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x8, style: .continuous))
             .overlay(alignment: .topTrailing) { cross }
             .help(item.name)
             .task(id: item.id) {

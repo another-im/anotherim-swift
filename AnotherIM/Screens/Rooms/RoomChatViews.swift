@@ -148,7 +148,7 @@ struct RoomComposerGate: View {
             }
         }
         .padding(SharedStyle.Space.x12)
-        .materialBackground(cornerRadius: SharedStyle.CornerRadius.medium)
+        .materialBackground(cornerRadius: SharedStyle.Radius.x24)
     }
 
     private var why: some View {
@@ -257,7 +257,7 @@ struct MentionSuggestionsView: View {
                 .buttonStyle(.plain)
             }
         }
-        .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)
+        .materialBackground(cornerRadius: SharedStyle.Radius.x12)
     }
 }
 

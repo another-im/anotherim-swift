@@ -278,6 +278,22 @@ enum SharedStyle {
         static let x48: CGFloat = 48
     }
 
+    /// The one scale of rounding: one kind of thing, one step. An end round all the way is a `Capsule`.
+    enum Radius {
+        /// a hat's tag, a tile inside a quote, an icon in a bar
+        static let x4: CGFloat = 4
+        /// a picture, a tile, anything inside a bubble, a bubble's corner where the author's next one joins it
+        static let x8: CGFloat = 8
+        /// a card, a wide button, a form's or a search's field, the ground of a code, the wash under the chosen one
+        static let x12: CGFloat = 12
+        /// a bubble, the field a message is written in, a call's small video
+        static let x16: CGFloat = 16
+        /// a panel floating over a screen
+        static let x24: CGFloat = 24
+        /// the own menu
+        static let x32: CGFloat = 32
+    }
+
     /// A row of a form or a list in a card: room over and under its words.
     /// The Mac's own rows are drawn for its small type and leave ours at
     /// the card's edge; the iPhone's keep their height, so less is added.
@@ -303,12 +319,6 @@ enum SharedStyle {
         static let pill = EdgeInsets(top: Space.x4, leading: Space.x8, bottom: Space.x4, trailing: Space.x8)
         /// A pill that is pressed: a folder.
         static let chip = EdgeInsets(top: Space.x8, leading: Space.x12, bottom: Space.x8, trailing: Space.x12)
-    }
-
-    enum CornerRadius {
-        static let `default`: CGFloat = 12
-        static let medium: CGFloat = 24
-        static let big: CGFloat = 32
     }
 
     enum Input {

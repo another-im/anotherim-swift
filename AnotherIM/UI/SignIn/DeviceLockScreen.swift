@@ -147,7 +147,7 @@ struct LockNotice: View {
         }
         .font(SharedStyle.Fonts.subheadline)
         .padding(SharedStyle.Label.chip)
-        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

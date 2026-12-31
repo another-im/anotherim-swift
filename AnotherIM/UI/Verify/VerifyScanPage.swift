@@ -28,7 +28,7 @@ struct VerifyScanPage: View {
                     onCode(code)
                 }
                 .ignoresSafeArea(edges: .bottom)
-                RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
+                RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous)
                     .stroke(Color.white.opacity(0.8), lineWidth: 2)
                     .padding(SharedStyle.Space.x32)
                     .aspectRatio(1, contentMode: .fit)

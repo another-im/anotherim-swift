@@ -282,7 +282,7 @@ struct ChatFailedLine: View {
                 .foregroundStyle(SharedStyle.Colors.Text.white)
                 .multilineTextAlignment(.center)
                 .padding(SharedStyle.Label.pill)
-                .background(SharedStyle.Colors.Status.red, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.field))
+                .background(SharedStyle.Colors.Status.red, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x16))
                 .frame(minHeight: SharedStyle.Size.hitTarget)
                 .contentShape(Rectangle())
         }

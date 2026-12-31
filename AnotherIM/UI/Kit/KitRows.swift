@@ -12,7 +12,7 @@ struct KitIconTile: View {
             .font(SharedStyle.Fonts.shapeGlyph(side * 0.56, weight: .medium))
             .foregroundStyle(tint.opacity(0.75))
             .frame(width: side, height: side)
-            .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
+            .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x8, style: .continuous))
             .accessibilityHidden(true)
     }
 }

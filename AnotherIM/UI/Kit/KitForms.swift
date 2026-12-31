@@ -246,8 +246,8 @@ struct KitActionFace: View {
         .padding(.horizontal, SharedStyle.Space.x4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.vertical, SharedStyle.Space.x8)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
     }
 }
 

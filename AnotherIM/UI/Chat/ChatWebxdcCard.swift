@@ -143,7 +143,7 @@ struct ChatWebxdcCardFace: View {
                     .resizable()
                     .scaledToFill()
                     .frame(width: side, height: side)
-                    .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.small, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x8, style: .continuous))
                     .accessibilityHidden(true)
             } else {
                 ChatCardGlyph(systemImage: "square.grid.2x2.fill", isOwn: isOwn)

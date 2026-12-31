@@ -71,9 +71,9 @@ private struct ChatStyledPiece: View {
             .padding(.vertical, SharedStyle.Space.x6)
             .padding(.horizontal, SharedStyle.Space.x8)
             // A wash of the words' own colour: neutral on either bubble.
-            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x8, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: SharedStyle.Radius.x8, style: .continuous)
                     .strokeBorder(SharedStyle.Colors.Shape.separator, lineWidth: 1 / displayScale)
             }
             .padding(.vertical, SharedStyle.Space.x4)

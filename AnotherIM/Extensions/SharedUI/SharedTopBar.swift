@@ -345,7 +345,7 @@ struct SharedTopBarButtonLabel: View {
                         )
                 }
             }
-            .contentShape(isWideWindow ? AnyShape(RoundedRectangle(cornerRadius: 8)) : AnyShape(Circle()))
+            .contentShape(isWideWindow ? AnyShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x8)) : AnyShape(Circle()))
             .hoverEffect(.highlight)
     }
 

@@ -102,16 +102,16 @@ struct CallVideoTile<Content: View>: View {
         content
             .frame(width: size.width, height: size.height)
             .background(SharedStyle.Colors.OverMedia.shade.opacity(0.65))
-            .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous)
+                RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous)
                     .stroke(SharedStyle.Colors.OverMedia.ink.opacity(0.18), lineWidth: SharedStyle.Size.hairline)
             }
             .background {
-                RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous)
+                RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous)
                     .fill(SharedStyle.Colors.OverMedia.shade)
                     .shadow(color: SharedStyle.Colors.OverMedia.shade.opacity(0.4), radius: SharedStyle.Space.x16, y: SharedStyle.Space.x8)
             }
-            .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous))
     }
 }

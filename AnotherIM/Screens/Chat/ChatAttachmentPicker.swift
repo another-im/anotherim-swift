@@ -104,7 +104,7 @@ private extension ChatAttachmentPicker {
                 Image(systemName: "xmark")
                     .font(SharedStyle.Fonts.callout)
                     .frame(width: 32, height: 32)
-                    .materialBackground(cornerRadius: 16)
+                    .materialBackground(cornerRadius: SharedStyle.Radius.x16)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -141,7 +141,7 @@ private extension ChatAttachmentPicker {
                 .padding(.vertical, SharedStyle.Space.x8)
                 .background(
                     SharedStyle.Colors.Elements.inactive.opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                    in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x16)
                 )
                 .padding(.horizontal, SharedStyle.Space.x16)
             }
@@ -162,7 +162,7 @@ private extension ChatAttachmentPicker {
                 .foregroundStyle(SharedStyle.Colors.Text.primaryButton)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, SharedStyle.Space.x12)
-                .background(SharedStyle.Colors.Elements.activeFill, in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
+                .background(SharedStyle.Colors.Elements.activeFill, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12))
             }
             .buttonStyle(.plain)
             .disabled(isImporting)
@@ -661,7 +661,7 @@ private struct ChatPhotoAlbum: Identifiable {
         return albums
     }
 
-    /// telegram's 24 with corners of 6, drawn as it is: a menu tints a template
+    /// telegram's 24, drawn as it is: a menu tints a template
     @MainActor
     static func requestCover(_ asset: PHAsset, then: @escaping @MainActor (UIImage) -> Void) {
         let side: CGFloat = 24
@@ -678,7 +678,7 @@ private struct ChatPhotoAlbum: Identifiable {
             guard let image else { return }
             let rect = CGRect(x: 0, y: 0, width: side, height: side)
             let cover = UIGraphicsImageRenderer(size: rect.size).image { _ in
-                UIBezierPath(roundedRect: rect, cornerRadius: 6).addClip()
+                UIBezierPath(roundedRect: rect, cornerRadius: SharedStyle.Radius.x8).addClip()
                 let scale = max(side / image.size.width, side / image.size.height)
                 let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
                 image.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))

@@ -36,7 +36,7 @@ struct ChatListRowMenuOverlay: View {
             onDismiss()
         }, lifted: {
             row
-                .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         })

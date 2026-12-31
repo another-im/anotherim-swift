@@ -1,25 +1,8 @@
 import SwiftUI
 
-/// The kit's measures beside `SharedStyle`'s: radii, element sizes and motion, one name per place,
-/// so a screen writes no number of its own (style guide 3, 3a, 5).
+/// The kit's measures beside `SharedStyle`'s: element sizes and motion, one name per place,
+/// so a screen writes no number of its own (style guide 3, 5).
 extension SharedStyle {
-    enum Radius {
-        /// a thumbnail, a small tile
-        static let small: CGFloat = 8
-        /// a card, a field, a wide button
-        static let medium: CGFloat = 12
-        /// a message's bubble (owner, 2026-12-31)
-        static let bubble: CGFloat = 16
-        /// a bubble's corners on the author's side where the author's bubble above or below joins it
-        static let bubbleJoined: CGFloat = small
-        /// a composer's field, rounded as a single line's capsule and kept so as it grows
-        static let field: CGFloat = 18
-        /// a sheet's or a floating panel's
-        static let panel: CGFloat = 24
-        /// the own menu's (style guide 4в8)
-        static let menu: CGFloat = 32
-    }
-
     enum Size {
         /// the least side of anything pressed (hig: 44, the Mac's toolbar item 28)
         static let hitTarget: CGFloat = isMac ? 28 : 44

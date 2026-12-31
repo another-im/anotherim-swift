@@ -473,7 +473,7 @@ extension ChatListRow {
                 SharedStyle.Colors.Background.light
                 // a pinned row keeps its tint round the accent, as the pinned rows beside it have
                 if entry.pinned > 0 { SharedStyle.Colors.Elements.active.opacity(Self.pinnedTint) }
-                RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
+                RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous)
                     .fill(SharedStyle.Colors.Elements.activeFill)
                     .padding(.horizontal, SharedStyle.Space.x4)
             }

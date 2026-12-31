@@ -94,7 +94,7 @@ struct DeviceLinkSheet: View {
                     .scaledToFit()
                     .frame(maxWidth: 260)
                     .padding(SharedStyle.Space.x8)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.small, style: .continuous))
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
                     .accessibilityLabel(String(localized: "DeviceLink.qr.accessibility", defaultValue: "Sign-in code"))
             }
             Text(uri)
@@ -120,7 +120,7 @@ struct DeviceLinkSheet: View {
         }
         .padding(SharedStyle.Space.x16)
         .frame(maxWidth: .infinity)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
     }
 
     private func copy(_ uri: String) {

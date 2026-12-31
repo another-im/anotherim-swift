@@ -170,7 +170,7 @@ struct NewGroupSheet: View {
                         .multilineTextAlignment(.center)
                 }
                 .padding(SharedStyle.Space.x20)
-                .kitGlass(in: RoundedRectangle(cornerRadius: SharedStyle.Radius.panel, style: .continuous))
+                .kitGlass(in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x24, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
         }

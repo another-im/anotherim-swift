@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - MAterial background
 extension View {
-    func materialBackground(cornerRadius: CGFloat = SharedStyle.CornerRadius.medium) -> some View {
+    func materialBackground(cornerRadius: CGFloat = SharedStyle.Radius.x24) -> some View {
         modifier(
             MaterialBackgroundView(
                 cornerRadius: cornerRadius

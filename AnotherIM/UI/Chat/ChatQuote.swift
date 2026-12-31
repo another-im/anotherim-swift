@@ -113,7 +113,7 @@ private extension ChatReplyPreview {
         .overlay(alignment: .leading) {
             accentColor.frame(width: Self.barWidth)
         }
-        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.small, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x8, style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -168,7 +168,7 @@ private extension ChatReplyPreview {
             content()
         }
         .frame(width: Self.tileSide, height: Self.tileSide)
-        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Space.x4, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x4, style: .continuous))
         .accessibilityHidden(true)
     }
 

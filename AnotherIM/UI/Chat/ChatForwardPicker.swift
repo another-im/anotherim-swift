@@ -132,9 +132,9 @@ struct ChatForwardPicker: View {
                     .onSubmit { send(targets) }
                     .padding(.horizontal, SharedStyle.Space.x12)
                     .padding(.vertical, SharedStyle.Composer.fieldPadding)
-                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous))
+                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous)
+                        RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous)
                             .strokeBorder(SharedStyle.Colors.Shape.separator, lineWidth: SharedStyle.Size.hairline)
                     }
             }

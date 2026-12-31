@@ -379,7 +379,7 @@ struct ChatLinkCard: View {
                         .resizable()
                         .scaledToFill()
                         .frame(width: side, height: side)
-                        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.small, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x8, style: .continuous))
                         .accessibilityHidden(true)
                 }
             }
@@ -387,9 +387,9 @@ struct ChatLinkCard: View {
             .padding(.vertical, SharedStyle.Space.x6)
             .padding(.leading, SharedStyle.Space.x12)
             .padding(.trailing, SharedStyle.Space.x8)
-            .background(accent.opacity(0.1), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.small, style: .continuous))
+            .background(accent.opacity(0.1), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x8, style: .continuous))
             .overlay(alignment: .leading) {
-                UnevenRoundedRectangle(topLeadingRadius: SharedStyle.Radius.small, bottomLeadingRadius: SharedStyle.Radius.small, style: .continuous)
+                UnevenRoundedRectangle(topLeadingRadius: SharedStyle.Radius.x8, bottomLeadingRadius: SharedStyle.Radius.x8, style: .continuous)
                     .fill(accent)
                     .frame(width: SharedStyle.Space.x2)
             }

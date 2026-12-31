@@ -108,9 +108,9 @@ struct VoiceRecordButton: View {
         .foregroundStyle(SharedStyle.Colors.Text.main)
         .padding(SharedStyle.Space.x8)
         .fixedSize()
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
+            RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous)
                 .strokeBorder(SharedStyle.Colors.Shape.separator, lineWidth: SharedStyle.Size.hairline)
         }
         .offset(y: -recorder.lift * 16)
@@ -150,9 +150,9 @@ struct VoiceRecordingBar: View {
         .padding(.horizontal, SharedStyle.Space.x12)
         .padding(.vertical, SharedStyle.Space.x8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous))
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous)
+            RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous)
                 .strokeBorder(SharedStyle.Colors.Shape.separator, lineWidth: SharedStyle.Size.hairline)
         }
         .accessibilityElement(children: .combine)

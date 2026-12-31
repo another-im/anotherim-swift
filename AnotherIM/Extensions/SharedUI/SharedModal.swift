@@ -345,7 +345,7 @@ struct SharedPageSearchField: View {
         .font(SharedStyle.Fonts.subheadline)
         .padding(.horizontal, SharedStyle.Space.x12)
         .frame(minHeight: 36)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous))
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
         .padding(.horizontal, SharedStyle.Space.x16)
         .padding(.bottom, SharedStyle.Space.x8)
         .onAppear {

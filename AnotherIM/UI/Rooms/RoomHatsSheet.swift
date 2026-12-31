@@ -29,7 +29,7 @@ struct HatTag: View {
             .foregroundStyle(words)
             .lineLimit(1)
             .padding(SharedStyle.Label.tag)
-            .background(words.opacity(HatColor.tagFill), in: RoundedRectangle(cornerRadius: SharedStyle.Space.x4, style: .continuous))
+            .background(words.opacity(HatColor.tagFill), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x4, style: .continuous))
     }
 }
 

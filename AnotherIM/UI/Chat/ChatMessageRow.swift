@@ -249,23 +249,32 @@ extension ChatMessageRow {
                 quote
                     .padding(.horizontal, isSticker ? 0 : SharedStyle.Bubble.side)
                     .padding(.top, quoteTop)
-                    .layoutValue(key: ChatBubbleSpans.self, value: true)
+                    .layoutValue(key: ChatBubbleSpans.self, value: .natural)
             }
-            ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
-                content
-            }
-            .padding(contentPadding)
-            .overlay(alignment: .bottomTrailing) {
-                if isSticker {
-                    ChatBubbleMeta(message: message, isPinned: config.isPinned, readBy: config.readBy, tint: SharedStyle.Colors.Text.white)
-                        .padding(SharedStyle.Label.badge)
-                        .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
-                        .padding(SharedStyle.Space.x6)
+            if timeIsInWords {
+                ChatBubbleWords(tail: tail, lastLine: $container.lastLine) {
+                    content
+                    meta
+                }
+                .padding(contentPadding)
+                .layoutValue(key: ChatBubbleSpans.self, value: .fitted)
+            } else {
+                ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
+                    content
+                }
+                .padding(contentPadding)
+                .overlay(alignment: .bottomTrailing) {
+                    if isSticker {
+                        ChatBubbleMeta(message: message, isPinned: config.isPinned, readBy: config.readBy, tint: SharedStyle.Colors.Text.white)
+                            .padding(SharedStyle.Label.badge)
+                            .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
+                            .padding(SharedStyle.Space.x6)
+                    }
                 }
             }
-            if !isSticker || !$container.reactionKinds.isEmpty {
+            if !timeIsInWords && (!isSticker || !$container.reactionKinds.isEmpty) {
                 foot
-                    .layoutValue(key: ChatBubbleSpans.self, value: true)
+                    .layoutValue(key: ChatBubbleSpans.self, value: .natural)
             }
         }
         .background(isSticker ? Color.clear : ground)
@@ -493,7 +502,8 @@ private extension ChatMessageRow {
         } else {
             !showsQuote && (showsForward || isNamed) ? SharedStyle.Bubble.underName : SharedStyle.Bubble.top
         }
-        return .init(top: top, leading: SharedStyle.Bubble.side, bottom: SharedStyle.Bubble.gap, trailing: SharedStyle.Bubble.side)
+        let bottom = timeIsInWords ? SharedStyle.Bubble.bottom : SharedStyle.Bubble.gap
+        return .init(top: top, leading: SharedStyle.Bubble.side, bottom: bottom, trailing: SharedStyle.Bubble.side)
     }
 }
 
@@ -521,6 +531,23 @@ extension ChatMessageRow {
             || message.location != nil || message.contactCard != nil)
     }
     var startsInWords: Bool { isStoodInFor || (!isCard && message.attachments.isEmpty) }
+    var endsInWords: Bool {
+        guard !isStoodInFor else { return true }
+        guard !isCard, !isSticker, message.linkPreviews.isEmpty else { return false }
+        return !message.body.isEmpty || (message.attachments.isEmpty && !message.isSealed)
+    }
+    /// the time is at the end of the words, not at the bubble's foot
+    var timeIsInWords: Bool { endsInWords && $container.reactionKinds.isEmpty }
+    /// what the bubble's words end in
+    var tail: ChatBubbleTail {
+        if isStoodInFor { return .block }
+        if message.body.isEmpty { return .words(AttributedString(fallbackText)) }
+        guard MessageStyling.isOn(), let pieces = shownWords.map(\.styled) ?? $container.styledBody, let last = pieces.last else {
+            return .words(shownWords?.plain ?? $container.bodyText)
+        }
+        guard case .text(let text) = last else { return .block }
+        return .words(text)
+    }
     /// the bubble's words' colour
     var words: Color { isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr }
     /// a link's, a styled quotation's rule: the accent, our own bubble's words' colour on it

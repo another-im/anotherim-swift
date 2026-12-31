@@ -221,10 +221,19 @@ enum SharedStyle {
         static func shapeGlyph(_ size: CGFloat, weight: Font.Weight) -> Font { .system(size: size, weight: weight) }
 
         /// The composer's for UIKit, at the reader's text size.
-        static var composerUIFont: UIFont {
-            if isMac { return .systemFont(ofSize: MacType.size(.body) * TextScale.shared.macFactor) }
+        static var composerUIFont: UIFont { uiFont(.body, .body) }
+
+        /// `messageText` and `messageCode` for UIKit, which measures a bubble's last line.
+        static var messageTextUIFont: UIFont { uiFont(.callout, .callout) }
+        static var messageCodeUIFont: UIFont {
+            let font = messageTextUIFont
+            return font.fontDescriptor.withDesign(.monospaced).map { UIFont(descriptor: $0, size: 0) } ?? font
+        }
+
+        private static func uiFont(_ style: Font.TextStyle, _ uiStyle: UIFont.TextStyle) -> UIFont {
+            if isMac { return .systemFont(ofSize: MacType.size(style) * TextScale.shared.macFactor) }
             return .preferredFont(
-                forTextStyle: .body,
+                forTextStyle: uiStyle,
                 compatibleWith: UITraitCollection(preferredContentSizeCategory: TextScale.shared.contentSizeCategory)
             )
         }
@@ -384,7 +393,8 @@ extension SharedStyle {
         /// Over a picture, a file, a card, and under a name or a quote.
         static let cardTop: CGFloat = Space.x8
         static let cardUnderHead: CGFloat = Space.x4
-        /// From the content to the reactions and the time.
+        /// From the words to the reactions, from a picture or a card to the time under it, from the last line's end to the
+        /// time on it.
         static let gap: CGFloat = Space.x4
     }
 

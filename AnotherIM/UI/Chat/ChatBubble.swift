@@ -22,9 +22,14 @@ struct ChatBubbleShape: Shape {
 
 // MARK: - Column
 
-/// A part laid across the bubble's whole width (the foot, the quote), adding only its own width to it.
+/// A part laid across the bubble's whole width, not in its own: `natural` (the foot, the quote) adds to the bubble the
+/// width it has with all the room there is, `fitted` (the words and their time) the width it has in the column's limit.
 struct ChatBubbleSpans: LayoutValueKey {
-    static let defaultValue = false
+    enum Mode {
+        case natural, fitted
+    }
+
+    static let defaultValue: Mode? = nil
 }
 
 /// The inside of a bubble, top to bottom: each part at the leading edge in its own width, the bubble as wide as
@@ -45,7 +50,7 @@ struct ChatBubbleColumn: Layout {
         var top = bounds.minY
         for subview in subviews {
             let size = subview.sizeThatFits(inner)
-            let width = subview[ChatBubbleSpans.self] ? bounds.width : min(size.width, bounds.width)
+            let width = subview[ChatBubbleSpans.self] != nil ? bounds.width : min(size.width, bounds.width)
             subview.place(at: CGPoint(x: bounds.minX, y: top), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: size.height))
             top += size.height + spacing
         }
@@ -55,7 +60,7 @@ struct ChatBubbleColumn: Layout {
         let limit = proposal.width
         var width = CGFloat.zero
         for subview in subviews {
-            if subview[ChatBubbleSpans.self] {
+            if subview[ChatBubbleSpans.self] == .natural {
                 let natural = subview.sizeThatFits(.unspecified).width
                 width = max(width, limit.map { min(natural, $0) } ?? natural)
             } else {
@@ -187,7 +192,8 @@ struct ChatBubbleWidth: Layout {
 
 /// A bubble's row and what its body reads off it more than once or at a cost, worked out once per configuration
 /// of the cell, not at every body (a reply swipe draws the row again at every frame): sticker or not, the reaction
-/// kinds, the words with the mentions marked and in their styled pieces, the forward's date in words.
+/// kinds, the words with the mentions marked and in their styled pieces, where their last line ends, the forward's date in
+/// words.
 @MainActor
 @propertyWrapper
 struct ChatBubbleRow {
@@ -200,6 +206,7 @@ struct ChatBubbleRow {
         /// some of the words are a spoiler's, not shown until tapped
         let isVeiled: Bool
         let forwardWhen: String?
+        let lastLine = ChatLastLine()
 
         /// the words with their spoilers shown
         var unveiled: (plain: AttributedString, styled: [StyledPiece]?) {

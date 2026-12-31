@@ -35,11 +35,12 @@ final class ChatBubbleFootTests: XCTestCase {
     /// the bubble of an edited message with a reaction, over the one without: taller by a line where they do not fit
     func testABubbleIsTallerWhereTheMarksDoNotFit() throws {
         for own in [false, true] {
-            func height(_ text: DynamicTypeSize, _ reactions: Int) throws -> CGFloat {
-                try size(bubble(own: own, reactions: reactions, text), room).height
+            func height(_ text: DynamicTypeSize, _ reactions: Int, _ body: String = "Норма сдана") throws -> CGFloat {
+                try size(bubble(own: own, reactions: reactions, text, body), room).height
             }
-            let chip = try size(bubble(own: own, reactions: 0, .large), room).height
-            XCTAssertLessThan(try height(.large, 1) - chip, 16, "beside the time")
+            // read from the right, so the time is on a line of its own without the reaction too
+            let chip = try height(.large, 0, "שלום")
+            XCTAssertLessThan(try height(.large, 1, "שלום") - chip, 16, "beside the time")
             let bare = try height(.accessibility5, 0)
             XCTAssertGreaterThan(try height(.accessibility5, 1) - bare, 50, "over the time")
             XCTAssertGreaterThan(try height(.accessibility5, 3) - bare, 100, "three do not fit on a line")
@@ -60,11 +61,11 @@ final class ChatBubbleFootTests: XCTestCase {
         XCTAssertEqual(spoken.first?.components(separatedBy: "❤️ 1").count, 2, "\(spoken)")
     }
 
-    private func bubble(own: Bool, reactions: Int, _ text: DynamicTypeSize) throws -> some View {
+    private func bubble(own: Bool, reactions: Int, _ text: DynamicTypeSize, _ body: String = "Норма сдана") throws -> some View {
         let given = ["❤️", "👍", "🤣"].prefix(reactions).map { ($0, JSONValue(dictionaryLiteral: ("reactors", ["a"]))) }
         let message = TackyMessage([
             "timestamp": 1_760_000_000_000_000, "edited": true, "edited_ts": 1_760_000_060_000_000, "jid": "lena@example.org", "id": "m1",
-            "is_outgoing": .bool(own), "server_status": "sent", "encryption": "omemo", "content": ["type": "text", "body": "Норма сдана"],
+            "is_outgoing": .bool(own), "server_status": "sent", "encryption": "omemo", "content": ["type": "text", "body": .string(body)],
             "reactions": .object(Dictionary(uniqueKeysWithValues: given))
         ])
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())

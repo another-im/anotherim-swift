@@ -397,12 +397,7 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     func declineRoomInvite(_ item: ChatListItem) async throws {
-        let api = try appEnv.api()
-        if let last = item.entry.lastMessage, last.invite != nil {
-            try await api.mucDeclineInvite(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
-        } else {
-            await api.chatClose(item.owner.rawValue, jid: item.entry.jid)
-        }
+        try await appEnv.api().mucDeclineInvites(item.owner.rawValue, room: item.entry.jid, chat: item.entry.jid)
     }
 
     /// The row as closed, now, on the ordered path (an answer out meanwhile cannot undo it).

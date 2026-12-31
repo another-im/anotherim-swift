@@ -95,7 +95,7 @@ struct ChatMessageRow: View {
     var fileEntries: () -> [KitMenuEntry] = { [] }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: SharedStyle.Space.x4) {
+        HStack(alignment: .bottom, spacing: SharedStyle.Bubble.gutterGap) {
             if isOwn {
                 Spacer(minLength: 0)
             } else {
@@ -109,7 +109,7 @@ struct ChatMessageRow: View {
             }
             ChatSelectionCircle(mark: config.selection)
         }
-        .padding(.horizontal, SharedStyle.Space.x8)
+        .padding(.horizontal, SharedStyle.Bubble.edge)
         .padding(.vertical, SharedStyle.Bubble.rowPadding)
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
         .offset(x: -min(pull, Self.pullLimit))
@@ -154,12 +154,12 @@ private extension ChatMessageRow {
             if let call = message.call {
                 ChatCallLogRow(call: call, date: message.date, isRoom: isGroupChat, isSelecting: isSelecting, callBack: callBack)
             } else if config.isHidden {
-                ChatBubbleWidth(isOwn: isOwn) {
+                ChatBubbleWidth(isOwn: isOwn, beside: SharedStyle.Bubble.beside(isSelecting: isSelecting)) {
                     folded
                         .modifier(ChatBubbleHold(isEnabled: !isSelecting, trailing: false, entries: { foldedEntries }, lifted: { folded }))
                 }
             } else {
-                ChatBubbleWidth(isOwn: isOwn) {
+                ChatBubbleWidth(isOwn: isOwn, beside: SharedStyle.Bubble.beside(isSelecting: isSelecting)) {
                     bubble
                         .modifier(ChatBubbleHold(isEnabled: !isSelecting, trailing: isOwn, entries: { menuEntries }, lifted: { bubble }))
                 }

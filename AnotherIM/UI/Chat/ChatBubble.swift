@@ -158,15 +158,16 @@ struct ChatBubbleLines: Layout {
     }
 }
 
-/// The bubble's column: at most the guide's share of the width the row leaves it (the list's width, not the
-/// screen's: a resized window), at its own side.
+/// The bubble's column: at most as wide as a bubble may be (`SharedStyle.Bubble.widest`), at its own side.
 struct ChatBubbleWidth: Layout {
     let isOwn: Bool
+    /// what the row takes of the list's width beside this column
+    let beside: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
         guard let subview = subviews.first else { return .zero }
         guard let width = proposal.width, width.isFinite else { return subview.sizeThatFits(proposal) }
-        let widest = width * SharedStyle.Size.bubbleShare
+        let widest = max(0, min(width, SharedStyle.Bubble.widest(in: width + beside)))
         let size = subview.sizeThatFits(ProposedViewSize(width: widest, height: proposal.height))
         return CGSize(width: max(widest, size.width), height: size.height)
     }

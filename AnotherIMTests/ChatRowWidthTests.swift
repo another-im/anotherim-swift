@@ -32,6 +32,27 @@ final class ChatRowWidthTests: XCTestCase {
         XCTAssertEqual(narrow[3].height, wide[3].height, accuracy: 0.5)
     }
 
+    /// Telegram's: on a phone and an iPad a share of the list by its width, on the Mac up to 36 from the far edge and
+    /// never past 472
+    func testABubbleReachesAsFarAsTelegrams() {
+        XCTAssertEqual([393, 500, 600, 680, 1024].map { SharedStyle.Bubble.widest(in: $0, isMac: false) }, [314, 421, 467, 535, 622])
+        XCTAssertEqual([400, 543, 544, 545, 700, 1200].map { SharedStyle.Bubble.widest(in: $0, isMac: true) }, [328, 471, 472, 472, 472, 472])
+    }
+
+    /// the column a row leaves gives back the list's width, and in selection mode the bubble keeps its width where the
+    /// circle leaves it room
+    func testABubblesLimitIsFromTheListsWidth() {
+        func width(_ list: CGFloat, isSelecting: Bool) -> CGFloat {
+            let beside = SharedStyle.Bubble.beside(isSelecting: isSelecting)
+            let bubble = ChatBubbleWidth(isOwn: false, beside: beside) { Color.clear.frame(height: 20) }
+            return UIHostingController(rootView: bubble).sizeThatFits(in: CGSize(width: list - beside, height: .infinity)).width
+        }
+        for list in [CGFloat(393), 600, 1024] {
+            XCTAssertEqual(width(list, isSelecting: false), SharedStyle.Bubble.widest(in: list), accuracy: 0.5)
+            XCTAssertEqual(width(list, isSelecting: true), SharedStyle.Bubble.widest(in: list), accuracy: 0.5)
+        }
+    }
+
     /// The message rows' frames, top to bottom, after the list has been in
     /// a window of `width` for a moment.
     private func rowFrames(width: CGFloat) throws -> [CGRect] {

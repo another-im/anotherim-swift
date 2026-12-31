@@ -44,8 +44,6 @@ extension SharedStyle {
         static let reactionGrid: CGFloat = isMac ? 208 : 234
         /// the seen list's tallest in the menu before it scrolls: six people and a part of the next in sight
         static let seenList: CGFloat = isMac ? 280 : 320
-        /// a bubble's widest share of its row
-        static let bubbleShare: CGFloat = 0.78
         /// a hairline
         static let hairline: CGFloat = 1
         /// a button under a swiped row
@@ -107,6 +105,23 @@ extension SharedStyle.Bubble {
     static let mediaInset: CGFloat = SharedStyle.Space.x2
     /// between pictures in one bubble
     static let mediaGap: CGFloat = SharedStyle.Space.x2
+
+    /// from the list's edge to the bubble on its author's side: the picture's place and the room round it
+    static let near = edge + SharedListRowIconSize.extraSmall.size + gutterGap
+
+    /// what a row takes of the list's width beside its column: the author's side, the far edge, the selection's circle
+    @MainActor static func beside(isSelecting: Bool) -> CGFloat {
+        let row = near + gutterGap + edge
+        return isSelecting ? row + SharedStyle.scaled(SharedStyle.Space.x24) + gutterGap : row
+    }
+
+    /// the widest bubble in a list this wide (Telegram's): on the Mac up to 36 from the far edge and never past 472; on
+    /// a phone 43 from it, in a wider list by a share of the list
+    static func widest(in list: CGFloat, isMac: Bool = SharedStyle.isMac) -> CGFloat {
+        guard !isMac else { return min(list - near - 36, 472) }
+        let fill = list <= 500 ? list - 36 : (list * (list <= 680 ? 0.85 : 0.65)).rounded(.down)
+        return fill - 7 - near
+    }
 }
 
 extension SharedStyle {

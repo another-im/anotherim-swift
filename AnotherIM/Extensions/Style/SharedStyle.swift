@@ -368,6 +368,10 @@ extension SharedStyle {
     /// the first line, a sender's name too, as beside it, so no line
     /// touches the bubble's edge; rows closer on the Mac.
     enum Bubble {
+        /// From the list's edge to the row's first and last thing.
+        static let edge: CGFloat = Space.x8
+        /// Between the sender's picture and the bubble.
+        static let gutterGap: CGFloat = Space.x4
         static let rowPadding: CGFloat = isMac ? Space.x2 : Space.x4
         static let top: CGFloat = Space.x8
         /// Over the words under a sender's name.

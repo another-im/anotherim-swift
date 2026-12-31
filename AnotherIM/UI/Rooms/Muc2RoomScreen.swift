@@ -71,7 +71,10 @@ struct Muc2RoomScreen: View {
         }
         .listSectionSpacing(.compact)
         .kitPageChrome(String(localized: "Muc2.room.title", defaultValue: "Room"))
-        .onAppear(perform: watchVoice)
+        .onAppear {
+            watchVoice()
+            if store.isUnreadable(owner, room) { retry() }
+        }
         .onChange(of: store.revision) { watchVoice() }
         .onDisappear(perform: unwatchVoice)
         .onChange(of: voice.notice) { _, notice in
@@ -229,6 +232,11 @@ private extension Muc2RoomScreen {
                     : String(localized: "Muc2.room.inviteOnly", defaultValue: "This room is joined by invitation"))
                     .font(SharedStyle.Fonts.body)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
+            } else if store.isUnreadable(owner, room) {
+                Text(String(localized: "Muc2.room.unreadable", defaultValue: "Could not load the room"))
+                    .font(SharedStyle.Fonts.body)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                action(String(localized: "Rooms.gate.tryAgain", defaultValue: "Try again"), "arrow.clockwise", perform: retry)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity)
@@ -323,6 +331,10 @@ private extension Muc2RoomScreen {
 // MARK: - Acting
 
 private extension Muc2RoomScreen {
+    func retry() {
+        Task { await store.refreshRoom(owner, room) }
+    }
+
     func join() {
         isJoining = true
         Task {

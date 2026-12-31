@@ -66,7 +66,7 @@ struct KitSearchField: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .animation(.snappy(duration: 0.18), value: isOn)
+        .animation(.snappy(duration: SharedStyle.Motion.standard), value: isOn)
         .onChange(of: isFocused) { _, focused in
             if focused { isActive?.wrappedValue = true }
         }

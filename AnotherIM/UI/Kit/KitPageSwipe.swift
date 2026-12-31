@@ -158,7 +158,7 @@ private struct KitPageSwipe<ID: Hashable, Neighbor: View>: ViewModifier {
             }
             return
         }
-        withAnimation(.easeIn(duration: 0.12)) {
+        withAnimation(.easeIn(duration: SharedStyle.Motion.quick)) {
             offset.x = CGFloat(-step) * width
         } completion: {
             onSelect(pages[target])

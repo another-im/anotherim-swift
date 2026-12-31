@@ -84,7 +84,7 @@ struct RoomBannerView: View {
 
         case .subject(let subject):
             Button {
-                withAnimation(.easeOut(duration: 0.2)) { isSubjectExpanded.toggle() }
+                withAnimation(.easeOut(duration: SharedStyle.Motion.standard)) { isSubjectExpanded.toggle() }
             } label: {
                 HStack(alignment: .top, spacing: SharedStyle.Space.x8) {
                     Image(systemName: "text.quote")

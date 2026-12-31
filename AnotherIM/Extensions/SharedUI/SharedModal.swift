@@ -220,7 +220,7 @@ private struct SharedPageBar<Trailing: View>: ViewModifier {
                 geometry.contentOffset.y + geometry.contentInsets.top > SharedPagePeer.revealOffset
             } action: { _, scrolledPast in
                 guard peer != nil, scrolledPast != showsPeer else { return }
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(SharedStyle.Motion.fade) {
                     showsPeer = scrolledPast
                 }
             }

@@ -162,7 +162,7 @@ struct KitSwipeRow<Content: View>: View {
         }
         .frame(width: travel, alignment: edge == .leading ? .leading : .trailing)
         .clipped()
-        .animation(.snappy(duration: 0.18), value: armed)
+        .animation(.snappy(duration: SharedStyle.Motion.standard), value: armed)
     }
 
     @ViewBuilder
@@ -255,7 +255,7 @@ struct KitSwipeRow<Content: View>: View {
             action.action()
             return
         }
-        withAnimation(.easeOut(duration: 0.2)) {
+        withAnimation(.easeOut(duration: SharedStyle.Motion.standard)) {
             isGone = true
             dragOffset = nil
         } completion: {

@@ -88,6 +88,6 @@ struct PhotoViewerFooter: View {
         .padding(.top, SharedStyle.Space.x24)
         .padding(.bottom, SharedStyle.Space.x4)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
-        .animation(.easeInOut(duration: 0.2), value: notice)
+        .animation(SharedStyle.Motion.fade, value: notice)
     }
 }

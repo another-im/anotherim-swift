@@ -133,7 +133,7 @@ struct ChatDropTarget: DropDelegate {
 
     func dropEntered(info: DropInfo) {
         guard validateDrop(info: info) else { return }
-        withAnimation(.easeOut(duration: 0.25)) { isTargeted = true }
+        withAnimation(.easeOut(duration: SharedStyle.Motion.slow)) { isTargeted = true }
     }
 
     func dropUpdated(info _: DropInfo) -> DropProposal? {
@@ -141,11 +141,11 @@ struct ChatDropTarget: DropDelegate {
     }
 
     func dropExited(info _: DropInfo) {
-        withAnimation(.easeOut(duration: 0.3)) { isTargeted = false }
+        withAnimation(.easeOut(duration: SharedStyle.Motion.slow)) { isTargeted = false }
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        withAnimation(.easeOut(duration: 0.3)) { isTargeted = false }
+        withAnimation(.easeOut(duration: SharedStyle.Motion.slow)) { isTargeted = false }
         guard validateDrop(info: info) else { return false }
         let providers = info.itemProviders(for: [.item])
         guard !providers.isEmpty else { return false }

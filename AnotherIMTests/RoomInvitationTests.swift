@@ -97,4 +97,69 @@ final class RoomInvitationTests: XCTestCase {
             XCTAssertEqual(chat.isGone, invited)
         }
     }
+
+    func testADeclinedInvitationClosesAChatThatHasHistory() async throws {
+        for joined in [false, true] {
+            let (env, transport) = try await makeEnv()
+            let chat = ChatViewModel(appEnv: env, owner: owner, peer: try BareJID(room), entry: row(invited: true))
+            let hold = ChatScreenHold(chat: chat)
+            hold.appeared()
+            defer { hold.disappeared() }
+            try await Task.sleep(for: .milliseconds(200))
+            for state in joined ? ["autojoin", "closed"] : ["neither", "closed"] {
+                let item: JSONValue = ["jid": .string("\(room)?join"), "kind": "muc", state: true]
+                transport.emit("chatlist", "Item", ["acc": "me@example.org", "jid": .string("\(room)?join"), "item": item])
+            }
+            await eventually { chat.entry?.closed == true }
+            XCTAssertEqual(chat.isGone, !joined)
+        }
+    }
+
+    private func invite(_ id: String, to room: String, _ state: String = "pending") -> JSONValue {
+        ["timestamp": 1, "id": .string(id), "content": ["type": "invite", "body": "", "room": .string(room), "state": .string(state)]]
+    }
+
+    /// a store holding these messages in these chats
+    private func makeEnv(holding chats: [String: [JSONValue]]) async throws -> (AppEnvironment, FakeTransport) {
+        let (env, transport) = try await makeEnv()
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            guard frame.method == "goto" else { return transport.answer(token, .null) }
+            transport.answer(token, ["messages": .array(chats[frame.args["chat"].stringValue] ?? []), "anchor": 1])
+        }
+        return (env, transport)
+    }
+
+    private func declined(_ transport: FakeTransport) -> [String] {
+        transport.calls("muc", "decline_invite").map { "\($0.args["chat"].stringValue) \($0.args["id"].stringValue)" }
+    }
+
+    func testDeclineInTheListAnswersEveryInvitationStillWaiting() async throws {
+        let (env, transport) = try await makeEnv(holding: [
+            "\(room)?join": [invite("r0", to: room, "declined"), invite("r1", to: room), invite("r2", to: room)]
+        ])
+        let entry = ChatEntry(["jid": .string("\(room)?join"), "kind": "muc", "invited": true, "last_message": invite("r2", to: room)])
+        try await ChatsListViewModel(appEnv: env).declineRoomInvite(ChatListItem(owner: owner, entry: entry))
+        XCTAssertEqual(declined(transport), ["\(room)?join r1", "\(room)?join r2"])
+        await eventually { transport.last("chatlist", "close")?.args["jid"].stringValue == "\(room)?join" }
+        XCTAssertEqual(transport.last("message", "goto")?.args["source"], "local", "the room would not answer us")
+    }
+
+    func testDeclineOnACardAnswersTheGroupsOwnChatTooAndLeavesOtherGroups() async throws {
+        let other = "soup@conf.example.org"
+        let (env, transport) = try await makeEnv(holding: [
+            "ann@example.org": [invite("r1", to: room), invite("o1", to: other), invite("r3", to: room)],
+            "\(room)?join": [invite("r2", to: room)]
+        ])
+        ChatViewModel(appEnv: env, owner: owner, peer: try BareJID("ann@example.org")).declineInvite(invitation(to: room))
+        await eventually { declined(transport).count >= 3 }
+        XCTAssertEqual(Set(declined(transport)), ["ann@example.org r1", "ann@example.org r3", "\(room)?join r2"])
+    }
+
+    func testARowWithNoInvitationLeftIsClosed() async throws {
+        let (env, transport) = try await makeEnv(holding: [:])
+        try await ChatsListViewModel(appEnv: env).declineRoomInvite(ChatListItem(owner: owner, entry: row(invited: true)))
+        XCTAssertEqual(declined(transport), [])
+        await eventually { transport.calls("chatlist", "close").count == 1 }
+    }
 }

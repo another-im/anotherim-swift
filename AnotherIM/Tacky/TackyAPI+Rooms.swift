@@ -135,6 +135,22 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Muc.declineInvite(acc: acc, chat: chat, id: id, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
     }
 
+    /// decline every invitation to `room` still unanswered, in its own chat and in `chat`, where the one tapped is `id`;
+    /// the group then goes from the list, its history kept
+    func mucDeclineInvites(_ acc: String, room: String, chat: String, id: String? = nil) async throws {
+        let own = RoomAddress.chat(room)
+        let now = Int64(Date().timeIntervalSince1970 * 1_000_000)
+        for place in chat == own ? [own] : [chat, own] {
+            let stored = try await messageGoto(acc, chat: place, date: now, limit: 100, tag: "\(place)/invites").messages
+            var waiting = stored.filter { message in
+                message.invite.map { $0.state == .pending && RoomAddress.sameChat($0.room, room) } ?? false
+            }.map(\.rowID)
+            if let id, place == chat, !waiting.contains(id) { waiting.insert(id, at: 0) }
+            for id in waiting { try await mucDeclineInvite(acc, chat: place, id: id) }
+        }
+        await chatClose(acc, jid: own)
+    }
+
     /// `affiliation`: `owner`, `admin`, `member`, `outcast` or `none`, on the bare JID `target`.
     func mucSetAffiliation(_ acc: String, jid: String, target: String, affiliation: String, nick: String? = nil, reason: String? = nil) async throws {
         _ = try await backend.request(TackyWire.Muc.affiliation(

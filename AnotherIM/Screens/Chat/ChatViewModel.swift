@@ -367,6 +367,7 @@ final class ChatViewModel: ObservableObject {
         sendAs = ChatSendAs(owner: owner, chatJID: chatJID) { [weak appEnv] in (try? await appEnv?.enabledAccounts()) ?? [] }
         peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peer.rawValue, isSelf: !isGroupChat && (peer == owner || entry?.selfChat == true), entry: entry)
         self.entry = entry
+        isOnlyInvited = entry?.invited == true
         initialDisplayName = displayName
         peerDisplayName = displayName
         let api = try? appEnv.api()
@@ -518,6 +519,8 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var movedTo: String?
     /// the secret chat was deleted, or a first request withdrawn: there is no chat to show
     @Published private(set) var isGone = false
+    /// invited and not joined since; declining clears the row's own `invited` before the row is closed
+    private var isOnlyInvited = false
 
     /// a private message's occupant, by nick; "" in any other chat
     var privateNick: String {
@@ -2877,12 +2880,12 @@ final class ChatViewModel: ObservableObject {
     }
 
     func declineInvite(_ message: TackyMessage) {
-        guard message.invite != nil, let api = try? appEnv.api() else { return }
+        guard let invite = message.invite, let api = try? appEnv.api() else { return }
         let acc = owner.rawValue
         let chat = chatJID
         Task { [weak self] in
             do {
-                try await api.mucDeclineInvite(acc, chat: chat, id: message.rowID)
+                try await api.mucDeclineInvites(acc, room: invite.room, chat: chat, id: message.rowID)
             } catch {
                 self?.setError(error, operation: "muc.declineInvite")
             }
@@ -3192,6 +3195,8 @@ final class ChatViewModel: ObservableObject {
     /// read as "" it blanked the composer. Web applies a row's draft only
     /// when the key is there (draft-sync.ts, `item.draft !== undefined`).
     private func applyEntry(_ row: ChatEntry) {
+        if row.invited || row.autojoin { isOnlyInvited = row.invited }
+        if isOnlyInvited, row.closed, entry?.closed == false { isGone = true }
         if entry != row { entry = row }
         updateCanSend()
         guard row.carriesDraft else { return }
@@ -3474,7 +3479,7 @@ final class ChatViewModel: ObservableObject {
         case .chatListRemove(let jid):
             guard isThisChat(jid) else { return }
             // a group only invited to goes from the list once the invitation is declined
-            if secret != nil || entry?.invited == true { isGone = true }
+            if secret != nil || isOnlyInvited { isGone = true }
             entry = nil
             updateCanSend()
 

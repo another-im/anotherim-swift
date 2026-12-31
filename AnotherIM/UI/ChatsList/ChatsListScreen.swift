@@ -50,6 +50,13 @@ struct ChatsListScreen: View {
                 }
             }
             .scrollDismissesKeyboard(.immediately)
+            .onScrollPhaseChange(closeSwipeOnScroll)
+            .refreshable {
+                await viewModel.refresh()
+            }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, top in
+                isAtTop = top
+            }
             .kitPageSwipe(
                 pages: viewModel.folders.map(\.id),
                 selection: viewModel.activeFolderID,
@@ -58,13 +65,6 @@ struct ChatsListScreen: View {
                 onSelect: selectSwipedTab,
                 neighbor: { folder in neighborList(folder) }
             )
-            .onScrollPhaseChange(closeSwipeOnScroll)
-            .refreshable {
-                await viewModel.refresh()
-            }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, top in
-                isAtTop = top
-            }
             .onChange(of: listTopRequests) { retap(proxy) }
             .onChange(of: viewModel.folderTopRequests) { toTop(proxy) }
             .onChange(of: viewModel.isSearchOpen) { _, isOpen in searchOpened(isOpen, proxy) }
@@ -206,20 +206,21 @@ struct ChatsListScreen: View {
                 )
                 .containerRelativeFrame([.horizontal, .vertical])
             } else if viewModel.hasAnyChats {
-                emptyFolderView
+                emptyFolderView(viewModel.activeFolderID)
             } else {
                 emptyChatsView
             }
         } else {
-            rows
+            rows(viewModel.chats, live: true)
         }
     }
 
-    private var rows: some View {
+    /// `live` false draws them for the tab beside the list while it is swiped, nothing to touch
+    private func rows(_ chats: [BareJID: [ChatListItem]], live: Bool) -> some View {
         let isSearching = !viewModel.searchString.isEmpty
         return LazyVStack(spacing: 0) {
-            ForEach(viewModel.chats.keys.sorted(), id: \.self) { owner in
-                if viewModel.chats.count > 1 {
+            ForEach(chats.keys.sorted(), id: \.self) { owner in
+                if chats.count > 1 {
                     sectionTitle(owner.rawValue)
                 }
                 if !isSearching {
@@ -235,12 +236,12 @@ struct ChatsListScreen: View {
                     store: env.muc2,
                     avatars: env.avatars,
                     owner: owner,
-                    items: viewModel.chats[owner] ?? [],
+                    items: chats[owner] ?? [],
                     grouping: !isSearching,
                     today: today,
                     onOpenRoom: openMuc2Room
                 ) { item in
-                    chatRow(item, live: true)
+                    chatRow(item, live: live)
                 }
             }
             if !viewModel.messageHits.isEmpty {
@@ -265,7 +266,7 @@ struct ChatsListScreen: View {
         .environment(\.kitSwipeEdgesOnly, swipesTabs && !SharedStyle.isMac)
     }
 
-    /// one chat's row; `live` false draws it for the tab beside the list while it is swiped, nothing to touch
+    /// one chat's row
     private func chatRow(_ item: ChatListItem, live: Bool) -> some View {
         ChatListRow(
             avatars: env.avatars,
@@ -439,41 +440,16 @@ extension ChatsListScreen {
     )
     .receive(on: DispatchQueue.main)
 
-    /// enough rows of the tab beside to fill the tallest window while it is swiped in
-    private static let neighborRows = 30
-
-    /// the tab beside the list while it is swiped: its rows as the list will draw them, at their own height
-    @ViewBuilder
+    /// the tab beside the list while it is swiped, as the list will draw it
     private func neighborList(_ folder: String) -> some View {
         let chats = viewModel.chatsShown(in: folder)
-        Group {
+        return listStack(marksTop: false) {
             if chats.isEmpty {
-                emptyFolderState(folder)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                emptyFolderView(folder)
             } else {
-                listStack(marksTop: false) {
-                    VStack(spacing: 0) {
-                        ForEach(chats.keys.sorted(), id: \.self) { owner in
-                            if chats.count > 1 {
-                                sectionTitle(owner.rawValue)
-                            }
-                            Muc2GroupedRows(
-                                store: env.muc2,
-                                avatars: env.avatars,
-                                owner: owner,
-                                items: Array((chats[owner] ?? []).prefix(Self.neighborRows)),
-                                grouping: true,
-                                today: today,
-                                onOpenRoom: { _, _ in },
-                                row: { item in chatRow(item, live: false) }
-                            )
-                        }
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
+                rows(chats, live: false)
             }
         }
-        .background(SharedStyle.Colors.Background.light)
     }
 }
 

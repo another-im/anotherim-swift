@@ -24,13 +24,40 @@ final class KitPageOffset: ObservableObject {
     var width: CGFloat = 0
 }
 
+/// How far each page is scrolled, kept while the screen lives; no view watches it, so a scroll redraws nothing.
+@MainActor
+final class KitPageTops<ID: Hashable> {
+    private var shown: ID
+    private var tops: [ID: CGFloat] = [:]
+
+    init(shown: ID) {
+        self.shown = shown
+    }
+
+    /// `page` stands where it was left, at its start the first time
+    func top(of page: ID) -> CGFloat {
+        tops[page] ?? 0
+    }
+
+    /// the list tells its offset before it is known to show another page: that offset is no page's own
+    func scrolled(_ page: ID, to top: CGFloat) {
+        guard page == shown else { return }
+        tops[page] = max(0, top)
+    }
+
+    func show(_ page: ID) -> CGFloat {
+        shown = page
+        return top(of: page)
+    }
+}
+
 extension View {
     /// The list dragged sideways from its middle goes to the next or the previous page (a workspace's tabs); a
     /// drag from an edge is the row's (`KitSwipeRow` under `kitSwipeEdgesOnly`). The list follows the finger, a third as
-    /// far past the first or the last page. The page it goes to (`neighbor`) is drawn beside it while it moves,
-    /// scrolled as far; let go past a quarter of the width (or flung) the two go on until that page fills the
-    /// screen, and then it is the list. On the Mac only a two-finger swipe on the trackpad does it. `goTo` slides to
-    /// a page the same way, straight to it however far.
+    /// far past the first or the last page. Each page keeps its own place (`KitPageTops`), and the page it goes to
+    /// (`neighbor`, a scroll's content) is drawn beside it at that place while it moves; let go past a quarter of
+    /// the width (or flung) the two go on until that page fills the screen, and then it is the list. On the Mac only
+    /// a two-finger swipe on the trackpad does it. `goTo` slides to a page the same way, straight to it however far.
     func kitPageSwipe<ID: Hashable>(
         pages: [ID],
         selection: ID,
@@ -59,9 +86,38 @@ private struct KitOwnPageSwipe<ID: Hashable, Neighbor: View>: ViewModifier {
     let neighbor: (ID) -> Neighbor
 
     @StateObject private var offset = KitPageOffset()
+    @State private var tops: KitPageTops<ID>
+    @State private var position = ScrollPosition()
+
+    init(pages: [ID], selection: ID, isEnabled: Bool, goTo: KitPageGo<ID>?, onSelect: @escaping (ID) -> Void, neighbor: @escaping (ID) -> Neighbor) {
+        self.pages = pages
+        self.selection = selection
+        self.isEnabled = isEnabled
+        self.goTo = goTo
+        self.onSelect = onSelect
+        self.neighbor = neighbor
+        _tops = State(initialValue: KitPageTops(shown: selection))
+    }
 
     func body(content: Content) -> some View {
-        content.modifier(KitPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, onSelect: onSelect, offset: offset, neighbor: neighbor, goTo: goTo))
+        content
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, top in
+                // a search's results are no page
+                if isEnabled { tops.scrolled(selection, to: top) }
+            }
+            .modifier(KitPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, onSelect: onSelect, offset: offset, neighbor: besides, goTo: goTo))
+            .onChange(of: selection) { _, page in
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { position.scrollTo(y: tops.show(page)) }
+            }
+    }
+
+    private func besides(_ page: ID) -> some View {
+        ScrollView { neighbor(page) }
+            .scrollPosition(.constant(ScrollPosition(y: tops.top(of: page))))
+            .id(page)
     }
 }
 
@@ -75,7 +131,6 @@ private struct KitPageSwipe<ID: Hashable, Neighbor: View>: ViewModifier {
     let neighbor: ((ID) -> Neighbor)?
     var goTo: KitPageGo<ID>?
 
-    @State private var scrolled: CGFloat = 0
     /// the page `goTo` slides to, beside the list until it lands
     @State private var going: Int?
 
@@ -103,17 +158,11 @@ private struct KitPageSwipe<ID: Hashable, Neighbor: View>: ViewModifier {
                     .overlay(alignment: .top) {
                         if let side, let index {
                             neighbor(pages[side])
-                                .offset(y: -scrolled)
                                 .frame(width: offset.width)
-                                .frame(maxHeight: .infinity, alignment: .top)
-                                .clipped()
                                 .offset(x: offset.x + (side > index ? offset.width : -offset.width))
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
-                    }
-                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, top in
-                        scrolled = max(0, top)
                     }
                     .onChange(of: goTo) { _, request in
                         if let request { slide(to: request.page) }

@@ -337,12 +337,7 @@ struct SharedTopBarButtonLabel: View {
                 if !isWideWindow {
                     Circle()
                         .fill(SharedStyle.Colors.Background.light)
-                        .shadow(
-                            color: .black.opacity(0.08),
-                            radius: 10,
-                            x: 0,
-                            y: 4
-                        )
+                        .shadow(.raised)
                 }
             }
             .contentShape(isWideWindow ? AnyShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x8)) : AnyShape(Circle()))

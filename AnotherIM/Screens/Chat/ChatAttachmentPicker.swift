@@ -104,7 +104,7 @@ private extension ChatAttachmentPicker {
                 Image(systemName: "xmark")
                     .font(SharedStyle.Fonts.callout)
                     .frame(width: 32, height: 32)
-                    .materialBackground(cornerRadius: SharedStyle.Radius.x16)
+                    .materialBackground(cornerRadius: SharedStyle.Radius.x16, shadow: .raised)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -303,7 +303,7 @@ private extension ChatAttachmentPicker {
                         .font(SharedStyle.Fonts.caption2)
                         .foregroundStyle(.white)
                         .padding(SharedStyle.Space.x6)
-                        .shadow(radius: 2)
+                        .shadow(.overMedia)
                         .frame(
                             maxWidth: .infinity,
                             maxHeight: .infinity,

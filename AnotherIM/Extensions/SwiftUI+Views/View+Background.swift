@@ -2,10 +2,11 @@ import SwiftUI
 
 // MARK: - MAterial background
 extension View {
-    func materialBackground(cornerRadius: CGFloat = SharedStyle.Radius.x24) -> some View {
+    func materialBackground(cornerRadius: CGFloat = SharedStyle.Radius.x24, shadow: SharedStyle.Shadow = .floating) -> some View {
         modifier(
             MaterialBackgroundView(
-                cornerRadius: cornerRadius
+                cornerRadius: cornerRadius,
+                shadow: shadow
             )
         )
     }
@@ -13,6 +14,7 @@ extension View {
 
 private struct MaterialBackgroundView: ViewModifier {
     let cornerRadius: CGFloat
+    let shadow: SharedStyle.Shadow
 
     func body(content: Content) -> some View {
         content
@@ -35,7 +37,7 @@ private struct MaterialBackgroundView: ViewModifier {
                         RoundedRectangle(cornerRadius: cornerRadius)
                             .stroke(SharedStyle.Colors.Shape.lightBorder.opacity(0.6), lineWidth: 1)
                     )
-                    .lightShadow()
+                    .shadow(shadow)
             }
     }
 }

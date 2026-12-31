@@ -44,7 +44,7 @@ struct KitProfileHead<Picture: View, Below: View>: View {
                     .onSubmit(save)
                     .padding(.horizontal, SharedStyle.Space.x12)
                     .padding(.vertical, SharedStyle.Space.x6)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
                 if isWorking {
                     ProgressView()
                 } else {

@@ -204,7 +204,7 @@ private struct ComposerLinkPreviewChipContent: View {
                             .resizable()
                             .scaledToFill()
                             .frame(width: 36, height: 36)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x8))
                             .accessibilityHidden(true)
                     }
                     lines(preview.site.isEmpty ? preview.host : preview.site, [preview.title, preview.summary].first { !$0.isEmpty } ?? preview.url)
@@ -225,7 +225,7 @@ private struct ComposerLinkPreviewChipContent: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, SharedStyle.Space.x8)
             .padding(.vertical, SharedStyle.Space.x6)
-            .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+            .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
             .accessibilityElement(children: .contain)
         }
     }

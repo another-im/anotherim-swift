@@ -40,7 +40,7 @@ struct PinCodeScreen: View {
                         .multilineTextAlignment(.center)
                 }
                 .padding(SharedStyle.Space.x16)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x24, style: .continuous))
                 .padding(.horizontal, SharedStyle.Space.x32)
             }
         }

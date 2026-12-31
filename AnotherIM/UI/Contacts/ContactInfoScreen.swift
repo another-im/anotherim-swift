@@ -603,7 +603,7 @@ struct ContactAddressQRSheet: View {
                     .resizable()
                     .scaledToFit()
                     .padding(SharedStyle.Space.x16)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
                     .frame(maxWidth: 260)
                     .accessibilityLabel(String(localized: "ContactInfo.qr.show", defaultValue: "Show QR code"))
                     .accessibilityValue(jid)

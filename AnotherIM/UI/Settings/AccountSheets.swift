@@ -243,7 +243,7 @@ struct OwnStatusSheet: View {
                             .font(SharedStyle.Fonts.title2)
                             .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
                             .background(
-                                RoundedRectangle(cornerRadius: SharedStyle.Radius.small, style: .continuous)
+                                RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous)
                                     .fill(emoji == value ? SharedStyle.Colors.Elements.active.opacity(0.18) : .clear)
                             )
                     }

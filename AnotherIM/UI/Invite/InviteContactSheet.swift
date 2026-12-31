@@ -85,7 +85,7 @@ struct InviteContactSheet: View {
     private var qrCode: some View {
         let side = min(SharedStyle.scaled(220), 280)
         return ZStack {
-            RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
+            RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous)
                 .fill(Color.white)
             if let image = model.qrImage {
                 Image(uiImage: image)

@@ -195,9 +195,9 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
             .frame(height: 48)
             .background {
                 ZStack {
-                    RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                    RoundedRectangle(cornerRadius: SharedStyle.Radius.x12)
                         .foregroundStyle(SharedStyle.Colors.Background.dark)
-                    RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                    RoundedRectangle(cornerRadius: SharedStyle.Radius.x12)
                         .stroke(error?.wrappedValue != nil ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Shape.lightBorder)
                 }
             }

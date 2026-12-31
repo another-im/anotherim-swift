@@ -179,7 +179,7 @@ struct KitSwipeRow<Content: View>: View {
         .frame(width: buttonWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: armed ? (edge == .leading ? .trailing : .leading) : .center)
         .background {
-            RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
+            RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous)
                 .fill(action.tint)
                 .padding(SharedStyle.Space.x4)
         }

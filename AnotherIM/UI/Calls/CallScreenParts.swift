@@ -227,7 +227,7 @@ struct CallSecurityCard: View {
         .padding(SharedStyle.Space.x20)
         .background(
             SharedStyle.Colors.OverMedia.shade.opacity(0.5),
-            in: RoundedRectangle(cornerRadius: SharedStyle.Radius.panel, style: .continuous)
+            in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x24, style: .continuous)
         )
         .padding(.horizontal, SharedStyle.Space.x16)
         .accessibilityElement(children: .ignore)

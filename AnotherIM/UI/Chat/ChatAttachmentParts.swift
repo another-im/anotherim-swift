@@ -28,7 +28,7 @@ struct ChatStickerPicture: View {
                         .minimumScaleFactor(0.3)
                         .lineLimit(1)
                 } else {
-                    RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
+                    RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous)
                         .fill(SharedStyle.Colors.Elements.inactive.opacity(0.12))
                     switch state {
                     case .loading(let fraction): AttachmentProgressRing(fraction: fraction)

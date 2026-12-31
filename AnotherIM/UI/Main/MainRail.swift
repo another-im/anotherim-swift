@@ -86,7 +86,7 @@ struct MainRail: View {
                 .frame(maxWidth: .infinity)
                 .background {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
+                        RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous)
                             .fill(SharedStyle.Colors.Elements.active.opacity(0.12))
                     }
                 }

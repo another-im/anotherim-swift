@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// The composer: the banner (a reply, a forward, an edit), the link preview, the tray of files, and the row in
-/// columns (style guide 4в6): the paperclip, the field (rounded 18 with a hairline, the stickers' face inside it),
+/// columns (style guide 4в6): the paperclip, the field (rounded, with a hairline, the stickers' face inside it),
 /// Send, or the mic, or the edit's filled tick. Every height follows the text. What it does is develop's: the
 /// draft through the view model, the edit's own words, the tray, voice notes, Send's menu without sound.
 struct ChatComposer: View {
@@ -224,9 +224,9 @@ private extension ChatComposer {
             }
         }
         .frame(minHeight: column)
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous))
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous)
+            RoundedRectangle(cornerRadius: SharedStyle.Radius.x16, style: .continuous)
                 .strokeBorder(SharedStyle.Colors.Shape.separator, lineWidth: SharedStyle.Size.hairline)
         }
         .opacity(isEnabled ? 1 : SharedStyle.Dim.muted)

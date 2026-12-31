@@ -215,7 +215,7 @@ private extension AttachmentBubbleView {
             PhotoViewerItem(message: message, attachment: attachment, peerName: chatForGoto.flatMap { $0.isGroupChat ? nil : $0.title }),
             origin: PhotoViewerOrigin(
                 frame: mediaFrame.rect,
-                cornerRadius: SharedStyle.Radius.small,
+                cornerRadius: SharedStyle.Radius.x8,
                 image: preview ?? thumbImage,
                 setHidden: { hiddenForViewer = $0 }
             ),
@@ -334,8 +334,8 @@ struct ChatMediaCorners: Equatable {
     static let none = ChatMediaCorners(topLeading: 0, topTrailing: 0, bottomLeading: 0, bottomTrailing: 0)
 
     static let framed = ChatMediaCorners(
-        topLeading: SharedStyle.Radius.small, topTrailing: SharedStyle.Radius.small,
-        bottomLeading: SharedStyle.Radius.small, bottomTrailing: SharedStyle.Radius.small
+        topLeading: SharedStyle.Radius.x8, topTrailing: SharedStyle.Radius.x8,
+        bottomLeading: SharedStyle.Radius.x8, bottomTrailing: SharedStyle.Radius.x8
     )
 
     var shape: UnevenRoundedRectangle {

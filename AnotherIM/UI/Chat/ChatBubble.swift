@@ -10,9 +10,9 @@ struct ChatBubbleShape: Shape {
     var joinsBelow = false
 
     func path(in rect: CGRect) -> Path {
-        let round = SharedStyle.Radius.bubble
-        let top = joinsAbove ? SharedStyle.Radius.bubbleJoined : round
-        let bottom = joinsBelow ? SharedStyle.Radius.bubbleJoined : round
+        let round = SharedStyle.Radius.x16
+        let top = joinsAbove ? SharedStyle.Radius.x8 : round
+        let bottom = joinsBelow ? SharedStyle.Radius.x8 : round
         let radii = isOwn
             ? RectangleCornerRadii(topLeading: round, bottomLeading: round, bottomTrailing: bottom, topTrailing: top)
             : RectangleCornerRadii(topLeading: top, bottomLeading: bottom, bottomTrailing: round, topTrailing: round)

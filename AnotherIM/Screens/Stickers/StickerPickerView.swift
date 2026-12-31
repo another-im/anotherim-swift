@@ -142,7 +142,7 @@ private extension StickerPickerView {
                 .foregroundStyle(selected ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
                 .background(
                     selected ? SharedStyle.Colors.Elements.active.opacity(0.14) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                    in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12)
                 )
         }
         .buttonStyle(.plain)

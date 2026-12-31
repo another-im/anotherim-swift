@@ -20,9 +20,9 @@ struct KitButtonStyle: ButtonStyle {
             .padding(.horizontal, SharedStyle.Space.x16)
             .padding(.vertical, SharedStyle.Space.x12)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(fill, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
             .opacity(configuration.isPressed ? 0.7 : (isEnabled ? 1 : SharedStyle.Dim.muted))
-            .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous))
     }
 
     private var foreground: Color {

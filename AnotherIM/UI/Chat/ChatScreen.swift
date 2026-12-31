@@ -228,7 +228,8 @@ struct ChatScreen: View {
         .onChange(of: viewModel.isGone) { _, gone in
             if gone { close() }
         }
-        .onChange(of: viewModel.lastError) { _, error in
+        // a refusal may come before the screen is up
+        .onChange(of: viewModel.lastError, initial: true) { _, error in
             guard let error else { return }
             router.showStatusToast(.warning(title: error))
             viewModel.clearLastError()
@@ -442,7 +443,7 @@ private extension ChatScreen {
                 seenBy: { viewModel.seenBy(container.config.readBy, reactions: message.retracted ? [] : ChatReactionKind.kinds(message.reactions)) },
                 onOpenReader: viewModel.room == nil ? nil : { openReader($0) },
                 onAcceptInvite: {
-                    viewModel.acceptInvite(message)
+                    acceptInvite(message)
                 },
                 onDeclineInvite: {
                     viewModel.declineInvite(message)
@@ -1326,6 +1327,13 @@ private extension ChatScreen {
         Task {
             guard let alt = await room.joinAltRoom() else { return }
             router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: viewModel.owner, peer: alt, isRoom: true))
+        }
+    }
+
+    private func acceptInvite(_ message: TackyMessage) {
+        Task {
+            guard let room = await viewModel.acceptInvite(message) else { return }
+            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: viewModel.owner, peer: room, isRoom: true))
         }
     }
 

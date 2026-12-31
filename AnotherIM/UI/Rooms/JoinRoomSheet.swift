@@ -228,7 +228,12 @@ struct JoinRoomSheet: View {
             // a room with channels' link (libtacky 1.3): its password is an invite token, redeemed by the room's
             // native join, which joins the lobby
             if await muc2.isKnownRoom(owner, room: room.rawValue) {
-                _ = await muc2.join(owner, room: room.rawValue, token: chosenPassword, nick: chosenNick)
+                let wasIn = muc2.isMember(owner, room.rawValue)
+                // a used-up link still opens a room we are in
+                if case .refused(let why) = await muc2.join(owner, room: room.rawValue, token: chosenPassword, nick: chosenNick), !wasIn {
+                    refusal = why
+                    return
+                }
                 dismiss()
                 onJoined(owner, room)
                 return

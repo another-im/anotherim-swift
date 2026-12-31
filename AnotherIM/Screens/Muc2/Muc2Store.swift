@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// MUC2 rooms for the app (libtacky's `muc2` module, HANDBOOK §muc2): the
@@ -20,6 +21,13 @@ final class Muc2Store: ObservableObject {
         case refused(String)
     }
 
+    /// an accepted invitation refused by its room, in the room's words
+    struct RefusedInvite {
+        let owner: BareJID
+        let room: String
+        let why: String
+    }
+
     private struct Account {
         var services: [TackyTypes.MuxService]?
         var servicesAsking = false
@@ -33,6 +41,8 @@ final class Muc2Store: ObservableObject {
         var knocked: Set<String> = []
         /// The last `<JoinRefused>` per room: its conditions.
         var refusals: [String: (condition: String, app: String)] = [:]
+        /// rooms and channels whose invitation was accepted and not answered yet
+        var accepted: Set<String> = []
         /// Rooms joined or left this session: true for in.
         var membership: [String: Bool] = [:]
         var permsRetry: [String: Date] = [:]
@@ -40,6 +50,9 @@ final class Muc2Store: ObservableObject {
 
     /// Bumped on every change, for the views that read through the methods.
     @Published private(set) var revision: UInt64 = 0
+
+    /// no call of ours waits for that answer
+    let refusedInvites = PassthroughSubject<RefusedInvite, Never>()
 
     private let runtime: XMPPRuntime?
     private var accounts: [BareJID: Account] = [:]
@@ -526,6 +539,7 @@ extension Muc2Store {
 
         case .joined(let room, _, _):
             account.knocked.remove(room)
+            account.accepted = account.accepted.filter { !Muc2Rules.isJoined(through: room, invited: $0) }
             account.membership[room] = true
             reread.room = account.rooms[room] != nil
 
@@ -535,9 +549,14 @@ extension Muc2Store {
             account.membership[room] = false
             reread.room = account.rooms[room] != nil
 
-        case .joinRefused(let room, let condition, let app, _):
+        case .joinRefused(let room, let condition, let app, let text):
             // Told before the join's error frame, so the join's catch finds it.
             account.refusals[room] = (condition, app)
+            for invited in account.accepted where Muc2Rules.isJoined(through: room, invited: invited) {
+                account.accepted.remove(invited)
+                let why = text.isEmpty ? RoomJoinError(condition: condition, text: "").message : text
+                refusedInvites.send(RefusedInvite(owner: owner, room: invited, why: why))
+            }
 
         case .voiceMoved:
             break
@@ -546,5 +565,22 @@ extension Muc2Store {
         changed()
         if reread.room { Task { await refreshRoom(owner, change.room) } }
         if reread.channels { Task { await refreshChannels(owner, change.room) } }
+    }
+}
+
+extension Muc2Store {
+    /// join by a stored invitation; answered before the room is asked
+    func acceptInvite(_ owner: BareJID, chat: String, id: String, room: String) async throws {
+        guard let api else { throw XMPPError.notRunning }
+        startEventsIfNeeded()
+        let key = RoomAddress.room(room)
+        accounts[owner, default: Account()].accepted.insert(key)
+        do {
+            try await api.mucAcceptInvite(owner.rawValue, chat: chat, id: id)
+        } catch {
+            accounts[owner]?.accepted.remove(key)
+            throw error
+        }
+        Task { await RoomService(api: api, account: owner.rawValue, room: key).followAfterJoin(preferredNick: nil) }
     }
 }

@@ -15,8 +15,8 @@ extension ChatsListScreen {
         case .block: confirmBlock(item)
         case .unblock: Task { await viewModel.unblock(item) }
         case .close: close(item)
-        case .acceptInvite: Task { await viewModel.acceptRoomInvite(item) }
-        case .declineInvite: Task { await viewModel.declineRoomInvite(item) }
+        case .acceptInvite: acceptInvite(item)
+        case .declineInvite: declineInvite(item)
         case .acceptSecret: acceptSecret(item)
         case .declineSecret: secret(item) { try await $0.otrDecline(item.owner.rawValue, jid: item.entry.jid) }
 
@@ -26,6 +26,28 @@ extension ChatsListScreen {
         case .deleteSecret:
             router.confirmSecretDelete(keepsHistory: env.privacySettings.isOn(.preserveHistory)) {
                 secret(item) { try await $0.otrForget(item.owner.rawValue, jid: item.entry.jid) }
+            }
+        }
+    }
+
+    /// opened before the group answers: its chat says a refusal
+    private func acceptInvite(_ item: ChatListItem) {
+        Task {
+            do {
+                try await viewModel.acceptRoomInvite(item)
+                if let room = item.peer { openRoom(owner: item.owner, room: room) }
+            } catch {
+                router.showStatusToast(.warning(title: RoomJoinError.other(ErrorText.message(error)).message))
+            }
+        }
+    }
+
+    private func declineInvite(_ item: ChatListItem) {
+        Task {
+            do {
+                try await viewModel.declineRoomInvite(item)
+            } catch {
+                router.showStatusToast(.warning(title: ErrorText.message(error)))
             }
         }
     }

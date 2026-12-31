@@ -72,7 +72,7 @@ extension ChatsListScreen {
 
     func folderMenu(_ id: String) -> [KitMenuEntry] {
         guard let folder = viewModel.folders.first(where: { $0.id == id }) else { return [] }
-        return ChatFolderMenu.entries(of: folder, onSheet: { folderSheet = $0 }, onDelete: { deletedFolder = $0 })
+        return ChatFolderMenu.entries(of: folder, in: viewModel, onSheet: { folderSheet = $0 }, onDelete: { deletedFolder = $0 })
     }
 
     private func open(_ item: ChatListItem) {

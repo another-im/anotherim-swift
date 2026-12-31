@@ -9,6 +9,8 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
     static let allID = "all"
     static let unreadID = "unread"
     static let groupsID = "groupchats"
+    /// `isSplit` in an own folder's filter, where anotherim-js leaves a key it does not know as it came
+    static let splitKey = "split_accounts"
 
     static let builtIn = [
         ChatListFolder(id: allID, name: "All", builtin: true, icon: .system("tray.full")),
@@ -20,6 +22,8 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
     let name: String
     let builtin: Bool
     let icon: ChatFolderIcon
+    /// a section for each account, else one list of them all
+    var isSplit = false
 
     init(id: String, name: String, builtin: Bool, icon: ChatFolderIcon = .folder) {
         self.id = id
@@ -33,6 +37,7 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
         let builtIn = Self.builtIn.first { tag.builtin && $0.id == tag.id }?.icon
         let own = tag.filter.symbol.flatMap(ChatFolderIcon.init(symbol:)) ?? network.map(ChatFolderIcon.network)
         self.init(id: tag.id, name: tag.name, builtin: tag.builtin, icon: builtIn ?? own ?? .folder)
+        isSplit = tag.filter.raw[Self.splitKey].boolValue
     }
 
     /// the count beside its name; All's is the Chats tab's own
@@ -74,6 +79,35 @@ enum ChatFolderIcon: Equatable, Sendable {
         case .network(let network): Text(network.image)
         case .glyph(let glyph): Text(verbatim: glyph).font(SharedStyle.Fonts.title)
         }
+    }
+}
+
+/// A folder's rows as they are drawn: one list of every account's, or each account's in turn.
+struct ChatListRows: Equatable, Sendable {
+    /// top to bottom
+    let items: [ChatListItem]
+    let byAccount: [BareJID: [ChatListItem]]
+    let accounts: [BareJID]
+    let isSplit: Bool
+
+    init(_ shown: [ChatListItem] = [], isSplit: Bool = false) {
+        let sorted = ChatsListViewModel.sorted(shown)
+        let byAccount = Dictionary(grouping: sorted, by: \.owner)
+        let accounts = byAccount.keys.sorted()
+        self.byAccount = byAccount
+        self.accounts = accounts
+        self.isSplit = isSplit
+        if isSplit {
+            items = accounts.flatMap { byAccount[$0] ?? [] }
+        } else if accounts.count > 1, sorted.count(where: \.isSelfChat) > 1 {
+            items = sorted.map { $0.isSelfChat ? $0.namedByAccount : $0 }
+        } else {
+            items = sorted
+        }
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.isSplit == rhs.isSplit && lhs.items == rhs.items
     }
 }
 

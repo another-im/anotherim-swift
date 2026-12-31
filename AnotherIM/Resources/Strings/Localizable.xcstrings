@@ -375,6 +375,28 @@
         }
       }
     },
+    "Folder.menu.split" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Split by account"
+          }
+        }
+      }
+    },
+    "Folder.menu.split.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A section for each account"
+          }
+        }
+      }
+    },
     "Folder.muted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9378,6 +9400,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ wrote to you"
+          }
+        }
+      }
+    },
+    "ChatsList.strangers.whyAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages from strangers to %@ are off"
           }
         }
       }

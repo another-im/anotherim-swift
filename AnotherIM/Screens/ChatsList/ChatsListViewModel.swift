@@ -20,7 +20,7 @@ struct ChatListItem: Identifiable, Equatable, Sendable {
     let isSelfChat: Bool
     /// The backend's name, else the localpart (web's `chat-list.ts`,
     /// `c.name || shortJid(c.jid)`); the notes' own name for the self chat.
-    let displayName: String
+    private(set) var displayName: String
     /// the bare JID lowercased, as the block list holds it
     let blockKey: String
     /// where the chat lives, as a folder's `domains` names it
@@ -43,6 +43,13 @@ struct ChatListItem: Identifiable, Equatable, Sendable {
             displayName = peer?.localpart ?? entry.bareJID
         }
     }
+
+    /// the notes by their account, where a list holds those of several
+    var namedByAccount: Self {
+        var item = self
+        item.displayName = owner.rawValue
+        return item
+    }
 }
 
 /// The chat list over Tacky's `chatlist` module: `chatlist get` per enabled
@@ -58,8 +65,8 @@ struct ChatListItem: Identifiable, Equatable, Sendable {
 /// answer never undoes a newer row.
 @MainActor
 final class ChatsListViewModel: ObservableObject {
-    /// The rows on screen, per account, filtered and sorted.
-    @Published private(set) var chats: [BareJID: [ChatListItem]] = [:]
+    /// The rows on screen, filtered and sorted.
+    @Published private(set) var listed = ChatListRows()
     @Published private(set) var totalUnreadCount: UInt64 = 0
     /// the same by chat thread (`AppPushThread`), for the app icon
     @Published private(set) var unreadByThread: [String: Int] = [:]
@@ -154,7 +161,10 @@ final class ChatsListViewModel: ObservableObject {
     var bridges = ChatBridgeTabs()
     private var gatewayChanges: AnyCancellable?
     /// The folders beside the shown one as the tab swipe drew them, until the rows change (`chatsShown`).
-    private var neighborChats: [String: [BareJID: [ChatListItem]]] = [:]
+    private var neighborChats: [String: ChatListRows] = [:]
+    /// The folders with no record of their own that are split by account, this device's (`splitFoldersSetting`).
+    var splitFolders: Set<String> = []
+    var hasReadSplitFolders = false
     /// The chats whose read point moved since the last burst landed, as their
     /// notification threads: withdrawn together when it lands (`flushChanges`).
     private var pendingReadThreads: Set<String> = []
@@ -185,8 +195,11 @@ final class ChatsListViewModel: ObservableObject {
         }
     }
 
+    /// The rows on screen, per account.
+    var chats: [BareJID: [ChatListItem]] { listed.byAccount }
+
     var hasVisibleRows: Bool {
-        chats.values.contains { !$0.isEmpty }
+        !listed.items.isEmpty
     }
 
     var hasAnyChats: Bool {
@@ -269,6 +282,7 @@ final class ChatsListViewModel: ObservableObject {
             do {
                 let runtime = try appEnv.xmppRuntime()
                 await startEventsIfNeeded(runtime: runtime)
+                await readSplitFolders()
                 try await loadAll(runtime: runtime)
                 await loadFolders()
                 loadError = nil
@@ -947,8 +961,12 @@ private extension ChatsListViewModel {
 
     /// Pinned rows first, by their place (`pinned` is 1-based from the top,
     /// as every other client draws it), then by the last activity, newest first.
-    internal static func sorted(_ items: [ChatListItem]) -> [ChatListItem] {
-        items.sorted { precedes($0.entry, $1.entry) }
+    nonisolated internal static func sorted(_ items: [ChatListItem]) -> [ChatListItem] {
+        items.sorted { one, two in
+            if precedes(one.entry, two.entry) { return true }
+            // the same chat on two accounts
+            return one.entry.jid == two.entry.jid && !precedes(two.entry, one.entry) && one.owner < two.owner
+        }
     }
 
     /// The rows drawn: listed, matching the search; published
@@ -972,15 +990,15 @@ private extension ChatsListViewModel {
         let folderFilter = folderFilters[folder]
         let now = Date()
         var counts: [String: Int] = [:]
-        var result: [BareJID: [ChatListItem]] = [:]
-        for (owner, rows) in rows {
+        var result: [ChatListItem] = []
+        for rows in rows.values {
             let items = rows.filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) }
             for item in items where ChatsListViewModel.alertsUnread(item.entry, at: now) {
                 for candidate in folders where ChatsListViewModel.folder(candidate.id, shows: item, filter: folderFilters[candidate.id], at: now) {
                     counts[candidate.id, default: 0] += 1
                 }
             }
-            let shown = items.filter { item in
+            result += items.filter { item in
                 guard query.isEmpty else {
                     return item.entry.bareJID.lowercased().contains(query)
                         || item.displayName.lowercased().contains(query)
@@ -988,15 +1006,13 @@ private extension ChatsListViewModel {
                 }
                 return ChatsListViewModel.folder(folder, shows: item, filter: folderFilter, at: now)
             }
-            if !shown.isEmpty {
-                result[owner] = ChatsListViewModel.sorted(shown)
-            }
         }
         if folderUnreadCounts != counts {
             folderUnreadCounts = counts
         }
-        if chats != result {
-            chats = result
+        let next = ChatListRows(result, isSplit: isSplit(activeFolderID))
+        if listed != next {
+            listed = next
         }
     }
 
@@ -1031,23 +1047,25 @@ extension ChatsListViewModel {
         applyFilter()
     }
 
+    /// `splitFolders` was read or changed.
+    func splitFoldersChanged() {
+        if settleFolders() { applyFilter() }
+    }
+
     /// Another folder's rows by the same rules as the shown one's, for the tab swipe to draw beside the
     /// list; worked out once per folder until the rows change (`applyFilter` forgets them), not on each
     /// frame of the swipe.
-    func chatsShown(in folder: String) -> [BareJID: [ChatListItem]] {
+    func chatsShown(in folder: String) -> ChatListRows {
         if let kept = neighborChats[folder] { return kept }
         let filter = folderFilters[folder]
         let now = Date()
-        var result: [BareJID: [ChatListItem]] = [:]
-        for (owner, rows) in allChats {
-            let shown = rows.values.filter { item in
+        let shown = allChats.values.flatMap { rows in
+            rows.values.filter { item in
                 ChatsListViewModel.isShown(item.entry, searching: false) && !isClosedByBlock(item)
                     && ChatsListViewModel.folder(folder, shows: item, filter: filter, at: now)
             }
-            if !shown.isEmpty {
-                result[owner] = ChatsListViewModel.sorted(shown)
-            }
         }
+        let result = ChatListRows(shown, isSplit: isSplit(folder))
         neighborChats[folder] = result
         return result
     }
@@ -1101,7 +1119,10 @@ private extension ChatsListViewModel {
         let builtIn = folderTags.isEmpty ? ChatListFolder.builtIn : folderTags.filter(\.builtin).map { ChatListFolder($0) }
         let own = folderTags.filter { !$0.builtin }
         let tabs = bridges.tabs(besides: own)
-        let list = builtIn + tabs.map(\.folder) + own.map { ChatListFolder($0, network: bridges.network(of: $0)) }
+        var list = builtIn + tabs.map(\.folder) + own.map { ChatListFolder($0, network: bridges.network(of: $0)) }
+        for index in list.indices where list[index].builtin {
+            list[index].isSplit = splitFolders.contains(list[index].id)
+        }
         let filters = own.map { ($0.id, $0.filter.raw) } + tabs.map { ($0.folder.id, ["domains": [.string($0.domain)]]) }
         folderFilters = Dictionary(filters.map { ($0.0, ChatListTagFilter.Compiled($0.1)) }, uniquingKeysWith: { _, last in last })
         guard folders != list else { return false }

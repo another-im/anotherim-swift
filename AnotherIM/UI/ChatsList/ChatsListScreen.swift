@@ -211,38 +211,26 @@ struct ChatsListScreen: View {
                 emptyChatsView
             }
         } else {
-            rows(viewModel.chats, live: true)
+            rows(viewModel.listed, live: true)
         }
     }
 
     /// `live` false draws them for the tab beside the list while it is swiped, nothing to touch
-    private func rows(_ chats: [BareJID: [ChatListItem]], live: Bool) -> some View {
-        let isSearching = !viewModel.searchString.isEmpty
-        return LazyVStack(spacing: 0) {
-            ForEach(chats.keys.sorted(), id: \.self) { owner in
-                if chats.count > 1 {
-                    sectionTitle(owner.rawValue)
+    private func rows(_ rows: ChatListRows, live: Bool) -> some View {
+        LazyVStack(spacing: 0) {
+            if rows.isSplit {
+                ForEach(rows.accounts, id: \.self) { owner in
+                    if rows.accounts.count > 1 {
+                        sectionTitle(owner.rawValue)
+                    }
+                    strangers(owner)
+                    chatRows(rows.byAccount[owner] ?? [], live: live)
                 }
-                if !isSearching {
-                    ChatListStrangers(
-                        senders: viewModel.blockedStrangers.rows(owner),
-                        name: { viewModel.strangerName($0, owner: owner) },
-                        onAdd: { addStranger($0, owner: owner) },
-                        onDismiss: { viewModel.dismissStranger($0, owner: owner) }
-                    )
+            } else {
+                ForEach(rows.accounts, id: \.self) { owner in
+                    strangers(owner, isNamed: rows.accounts.count > 1)
                 }
-                // a room with channels is one row, its page on a tap (style guide 4в31)
-                Muc2GroupedRows(
-                    store: env.muc2,
-                    avatars: env.avatars,
-                    owner: owner,
-                    items: chats[owner] ?? [],
-                    grouping: !isSearching,
-                    today: today,
-                    onOpenRoom: openMuc2Room
-                ) { item in
-                    chatRow(item, live: live)
-                }
+                chatRows(rows.items, live: live)
             }
             if !viewModel.messageHits.isEmpty {
                 sectionTitle(String(localized: "ChatsList.search.messages", defaultValue: "Messages"))
@@ -264,6 +252,33 @@ struct ChatsListScreen: View {
         }
         // the Mac's tabs go by the trackpad, so a mouse drag moves the row from anywhere
         .environment(\.kitSwipeEdgesOnly, swipesTabs && !SharedStyle.isMac)
+    }
+
+    @ViewBuilder
+    private func strangers(_ owner: BareJID, isNamed: Bool = false) -> some View {
+        if viewModel.searchString.isEmpty {
+            ChatListStrangers(
+                senders: viewModel.blockedStrangers.rows(owner),
+                account: isNamed ? owner : nil,
+                name: { viewModel.strangerName($0, owner: owner) },
+                onAdd: { addStranger($0, owner: owner) },
+                onDismiss: { viewModel.dismissStranger($0, owner: owner) }
+            )
+        }
+    }
+
+    /// a room with channels is one row, its page on a tap (style guide 4в31)
+    private func chatRows(_ items: [ChatListItem], live: Bool) -> some View {
+        Muc2GroupedRows(
+            store: env.muc2,
+            avatars: env.avatars,
+            items: items,
+            grouping: viewModel.searchString.isEmpty,
+            today: today,
+            onOpenRoom: openMuc2Room
+        ) { item in
+            chatRow(item, live: live)
+        }
     }
 
     /// one chat's row
@@ -442,12 +457,12 @@ extension ChatsListScreen {
 
     /// the tab beside the list while it is swiped, as the list will draw it
     private func neighborList(_ folder: String) -> some View {
-        let chats = viewModel.chatsShown(in: folder)
+        let shown = viewModel.chatsShown(in: folder)
         return listStack(marksTop: false) {
-            if chats.isEmpty {
+            if shown.items.isEmpty {
                 emptyFolderView(folder)
             } else {
-                rows(chats, live: false)
+                rows(shown, live: false)
             }
         }
     }

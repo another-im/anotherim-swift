@@ -70,7 +70,7 @@ final class Muc2RoomLoadTests: XCTestCase {
             ]))
         }
         let rows = [item("dev.team@muc2.example", invited: true), item("team@muc2.example", invited: false)]
-        XCTAssertEqual(Muc2Rules.group(rows, owner: owner, source: Muc2Rules.GroupingSource()).map(\.id), [
+        XCTAssertEqual(Muc2Rules.group(rows) { _ in Muc2Rules.GroupingSource() }.map(\.id), [
             "\(account)|dev.team@muc2.example?join",
             "\(account)|muc2|team@muc2.example"
         ])

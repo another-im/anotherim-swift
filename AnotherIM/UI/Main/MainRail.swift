@@ -98,7 +98,7 @@ struct MainRail: View {
         .accessibilityValue(count > 0 ? String(localized: "ChatsList.folder.unreadCount", defaultValue: "\(count) unread") : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .kitHoldMenu(staysPut: true) {
-            ChatFolderMenu.entries(of: folder, onSheet: { sheet = $0 }, onDelete: { deletedFolder = $0 })
+            ChatFolderMenu.entries(of: folder, in: chats, onSheet: { sheet = $0 }, onDelete: { deletedFolder = $0 })
         }
     }
 }

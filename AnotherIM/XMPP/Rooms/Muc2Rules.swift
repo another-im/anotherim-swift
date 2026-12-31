@@ -221,31 +221,41 @@ extension Muc2Rules {
         item.entry.isMuc2 && item.entry.pinned == 0 && !item.entry.invited
     }
 
-    /// One account's rows with each MUC2 room one row where the room's
+    /// The rows with each MUC2 room of an account one row where the room's
     /// first (the most recent) stood: the newest message across its
     /// channels, from which channel, and their unread (`roomRows`).
     @MainActor
-    static func group(_ rows: [ChatListItem], owner: BareJID, source: GroupingSource) -> [Muc2ListItem] {
-        let roomOf = { (item: ChatListItem) in RoomAddress.room(item.entry.muc2Room) }
-        var groups: [String: [ChatListItem]] = [:]
+    static func group(_ rows: [ChatListItem], source: (BareJID) -> GroupingSource) -> [Muc2ListItem] {
+        struct Key: Hashable {
+            let owner: BareJID
+            let room: String
+
+            init(_ item: ChatListItem) {
+                owner = item.owner
+                room = RoomAddress.room(item.entry.muc2Room)
+            }
+        }
+        var groups: [Key: [ChatListItem]] = [:]
         for row in rows where isGrouped(row) {
-            groups[roomOf(row), default: []].append(row)
+            groups[Key(row), default: []].append(row)
         }
         guard !groups.isEmpty else { return rows.map { .row($0) } }
         var out: [Muc2ListItem] = []
-        var done: Set<String> = []
+        var done: Set<Key> = []
         for row in rows {
             guard isGrouped(row) else {
                 out.append(.row(row))
                 continue
             }
-            let room = roomOf(row)
-            guard done.insert(room).inserted, let members = groups[room] else { continue }
+            let key = Key(row)
+            guard done.insert(key).inserted, let members = groups[key] else { continue }
+            let room = key.room
+            let source = source(row.owner)
             let newest = members.max { $0.entry.lastActivity < $1.entry.lastActivity } ?? row
             let loud = members.filter { !source.muted($0) }
             let name = source.name(room, members)
             out.append(.head(Muc2Head(
-                owner: owner,
+                owner: row.owner,
                 room: room,
                 name: name,
                 unread: loud.reduce(0) { $0 + $1.entry.unread },

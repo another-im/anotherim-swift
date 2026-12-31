@@ -280,7 +280,7 @@ final class Muc2Tests: XCTestCase {
             self.channel("team@muc2.example", "general", position: 0),
             self.channel("dev.team@muc2.example", "dev", position: 1)
         ] }
-        let lines = Muc2Rules.group(rows, owner: owner, source: source)
+        let lines = Muc2Rules.group(rows) { _ in source }
         XCTAssertEqual(lines.map(\.id), [
             "\(account)|muc2|team@muc2.example",
             "\(account)|ann@example.org",

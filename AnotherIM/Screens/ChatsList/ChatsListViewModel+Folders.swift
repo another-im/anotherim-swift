@@ -47,6 +47,46 @@ extension ChatsListViewModel {
         try await appEnv.api().changeFolders { $0.order(ids) }
     }
 
+    // MARK: - One list or a section for each account
+
+    /// an installation setting, the ids of the built-in folders and the bridges' tabs that are split
+    nonisolated static let splitFoldersSetting = "anotherim_split_folders"
+
+    /// with one account there is nothing to split
+    var canSplitFolders: Bool {
+        allChats.count > 1
+    }
+
+    func isSplit(_ id: String) -> Bool {
+        folders.first { $0.id == id }?.isSplit ?? false
+    }
+
+    /// An own folder keeps it in its record, on every device; any other on this one.
+    func setSplit(_ folder: ChatListFolder, _ isSplit: Bool) async {
+        guard let api = try? appEnv.api() else { return }
+        guard folder.builtin else {
+            try? await api.changeFolders { list in
+                guard let record = list.records.first(where: { $0.id == folder.id }) else { throw TackyWorkspacesError.gone }
+                var filter = record.filter.objectValue
+                filter[ChatListFolder.splitKey] = isSplit ? true : nil
+                _ = list.save(id: record.id, name: record.name, filter: .object(filter))
+            }
+            await loadFolders()
+            return
+        }
+        if isSplit { splitFolders.insert(folder.id) } else { splitFolders.remove(folder.id) }
+        splitFoldersChanged()
+        await api.settingSet(Self.splitFoldersSetting, value: JSONValue.array(splitFolders.sorted().map { .string($0) }).serialized())
+    }
+
+    /// Read before the first rows land: they are drawn once, the way they stay.
+    func readSplitFolders() async {
+        guard !hasReadSplitFolders, let text = try? await appEnv.api().settingGet(Self.splitFoldersSetting) else { return }
+        hasReadSplitFolders = true
+        splitFolders = Set((try? JSONValue.parse(text))?.stringArray ?? [])
+        splitFoldersChanged()
+    }
+
     // MARK: - What a folder can name
 
     var folderAccounts: [String] {

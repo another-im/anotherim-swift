@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// The strangers whose messages were dropped while "Messages from strangers" is off (anotherim-js
-/// blocked-strangers.ts), over an account's chats: a notice each, the first `BlockedStrangers.shown` until
+/// blocked-strangers.ts), over the chats: a notice each, the first `BlockedStrangers.shown` until
 /// "Show more", so a spam wave cannot push the chats off the screen.
 struct ChatListStrangers: View {
     let senders: [BlockedSender]
+    /// named where the list is of several
+    var account: BareJID?
     let name: (BareJID) -> String
     let onAdd: (BareJID) -> Void
     let onDismiss: (BareJID) -> Void
@@ -16,6 +18,7 @@ struct ChatListStrangers: View {
         ForEach(folded ? Array(senders.prefix(BlockedStrangers.shown)) : senders) { sender in
             ChatListStrangerNotice(
                 name: name(sender.jid),
+                account: account,
                 onAdd: { onAdd(sender.jid) },
                 onDismiss: { withAnimation(SharedStyle.Motion.bar) { onDismiss(sender.jid) } }
             )
@@ -37,6 +40,7 @@ struct ChatListStrangers: View {
 /// dismisses it until they write again.
 struct ChatListStrangerNotice: View {
     let name: String
+    var account: BareJID?
     let onAdd: () -> Void
     let onDismiss: () -> Void
 
@@ -49,7 +53,7 @@ struct ChatListStrangerNotice: View {
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .lineLimit(2)
                     .truncationMode(.middle)
-                Text(BlockedStrangers.why)
+                Text(BlockedStrangers.why(account))
                     .font(SharedStyle.Fonts.rowPreview)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .lineLimit(2)
@@ -88,7 +92,13 @@ extension BlockedStrangers {
         String(localized: "ChatsList.strangers.wrote", defaultValue: "\(name) wrote to you")
     }
 
-    static var why: String { String(localized: "ChatsList.strangers.why", defaultValue: "Messages from people not in your contacts are off") }
+    static func why(_ account: BareJID?) -> String {
+        if let account {
+            return String(localized: "ChatsList.strangers.whyAccount", defaultValue: "Messages from strangers to \(account.rawValue) are off")
+        }
+        return String(localized: "ChatsList.strangers.why", defaultValue: "Messages from people not in your contacts are off")
+    }
+
     static var dismissTitle: String { String(localized: "ChatsList.strangers.dismiss", defaultValue: "Dismiss") }
     static var addTitle: String { String(localized: "ChatsList.strangers.add", defaultValue: "Add") }
     static var addLabel: String { String(localized: "ChatsList.strangers.addContact", defaultValue: "Add contact") }

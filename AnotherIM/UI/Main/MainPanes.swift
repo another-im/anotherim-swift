@@ -220,6 +220,8 @@ extension EnvironmentValues {
     /// look of Telegram for macOS's -- their titles at the leading edge, bare
     /// buttons, a search field over the list, the folders in the rail.
     @Entry var isWideWindow = false
+    /// An app opens beside the chat, not over it: the message box keeps the keys.
+    @Entry var docksApps = false
     /// The tab bar's selected item tapped again so far: the list shown sent back to its top
     /// (`scrollsToTop(on:)`).
     @Entry var listTopRequests = 0

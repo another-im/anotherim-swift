@@ -2,11 +2,12 @@ import SwiftfulRouting
 import SwiftUI
 import WebKit
 
-/// the running app over the window, or its bar while it is put aside: at the foot of the list's column, which is the
+/// the running app over the window, unless it `docks` beside the chat (`MainScreen`), or its bar while it is put aside: at the foot of the list's column, which is the
 /// whole window where there is no room for two, and the column as much shorter. sheets and covers lie over the bar, and it
 /// steps aside for the keyboard, as telegram's does
 struct WebxdcStage: ViewModifier {
     let host: WebxdcHost
+    let docks: Bool
     @State private var isKeyboardUp = false
     @State private var foot: CGFloat = 0
 
@@ -27,7 +28,7 @@ struct WebxdcStage: ViewModifier {
             // a floating keyboard ends above the foot, one going away lies below it
             isKeyboardUp = frame.height > 0 && frame.minY < screen.bounds.maxY && frame.maxY >= screen.bounds.maxY
         }
-        .fullScreenCover(item: Binding(get: { host.shown }, set: { _ in })) { runner in
+        .fullScreenCover(item: Binding(get: { docks ? nil : host.shown }, set: { _ in })) { runner in
             RouterView { router in
                 WebxdcScreen(router: router, runner: runner)
             }
@@ -164,10 +165,11 @@ struct WebxdcBar: View {
     }
 }
 
-/// a running app over the whole screen: the cross, its name and who sent it, the way down to the bar, the app
+/// a running app over the whole screen or in a column beside the chat: the cross, its name and who sent it, the way down to the bar, the app
 struct WebxdcScreen: View {
     let router: AnyRouter
     let runner: WebxdcRunner
+    var isDocked = false
     @State private var width: CGFloat = 0
     /// how far the header was pulled down
     @State private var pull: CGFloat = 0
@@ -187,7 +189,7 @@ struct WebxdcScreen: View {
         } title: {
             KitBarTitle(title: runner.app.name, subtitle: runner.sender)
                 .background { grip }
-                .gesture(pullDown)
+                .gesture(pullDown, isEnabled: !isDocked)
         } trailing: {
             KitBarButton(systemImage: "chevron.down", label: String(localized: "Webxdc.minimize", defaultValue: "Minimize")) { runner.minimize() }
             if let source = runner.sourceCode {
@@ -201,6 +203,7 @@ struct WebxdcScreen: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onChange(of: isDocked, initial: true) { runner.isDocked = isDocked }
         // let go too early, or taken away by the system
         .onChange(of: isPulling) {
             if !isPulling, !runner.isMinimized { withAnimation(SharedStyle.Motion.bar) { pull = 0 } }

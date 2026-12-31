@@ -74,6 +74,69 @@ final class MainRailTests: XCTestCase {
         })
     }
 
+    func testAnAppStandsBesideAnyChatAndGivesItsPlaceToTheInfo() async throws {
+        let env = try await environment()
+        let pane = ChatPane()
+        pane.show(try chat(1, env))
+        let window = try show(env, pane: pane, width: 1366, style: .light, size: .large)
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(2))
+        pane.toggleInfo()
+        try await Task.sleep(for: .seconds(1))
+        var links: [URL] = []
+        let runner = try await open(in: env, doors: WebxdcDoors(openLink: { links.append($0) }))
+        try await Task.sleep(for: .seconds(1))
+        let page = try XCTUnwrap(runner.webView)
+        func place() -> CGRect { page.window == nil ? .null : page.convert(page.bounds, to: window) }
+        XCTAssertEqual(place().width, PaneWidths.standard)
+        XCTAssertEqual(place().maxX, window.bounds.maxX)
+        XCTAssertNil(window.rootViewController?.presentedViewController)
+        XCTAssertFalse(pane.showsInfo, "one place for both")
+
+        pane.show(try chat(2, env))
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(place().width, PaneWidths.standard, "it is no chat's")
+        XCTAssertFalse(runner.isMinimized)
+
+        let link = Task { await runner.openLink(try XCTUnwrap(URL(string: "xmpp:bob@rail.example"))) }
+        try await Task.sleep(for: .milliseconds(200))
+        runner.reply("")
+        try await link.value
+        XCTAssertEqual(links.count, 1)
+        XCTAssertFalse(runner.isMinimized, "the chat it opens is beside it")
+
+        pane.close()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertNil(pane.chat)
+        XCTAssertFalse(runner.isMinimized)
+        XCTAssertEqual(place().width, PaneWidths.standard, "it stays with no chat beside it")
+        pane.show(try chat(2, env))
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(place().width, PaneWidths.standard)
+        XCTAssertIdentical(runner.webView, page)
+
+        pane.toggleInfo()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(runner.isMinimized)
+        XCTAssertTrue(pane.showsInfo)
+        XCTAssertNil(page.window)
+        runner.restore()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertFalse(pane.showsInfo)
+        XCTAssertEqual(place().width, PaneWidths.standard)
+
+        // no room beside the chat: over the window, and back
+        window.frame.size.width = 1000
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertNotNil(window.rootViewController?.presentedViewController)
+        XCTAssertEqual(place().width, 1000)
+        window.frame.size.width = 1366
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertNil(window.rootViewController?.presentedViewController)
+        XCTAssertEqual(place().width, PaneWidths.standard)
+        runner.stop()
+    }
+
     func testAFolderPickedBringsTheChatsUpAndPickedAgainGoesToTheTop() async throws {
         let chats = ChatsListViewModel(appEnv: try await environment())
         var tab = MainTab.contacts
@@ -164,25 +227,37 @@ final class MainRailTests: XCTestCase {
         return env
     }
 
-    private func putAside(in env: AppEnvironment) async throws -> WebxdcRunner {
+    private func chat(_ person: Int, _ env: AppEnvironment) throws -> ChatViewModel {
+        let peer = "person\(person)@rail.example"
+        return ChatViewModel(
+            appEnv: env, owner: try BareJID(Self.account), peer: try BareJID(peer), entry: ChatEntry(["jid": .string(peer), "name": .string("Person \(person)")])
+        )
+    }
+
+    private func open(in env: AppEnvironment, doors: WebxdcDoors = WebxdcDoors()) async throws -> WebxdcRunner {
         let app = WebxdcFakeApp(thread: UUID().uuidString)
         let others = transport.onSend
         app.serve(transport)
         let own = transport.onSend
         transport.onSend = { frame in (frame.module == "webxdc" ? own : others)?(frame) }
         let card = env.webxdc.card(try XCTUnwrap(WebxdcPlace(message: app.message, account: app.account, chat: app.chat)))
-        let opened = try await env.webxdc.open(card, path: "/quiz.xdc", sender: "from Bob", doors: WebxdcDoors())
-        let runner = try XCTUnwrap(opened)
-        runner.minimize()
+        let opened = try await env.webxdc.open(card, path: "/quiz.xdc", sender: "from Bob", doors: doors)
         apps.append(app)
+        return try XCTUnwrap(opened)
+    }
+
+    private func putAside(in env: AppEnvironment) async throws -> WebxdcRunner {
+        let runner = try await open(in: env)
+        runner.minimize()
+        let app = try XCTUnwrap(apps.last)
         app.updates = [["serial": 1, "is_own": false]]
         await runner.noteUpdate(1)
         return runner
     }
 
-    private func show(_ env: AppEnvironment, tab: MainTab = .chats, style: UIUserInterfaceStyle, size: DynamicTypeSize) throws -> UIWindow {
+    private func show(_ env: AppEnvironment, tab: MainTab = .chats, pane: ChatPane? = nil, width: CGFloat? = nil, style: UIUserInterfaceStyle, size: DynamicTypeSize) throws -> UIWindow {
         let host = UIHostingController(
-            rootView: MainScreen(appEnv: env, selectedTab: tab)
+            rootView: MainScreen(appEnv: env, selectedTab: tab, pane: pane)
                 .environmentObject(env)
                 .environmentObject(env.avatars)
                 .environment(\.dynamicTypeSize, size)
@@ -191,6 +266,7 @@ final class MainRailTests: XCTestCase {
         // a phone's is drawn past its screen
         let size = MainScreen.firstMacWindowSize
         window.frame.size = CGSize(width: window.frame.width < MainScreen.wideWidth ? size.width : window.frame.width, height: min(window.frame.height, size.height))
+        if let width { window.frame.size.width = width }
         window.overrideUserInterfaceStyle = style
         window.rootViewController = host
         window.makeKeyAndVisible()

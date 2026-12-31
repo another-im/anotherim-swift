@@ -89,7 +89,7 @@ struct ChatScreen: View {
             // view adds itself (it ignores SwiftUI's): the bar and its
             // banners, the composer.
             contentInsets: .init(
-                top: barHeight,
+                top: barHeight + SharedStyle.Bubble.rowGap(),
                 left: 0,
                 bottom: inputHeight + SharedStyle.Composer.gapAbove,
                 right: 0

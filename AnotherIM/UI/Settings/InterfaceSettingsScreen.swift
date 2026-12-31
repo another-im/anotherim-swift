@@ -96,7 +96,7 @@ private extension InterfaceSettingsScreen {
 
     /// our own bubble at the size picked, on the chat's ground (plan item 48)
     var preview: some View {
-        HStack(alignment: .lastTextBaseline, spacing: SharedStyle.Space.x6) {
+        HStack(alignment: .lastTextBaseline, spacing: SharedStyle.Bubble.gap) {
             Text(.preferencesInterfaceTextSizePreview)
                 .font(SharedStyle.Fonts.messageText)
                 .foregroundStyle(SharedStyle.Colors.Chat.outboundAttr)
@@ -106,7 +106,7 @@ private extension InterfaceSettingsScreen {
         }
         .padding(.horizontal, SharedStyle.Bubble.side)
         .padding(.top, SharedStyle.Bubble.top)
-        .padding(.bottom, SharedStyle.Bubble.gap)
+        .padding(.bottom, SharedStyle.Bubble.bottom)
         .background(
             SharedStyle.Colors.Chat.outbound,
             in: RoundedRectangle(cornerRadius: SharedStyle.Radius.bubble, style: .continuous)

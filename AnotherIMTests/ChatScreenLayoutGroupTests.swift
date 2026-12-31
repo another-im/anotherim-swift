@@ -40,6 +40,15 @@ final class ChatScreenLayoutGroupTests: XCTestCase {
         XCTAssertEqual(top.value, .init(above: true, below: true))
     }
 
+    /// the room under a bubble is its own row's: the author's next message landing below is a change of the row
+    @MainActor
+    func testTheAuthorsNextRowChangesTheRoomUnderTheLast() {
+        let one = ChatScreenLayout.buildItems([row(1, nick: "bob")], isGroupChat: true).filter { $0.message != nil }
+        let two = ChatScreenLayout.buildItems([row(1, nick: "bob"), row(2, nick: "bob")], isGroupChat: true).filter { $0.message != nil }
+        XCTAssertNotEqual(two[0], one[0])
+        XCTAssertLessThan(SharedStyle.Bubble.rowGap(joined: true), SharedStyle.Bubble.rowGap())
+    }
+
     func testEachAuthorIsTheirOwnRunInARoom() {
         let messages = [row(1, nick: "ann"), row(2, nick: "ann"), row(3, nick: "bob"), row(4, nick: "ann")]
         let rows = configs(ChatScreenLayout.buildItems(messages, isGroupChat: true))

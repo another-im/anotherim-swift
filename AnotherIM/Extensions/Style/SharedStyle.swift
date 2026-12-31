@@ -221,10 +221,19 @@ enum SharedStyle {
         static func shapeGlyph(_ size: CGFloat, weight: Font.Weight) -> Font { .system(size: size, weight: weight) }
 
         /// The composer's for UIKit, at the reader's text size.
-        static var composerUIFont: UIFont {
-            if isMac { return .systemFont(ofSize: MacType.size(.body) * TextScale.shared.macFactor) }
+        static var composerUIFont: UIFont { uiFont(.body, .body) }
+
+        /// `messageText` and `messageCode` for UIKit, which measures a bubble's last line.
+        static var messageTextUIFont: UIFont { uiFont(.callout, .callout) }
+        static var messageCodeUIFont: UIFont {
+            let font = messageTextUIFont
+            return font.fontDescriptor.withDesign(.monospaced).map { UIFont(descriptor: $0, size: 0) } ?? font
+        }
+
+        private static func uiFont(_ style: Font.TextStyle, _ uiStyle: UIFont.TextStyle) -> UIFont {
+            if isMac { return .systemFont(ofSize: MacType.size(style) * TextScale.shared.macFactor) }
             return .preferredFont(
-                forTextStyle: .body,
+                forTextStyle: uiStyle,
                 compatibleWith: UITraitCollection(preferredContentSizeCategory: TextScale.shared.contentSizeCategory)
             )
         }
@@ -364,18 +373,29 @@ extension SharedStyle {
         static let itemPadding: CGFloat = Space.x4
     }
 
-    /// A message's bubble (`ChatMessageRow`): the same room over
-    /// the first line, a sender's name too, as beside it, so no line
-    /// touches the bubble's edge; rows closer on the Mac.
+    /// A message's bubble (`ChatMessageRow`): steps of the scale, the same on the phone, the iPad and the Mac (owner,
+    /// 2026-12-31).
     enum Bubble {
-        static let rowPadding: CGFloat = isMac ? Space.x2 : Space.x4
-        static let top: CGFloat = Space.x8
-        /// Over the words under a sender's name.
-        static let topUnderName: CGFloat = Space.x4
+        /// From the list's edge to the row's first and last thing.
+        static let edge: CGFloat = Space.x8
+        /// Between the sender's picture and the bubble.
+        static let gutterGap: CGFloat = Space.x4
+        /// Under a row of the chat, closer where the author's next bubble joins this one. There is none over a row, so one
+        /// landing above changes no height.
+        static func rowGap(joined: Bool = false) -> CGFloat { joined ? Space.x2 : Space.x6 }
+
         static let side: CGFloat = Space.x12
-        /// Between the words and the time.
-        static let gap: CGFloat = isMac ? Space.x4 : Space.x6
-        static let bottom: CGFloat = isMac ? Space.x6 : Space.x8
+        /// Over the words, under a quote too.
+        static let top: CGFloat = Space.x6
+        static let bottom: CGFloat = Space.x6
+        /// Under the sender's name or the forward's line.
+        static let underName: CGFloat = Space.x2
+        /// Over a picture, a file, a card, and under a name or a quote.
+        static let cardTop: CGFloat = Space.x8
+        static let cardUnderHead: CGFloat = Space.x4
+        /// From the words to the reactions, from a picture or a card to the time under it, from the last line's end to the
+        /// time on it.
+        static let gap: CGFloat = Space.x4
     }
 
     /// The composer's bar (`ChatComposer`): about 46 high on the Mac,

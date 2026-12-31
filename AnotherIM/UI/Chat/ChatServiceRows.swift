@@ -13,7 +13,7 @@ struct ChatDayRow: View {
     var body: some View {
         KitPill(text: title, inRow: true)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, SharedStyle.Space.x8)
+            .padding(.bottom, SharedStyle.Bubble.rowGap())
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -32,7 +32,7 @@ struct ChatNewMessagesRow: View {
             rule
         }
         .padding(.horizontal, SharedStyle.Space.x16)
-        .padding(.vertical, SharedStyle.Space.x8)
+        .padding(.bottom, SharedStyle.Bubble.rowGap())
         .accessibilityElement(children: .combine)
     }
 
@@ -62,7 +62,7 @@ struct ChatNoticeRow: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, SharedStyle.Space.x24)
-        .padding(.vertical, SharedStyle.Space.x4)
+        .padding(.bottom, SharedStyle.Bubble.rowGap())
     }
 
     private var pill: some View {
@@ -87,7 +87,7 @@ struct ChatUnreadableRunRow: View {
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, SharedStyle.Space.x24)
-        .padding(.vertical, SharedStyle.Space.x4)
+        .padding(.bottom, SharedStyle.Bubble.rowGap())
         .accessibilityHint(String(localized: "Chat.unreadable.title", defaultValue: "Messages this device cannot read"))
         .sharedSheet(isPresented: $isExplaining) {
             ChatUnreadableRunSheet(crypto: run.crypto)
@@ -111,7 +111,7 @@ struct ChatUnreadableAboveRow: View {
         KitPill(text: Self.text, systemImage: "lock", inRow: true)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, SharedStyle.Space.x24)
-            .padding(.vertical, SharedStyle.Space.x4)
+            .padding(.bottom, SharedStyle.Bubble.rowGap())
     }
 
     static let text = String(localized: "Chat.unreadable.above", defaultValue: "Older messages here are encrypted and can't be read on this device")

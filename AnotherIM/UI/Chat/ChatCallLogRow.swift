@@ -20,7 +20,7 @@ struct ChatCallLogRow: View {
         if isRoom {
             line
         } else {
-            ChatBubbleWidth(isOwn: call.outgoing) {
+            ChatBubbleWidth(isOwn: call.outgoing, beside: SharedStyle.Bubble.beside(isSelecting: isSelecting)) {
                 bubble
                     .modifier(ChatBubbleHold(isEnabled: !isSelecting, trailing: call.outgoing, entries: { menuEntries }, lifted: { bubble }))
             }

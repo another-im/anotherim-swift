@@ -119,12 +119,13 @@ struct ChatMessageContainerItem: Equatable, Sendable {
 
     let message: TackyMessage
     let config: Config
-    /// Not compared: corners never change a row's height, so a change of them alone (an older page's row of the
-    /// same author arriving above) is no change of the row for the list; drawn through `ChatBubbleJoins`.
+    /// Only `below` is compared, the room under the bubble being by it. `above` changes no height, so an older page's
+    /// row of the same author arriving above is no change of the row for the list; the corners are drawn through
+    /// `ChatBubbleJoins`.
     var joins = ChatBubbleJoin.Value()
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.message == rhs.message && lhs.config == rhs.config
+        lhs.message == rhs.message && lhs.config == rhs.config && lhs.joins.below == rhs.joins.below
     }
 }
 

@@ -442,9 +442,7 @@ private extension ChatScreen {
                 onOpenLink: openBodyLink,
                 seenBy: { viewModel.seenBy(container.config.readBy, reactions: message.retracted ? [] : ChatReactionKind.kinds(message.reactions)) },
                 onOpenReader: viewModel.room == nil ? nil : { openReader($0) },
-                onAcceptInvite: {
-                    acceptInvite(message)
-                },
+                onAcceptInvite: { acceptInvite(message) },
                 onDeclineInvite: {
                     viewModel.declineInvite(message)
                 },
@@ -479,7 +477,9 @@ private extension ChatScreen {
                 onHide: { viewModel.hide($0, on: message) },
                 replyTarget: viewModel.replyTarget(for: message),
                 join: viewModel.bubbleJoins.join(for: item.id),
-                fileEntries: { fileEntries(message) }
+                fileEntries: { fileEntries(message) },
+                onAction: { if viewModel.press($0, on: message) { jumpToLatest() } },
+                onResponse: { if viewModel.choose($0, on: message) { jumpToLatest() } }
             )
             .onChange(of: message.unreadAgain) { viewModel.sawEdited(message) }
             // A cell's hosting configuration starts from an environment of its own.

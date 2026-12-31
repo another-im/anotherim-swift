@@ -88,7 +88,7 @@ final class ChatBubbleFootTests: XCTestCase {
     }
 }
 
-private extension NSObject {
+extension NSObject {
     /// every label under it
     @MainActor
     func spoken() -> [String] {

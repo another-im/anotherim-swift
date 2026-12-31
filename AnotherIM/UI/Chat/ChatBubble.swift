@@ -186,6 +186,13 @@ struct ChatBubbleWidth: Layout {
             subview.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: proposal)
         }
     }
+
+    func explicitAlignment(
+        of guide: VerticalAlignment, in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void
+    ) -> CGFloat? {
+        guard guide == .bubbleFoot, let subview = subviews.first else { return nil }
+        return subview.dimensions(in: ProposedViewSize(width: bounds.width, height: bounds.height))[explicit: guide].map { bounds.minY + $0 }
+    }
 }
 
 // MARK: - Worked out once per row

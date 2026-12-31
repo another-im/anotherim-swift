@@ -181,6 +181,23 @@ struct ChatRowMarks {
     private var longRules = ChatLongRules()
     /// the rows a correction made unread again that this visit has shown, by row id (ChatViewModel `sawEdited`)
     private var seenEdited: Set<String> = []
+    private var isRoom = false
+    /// the window holds the chat's newest row
+    private var atTail = true
+    private var presses = ChatQuickPresses()
+
+    mutating func set(isRoom: Bool, atTail: Bool) {
+        guard isRoom != self.isRoom || atTail != self.atTail else { return }
+        self.isRoom = isRoom
+        self.atTail = atTail
+        mark()
+    }
+
+    mutating func set(presses: ChatQuickPresses) {
+        guard presses != self.presses else { return }
+        self.presses = presses
+        mark()
+    }
 
     mutating func set(items: [ChatScreenItem]) {
         self.items = items
@@ -253,7 +270,7 @@ struct ChatRowMarks {
         rows = Self.apply(
             to: items, pinned: pinned, picked: picked, readers: counting ? readers : nil, searchMark: searchMark, hiding: hiding,
             seenEdited: seenEdited, isBlocked: isBlocked, canEncrypt: canEncrypt, isHeldByLobby: isHeldByLobby,
-            longRules: longRules
+            longRules: longRules, quick: ChatQuickResponses.marks(items, isRoom: isRoom, atTail: atTail, presses: presses)
         )
         pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
     }
@@ -269,11 +286,12 @@ struct ChatRowMarks {
         isBlocked: Bool = false,
         canEncrypt: Bool = true,
         isHeldByLobby: Bool = false,
-        longRules: ChatLongRules = ChatLongRules()
+        longRules: ChatLongRules = ChatLongRules(),
+        quick: [Int64: ChatQuickMark] = [:]
     ) -> [ChatScreenItem] {
         let hiding = hiding?.keys.isEmpty == false ? hiding : nil
         guard isBlocked || !canEncrypt || longRules != ChatLongRules() || !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil
-            || hiding != nil || !seenEdited.isEmpty
+            || hiding != nil || !seenEdited.isEmpty || !quick.isEmpty
         else {
             return items
         }
@@ -291,6 +309,7 @@ struct ChatRowMarks {
             config.isRefusedByOpenRoom = !canEncrypt && message.isRefusedByOpenRoom
             config.isHeldByLobby = isHeldByLobby && config.isRefusedByOpenRoom
             if message.isTooLongToSend { config.longRules = longRules }
+            if let mark = quick[message.timestamp] { config.quick = mark }
             if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable

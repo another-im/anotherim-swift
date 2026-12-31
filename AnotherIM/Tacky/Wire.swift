@@ -561,6 +561,9 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     let ttl: Int
     /// When its time ends, in microseconds; 0 while the count has not started.
     let expiresAt: Int64
+    /// XEP-0439: the buttons it offers and the replies it suggests, in the order sent (`ChatQuickResponses` says which are drawn)
+    let actions: [TackyTypes.QuickAction]
+    let responses: [TackyTypes.QuickResponse]
     let raw: JSONValue
     /// Which reading of the wire this is: a copy of the same one has the
     /// same, and every field is a `let`, so equal revisions are equal rows
@@ -623,6 +626,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         styled = value["styled"]
         ttl = value["ttl"].intValue
         expiresAt = value["expires_at"].int64Value
+        actions = value["actions"].arrayValue.map(TackyTypes.QuickAction.init(fromWire:))
+        responses = value["responses"].arrayValue.map(TackyTypes.QuickResponse.init(fromWire:))
         raw = value
     }
 
@@ -934,7 +939,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             && lhs.forwardDate == rhs.forwardDate && lhs.forwardFrom == rhs.forwardFrom && lhs.occupantID == rhs.occupantID
             && lhs.mentionsMe == rhs.mentionsMe && lhs.reactions == rhs.reactions && lhs.content == rhs.content
             && lhs.mentions == rhs.mentions && lhs.moderatedBy == rhs.moderatedBy && lhs.moderationReason == rhs.moderationReason
-            && lhs.linkPreviews == rhs.linkPreviews
+            && lhs.linkPreviews == rhs.linkPreviews && lhs.actions == rhs.actions && lhs.responses == rhs.responses
     }
 }
 

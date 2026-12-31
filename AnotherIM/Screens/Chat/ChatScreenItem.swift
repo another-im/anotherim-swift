@@ -115,6 +115,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var isHeldByLobby = false
         /// Of a row too long for the server: a change brings or takes its buttons (`ChatRowMarks`).
         var longRules = ChatLongRules()
+        /// Of a row with buttons under it: whether its replies are live, what was pressed (`ChatRowMarks`).
+        var quick = ChatQuickMark()
     }
 
     let message: TackyMessage

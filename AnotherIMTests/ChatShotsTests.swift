@@ -244,11 +244,11 @@ final class ChatShotsTests: XCTestCase {
 
     // MARK: - Drawing
 
-    private func makeChat(room: Bool) async throws -> (AppEnvironment, ChatViewModel) {
+    private func makeChat(room: Bool, rows: [TackyMessage]?) async throws -> (AppEnvironment, ChatViewModel) {
         let transport = FakeTransport()
         let env = AppEnvironment.makeForTesting(transport: transport)
         try await env.xmppRuntime().start()
-        let history: [JSONValue] = room ? roomRows() : Self.rows().map(\.raw)
+        let history: [JSONValue] = rows?.map(\.raw) ?? (room ? roomRows() : Self.rows().map(\.raw))
         let roomJID = roomJID
         let ownNick = Self.ownNick
         transport.answerRequests { frame in
@@ -296,10 +296,11 @@ final class ChatShotsTests: XCTestCase {
         style: UIUserInterfaceStyle,
         size: DynamicTypeSize? = nil,
         room: Bool = false,
+        rows: [TackyMessage]? = nil,
         overlay: ((AppEnvironment) -> AnyView)? = nil,
         _ prepare: @escaping (ChatViewModel) -> Void
     ) async throws {
-        let (env, model) = try await makeChat(room: room)
+        let (env, model) = try await makeChat(room: room, rows: rows)
         let root = RouterView { _ in
             Group {
                 if let size {
@@ -404,5 +405,54 @@ extension ChatShotsTests {
             allowsPlaintextFallback: false, replyAuthor: "Lena", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
             onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}, isGroupChat: isRoom
         ))
+    }
+}
+
+extension ChatShotsTests {
+    /// the buttons under a bot's messages: one line, many, a long label, old and live replies, an encrypted one pressed; the same in a room
+    func testTheButtons() async throws {
+        for (name, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("buttons-\(name)", style: style, rows: Self.keyboards()) { _ in }
+            try await shoot("buttons-room-\(name)", style: style, room: true, rows: Self.keyboards(room: "\(roomJID)")) { model in
+                guard let row = model.messages.first(where: { $0.rowID == "k0" }) else { return }
+                _ = model.press(row.actions[0], on: row)
+            }
+        }
+        try await shoot("buttons-ax3", style: .light, size: .accessibility3, rows: Self.keyboards()) { _ in }
+    }
+
+    private static func keyboards(room: String = "") -> [TackyMessage] {
+        func actions(_ labels: [String]) -> JSONValue {
+            .array(labels.enumerated().map { ["id": .string("a\($0.offset)"), "label": .string($0.element)] })
+        }
+        func responses(_ pairs: [(String, String)]) -> JSONValue {
+            .array(pairs.map { ["label": .string($0.0), "value": .string($0.1)] })
+        }
+        var rows: [[String: JSONValue]] = [
+            ["content": ["type": "text", "body": "Норма на сегодня выдана. Принимаете?"], "actions": actions(["Принять", "Отказаться"])],
+            ["content": ["type": "text", "body": "Какую?"], "actions": actions(["Детская", "Обычная", "Двойная", "Праздничная", "С собой", "Позже"])],
+            [
+                "content": ["type": "text", "body": "Распишитесь"],
+                "actions": actions(["Я, нижеподписавшийся, норму получил и обязуюсь съесть"]), "encryption": "omemo"
+            ],
+            ["content": ["type": "text", "body": "Съедена?"], "actions": actions(["Да", "Нет"]), "encryption": "omemo"],
+            [
+                "is_outgoing": true, "encryption": "omemo", "content": ["type": "text", "body": "Да"],
+                "reply_id": "k3", "reply_to_ts": .number(now + 3 * 1_000_000), "reply_body": "Съедена?"
+            ],
+            ["content": ["type": "text", "body": "Запить?"], "responses": responses([("Чай", "Чай"), ("Вода", "Вода")])],
+            ["content": ["type": "text", "body": "Оцените норму"], "responses": responses([("Хорошо", "Хорошо"), ("👍", "Прошу добавки"), ("Без слов", "Без слов")])]
+        ]
+        for index in rows.indices {
+            let isOurs = rows[index]["is_outgoing"] == .bool(true)
+            rows[index]["timestamp"] = .number(now + Double(index) * 1_000_000)
+            rows[index]["jid"] = room.isEmpty ? "lena@example.org" : .string("\(room)?join")
+            rows[index]["nick"] = room.isEmpty ? "" : .string(isOurs ? ownNick : "owl")
+            rows[index]["id"] = .string("k\(index)")
+            rows[index]["is_outgoing"] = .bool(isOurs)
+            rows[index]["from_jid"] = room.isEmpty ? (isOurs ? "me@example.org" : "lena@example.org") : .string("\(room)/\(isOurs ? ownNick : "owl")")
+            rows[index]["server_status"] = "sent"
+        }
+        return rows.map { TackyMessage(.object($0)) }
     }
 }

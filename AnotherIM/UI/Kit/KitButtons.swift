@@ -89,6 +89,48 @@ extension ButtonStyle where Self == KitChipButtonStyle {
     static var kitChipDestructive: KitChipButtonStyle { KitChipButtonStyle(kind: .destructive) }
 }
 
+/// A key under a message, one of a few sharing a line: white words on the accent; one that cannot be pressed is the
+/// accent's words on its pale wash inside a line of it.
+struct KitKeyButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let accent = SharedStyle.Colors.Elements.active
+        let ink = isEnabled ? Color.white : accent
+        configuration.label
+            .font(SharedStyle.Fonts.body.weight(.medium))
+            .lineLimit(1)
+            .foregroundStyle(ink)
+            .tint(ink)
+            .frame(maxWidth: .infinity)
+            .modifier(KitKeyFace(
+                fill: isEnabled ? SharedStyle.Colors.Elements.activeFill : accent.opacity(0.2),
+                line: isEnabled ? .clear : accent.opacity(0.5)
+            ))
+            .opacity(configuration.isPressed ? 0.7 : (isEnabled ? 1 : SharedStyle.Dim.muted))
+    }
+}
+
+extension ButtonStyle where Self == KitKeyButtonStyle {
+    static var kitKey: KitKeyButtonStyle { KitKeyButtonStyle() }
+}
+
+/// A key's shape and height, on one that is not pressed too.
+struct KitKeyFace: ViewModifier {
+    let fill: Color
+    var line = Color.clear
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SharedStyle.Radius.x12, style: .continuous)
+        content
+            .padding(.horizontal, SharedStyle.Space.x12)
+            .padding(.vertical, SharedStyle.Space.x8)
+            .background(fill, in: shape)
+            .overlay(shape.strokeBorder(line, lineWidth: 1))
+            .contentShape(shape)
+    }
+}
+
 /// A round button floating over a list: to the latest message, to a mention. A count rides its top.
 struct KitFloatingButton: View {
     let systemImage: String

@@ -127,6 +127,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case messageCleared(jid: String)
     /// Our edit, retraction or reaction refused after it went; the row is back as it was already.
     case messageEditRefused(jid: String, change: String, reason: String)
+    /// `message ActionRefused`: the sender of a message refused a press of ours on its button (XEP-0439).
+    case messageActionRefused(TackyTypes.MessageActionRefusedEvent)
     /// A stranger's message the stranger rule dropped.
     case messageBlocked(from: String, reason: String)
     /// `file Update` for a transfer the backend carries (unused by this app, which does its own HTTP).
@@ -394,6 +396,7 @@ struct XMPPEvent: Equatable, Sendable {
             let why = args["condition"].stringValue == "too-large" ? TackyMessage.tooLongWords : args["error"].stringValue
             return .messageEditRefused(jid: jid, change: args["change"].stringValue, reason: why.isEmpty ? args["condition"].stringValue : why)
 
+        case ("message", "ActionRefused"): return event.decode(TackyTypes.MessageActionRefusedEvent.self).map(XMPPEventKind.messageActionRefused) ?? .other
         case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)
         case ("file", "Update"): return .fileUpdate(args)
         case ("ephemeral", "TimerChanged"): return .ephemeralTimerChanged(jid: jid, seconds: max(0, args["seconds"].intValue))

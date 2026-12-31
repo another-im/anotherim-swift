@@ -679,6 +679,11 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Message.react(acc: acc, chat: chat, emoji: emoji, id: id))
     }
 
+    /// Press a button a message offers (XEP-0439); a row that came encrypted is refused.
+    func messageSelectAction(_ acc: String, chat: String, id: String, action: String) async throws {
+        _ = try await backend.request(TackyWire.Message.selectAction(acc: acc, chat: chat, id: action, messageId: id))
+    }
+
     /// Send a failed row again; `plaintext` drops OMEMO for this one send.
     func messageResend(_ acc: String, chat: String, id: String, plaintext: Bool = false) async {
         await backend.notify(TackyWire.Message.resend(acc: acc, chat: chat, id: id, plaintext: plaintext))

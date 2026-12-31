@@ -93,9 +93,12 @@ struct ChatMessageRow: View {
     var join = ChatBubbleJoin.none
     /// a message of one file: its acts by the state its bubble last showed, asked as the menu opens
     var fileEntries: () -> [KitMenuEntry] = { [] }
+    /// a button under the bubble pressed, a reply under it chosen (XEP-0439)
+    var onAction: (TackyTypes.QuickAction) -> Void = { _ in }
+    var onResponse: (TackyTypes.QuickResponse) -> Void = { _ in }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: SharedStyle.Bubble.gutterGap) {
+        HStack(alignment: .bubbleFoot, spacing: SharedStyle.Bubble.gutterGap) {
             if isOwn {
                 Spacer(minLength: 0)
             } else {
@@ -160,8 +163,13 @@ private extension ChatMessageRow {
                 }
             } else {
                 ChatBubbleWidth(isOwn: isOwn, beside: SharedStyle.Bubble.beside(isSelecting: isSelecting)) {
-                    bubble
-                        .modifier(ChatBubbleHold(isEnabled: !isSelecting, trailing: isOwn, entries: { menuEntries }, lifted: { bubble }))
+                    ChatQuickColumn {
+                        bubble
+                            .modifier(ChatBubbleHold(isEnabled: !isSelecting, trailing: isOwn, entries: { menuEntries }, lifted: { bubble }))
+                        if ChatQuickResponses.offers(message, isRoom: isGroupChat) {
+                            ChatQuickStrip(message: message, isRoom: isGroupChat, mark: config.quick, onAction: onAction, onResponse: onResponse)
+                        }
+                    }
                 }
                 if isOwn && message.isFailed && !message.retracted {
                     ChatFailedLine(

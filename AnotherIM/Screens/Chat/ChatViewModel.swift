@@ -101,7 +101,9 @@ final class ChatViewModel: ObservableObject {
     /// the oldest message counted by a run told while an older page was out, the top row's own aside
     private var runsToldFrom: Int64?
     /// The window holds the chat's newest row.
-    @Published private(set) var atTail = true
+    @Published private(set) var atTail = true {
+        didSet { marks.set(isRoom: isGroupChat, atTail: atTail) }
+    }
     @Published private(set) var isOnline = false
     @Published private(set) var isBlocked = false
     @Published private(set) var canSend = false {
@@ -263,6 +265,15 @@ final class ChatViewModel: ObservableObject {
     private var marks: ChatRowMarks
     /// `strangerBounced` for the window as it is; `nil` once it changed.
     private var bouncedMemo: Bool?
+    /// what was pressed under the rows on this visit (ChatQuickResponses.swift)
+    private var presses = ChatQuickPresses() {
+        didSet {
+            guard presses != oldValue else { return }
+            marks.set(presses: presses)
+            objectWillChange.send()
+        }
+    }
+    private var pressCount = 0
     /// The roster's standing, read for a chat that has no row.
     @Published private(set) var rosterStanding: ChatPresenceGateState.Standing?
     /// the contact's domain is a gateway to another network: the presence gate lets it be written to
@@ -382,6 +393,7 @@ final class ChatViewModel: ObservableObject {
         // what they draw of it (`RoomChatFace`) redraws them, never the rows
         // (§0), and an occupant's presence -- the members page's -- nothing.
         // Compared once the change is made, on the next turn.
+        marks.set(isRoom: isGroupChat, atTail: atTail)
         marks.set(canEncrypt: canEncrypt, isHeldByLobby: isHeldByLobby)
         marks.set(longRules: longRules)
         roomChange = room.map { room in
@@ -1683,6 +1695,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func edited(_ message: TackyMessage) {
+        presses.waiting[message.rowID] = nil
         let waited = ChatScreenLayout.index(of: message.timestamp, in: messages).map { messages[$0].isSealed } ?? false
         apply([message], vouched: !catchupBusy)
         guard waited, !message.isSealed else { return }
@@ -2140,16 +2153,7 @@ final class ChatViewModel: ObservableObject {
         let words = isGroupChat ? RoomMentions.xmlSafe(trimmed) : trimmed
         // libtacky sends no reply in a secret chat: the quote goes in the words
         let body = secret != nil && !words.isEmpty && replyTo != nil ? SecretChat.reply(words, to: replyTo?.body ?? "") : words
-        guard !body.isEmpty else { return false }
-        guard canSend else {
-            lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
-            return false
-        }
-        if let room, !room.canSend {
-            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
-            return false
-        }
-        guard let api = try? appEnv.api() else { return false }
+        guard !body.isEmpty, maySend(), let api = try? appEnv.api() else { return false }
         typingTask?.cancel()
         typingTask = nil
         composingSent = false
@@ -2170,6 +2174,19 @@ final class ChatViewModel: ObservableObject {
             } catch {
                 self?.setError(error, operation: "message.send")
             }
+        }
+        return true
+    }
+
+    /// whether words can go out now; why not is said
+    private func maySend() -> Bool {
+        guard canSend else {
+            lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
+            return false
+        }
+        if let room, !room.canSend {
+            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
+            return false
         }
         return true
     }
@@ -2438,6 +2455,80 @@ final class ChatViewModel: ObservableObject {
                 self?.reactionRefused(error)
             }
         }
+    }
+
+    /// A button under a message pressed: told to its sender, who answers with a message or a correction. One of a row
+    /// that came encrypted would go in the clear, so its label goes as an ordinary reply, and true is returned.
+    func press(_ action: TackyTypes.QuickAction, on message: TackyMessage) -> Bool {
+        let row = message.rowID
+        guard message.encryption.isEmpty else {
+            // a second tap before the row is drawn with its choice
+            if let sent = presses.sent[row], message.actions.contains(where: { $0.id == sent }) { return false }
+            return sendQuick(action.label, replyTo: message, { $0.sent[row] = action.id }, undo: { $0.sent[row] = nil })
+        }
+        guard let api = try? appEnv.api() else { return false }
+        pressCount += 1
+        let press = ChatQuickPresses.Press(action: action.id, number: pressCount)
+        presses.waiting[row] = press
+        Task { [weak self, owner, chatJID] in
+            do {
+                try await api.messageSelectAction(owner.rawValue, chat: chatJID, id: row, action: action.id)
+                try? await Task.sleep(for: Self.pressTimeout)
+            } catch {
+                self?.quickNotSent(error)
+            }
+            guard let self, presses.waiting[row] == press else { return }
+            presses.waiting[row] = nil
+        }
+        return false
+    }
+
+    /// A reply a message suggests chosen: its value goes as an ordinary message. False when nothing went.
+    func choose(_ response: TackyTypes.QuickResponse, on message: TackyMessage) -> Bool {
+        let row = message.rowID
+        guard !presses.answered.contains(row) else { return false }
+        return sendQuick(response.value, replyTo: nil, { $0.answered.insert(row) }, undo: { $0.answered.remove(row) })
+    }
+
+    /// how long a press waits for its answer (anotherim-js `PENDING_MS`)
+    static let pressTimeout: Duration = .seconds(30)
+
+    /// a button's words as a message, the composer's own left as they are; marked at once, so a second tap sends nothing
+    private func sendQuick(
+        _ text: String, replyTo: TackyMessage?, _ note: (inout ChatQuickPresses) -> Void, undo: @escaping (inout ChatQuickPresses) -> Void
+    ) -> Bool {
+        guard maySend(), let api = try? appEnv.api() else { return false }
+        note(&presses)
+        // libtacky sends no reply in a secret chat
+        let replyID = isSecretChat ? nil : replyTo?.rowID
+        Task { [weak self, owner, chatJID] in
+            do {
+                _ = try await api.messageSend(owner.rawValue, chat: chatJID, body: text, replyToID: replyID, linkPreview: nil, clearsDraft: false)
+            } catch {
+                guard let self else { return }
+                undo(&presses)
+                quickNotSent(error)
+            }
+        }
+        return true
+    }
+
+    /// something new from the other side: what they were typing, and the answer to a press
+    private func heard() {
+        if !isGroupChat { peerPresence.typingLapsed() }
+        presses.waiting.removeAll()
+    }
+
+    private func pressRefused(_ refusal: TackyTypes.MessageActionRefusedEvent) {
+        guard isThisChat(refusal.chat) else { return }
+        presses.waiting[refusal.messageId] = nil
+        lastError = ChatQuickResponses.refusal(condition: refusal.condition, text: refusal.text)
+    }
+
+    private func quickNotSent(_ error: any Error) {
+        let reason = XMPPError.from(error).message
+        lastError = String(localized: "Chat.quick.notSent", defaultValue: "Could not send: \(reason)")
+        appEnv.logChatError(operation: "message.quick", owner: owner, dialog: peer, error: error)
     }
 
     private func reactionRefused(_ error: any Error) {
@@ -3294,6 +3385,9 @@ final class ChatViewModel: ObservableObject {
         case .messageEditRefused(let jid, _, _):
             return ours(jid)
 
+        case .messageActionRefused(let refusal):
+            return ours(refusal.chat)
+
         case .messageNew(let jid, _), .messageEdited(let jid, _), .messageRemoved(let jid, _), .messageTail(let jid, _), .messageDeleted(let jid, _):
             return ours(jid)
 
@@ -3377,7 +3471,7 @@ final class ChatViewModel: ObservableObject {
 
         case .messageNew(let jid, let message):
             guard await takesRow(jid) else { return }
-            if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
+            if !message.isOutgoing { heard() }
             if message.isOutgoing { dropNewMessages() }
             if isGroupChat, ChatMentions.counts(message) { addMentions([ChatMentions.Row(message)]) }
             noteRunTold(message)
@@ -3462,6 +3556,8 @@ final class ChatViewModel: ObservableObject {
         case .messageEditRefused(let jid, let change, let reason):
             guard isThisChat(jid) else { return }
             lastError = Self.refused(change, reason: reason)
+
+        case .messageActionRefused(let refusal): pressRefused(refusal)
 
         case .messageOwnRead(let jid, let timestamp):
             guard isThisChat(jid) else { return }

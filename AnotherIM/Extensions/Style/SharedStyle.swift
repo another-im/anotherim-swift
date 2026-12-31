@@ -406,6 +406,8 @@ extension SharedStyle {
         /// From the words to the reactions, from a picture or a card to the time under it, from the last line's end to the
         /// time on it.
         static let gap: CGFloat = Space.x4
+        /// The buttons under a bubble, at least, while the column has the room.
+        static let keysWidth: CGFloat = 260
     }
 
     /// The composer's bar (`ChatComposer`): about 46 high on the Mac,

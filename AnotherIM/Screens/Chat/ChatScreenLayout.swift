@@ -106,6 +106,7 @@ enum ChatScreenLayout {
             && old.isUnreadableRun == new.isUnreadableRun && old.isNotice == new.isNotice
             && old.nick == new.nick && old.fromJID == new.fromJID && old.jid == new.jid
             && senderKey(for: old, isGroupChat: isGroupChat) == senderKey(for: new, isGroupChat: isGroupChat)
+            && ChatQuickResponses.offers(old, isRoom: isGroupChat) == ChatQuickResponses.offers(new, isRoom: isGroupChat)
     }
 
     private static func item(
@@ -150,7 +151,11 @@ enum ChatScreenLayout {
                     reservesAvatarSpace: true,
                     isHighlighted: highlightedTimestamp == current.timestamp
                 ),
-                joins: .init(above: joinsPrevious, below: joinsNext)
+                // buttons under a bubble stand between it and the author's next one
+                joins: .init(
+                    above: joinsPrevious && previous.map { ChatQuickResponses.offers($0, isRoom: isGroupChat) } != true,
+                    below: joinsNext && !ChatQuickResponses.offers(current, isRoom: isGroupChat)
+                )
             )
         )
     }

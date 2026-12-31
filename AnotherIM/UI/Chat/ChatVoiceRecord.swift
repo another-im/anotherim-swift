@@ -23,7 +23,7 @@ struct VoiceRecordButton: View {
             .font(SharedStyle.Fonts.glyph)
             .foregroundStyle(foreground)
             .symbolRenderingMode(.monochrome)
-            .frame(width: column, height: column)
+            .frame(width: column, height: ChatComposer.row(column))
             .background {
                 if recorder.isRecording {
                     Circle().fill(SharedStyle.Colors.Elements.activeFill)

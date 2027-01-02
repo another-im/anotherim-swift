@@ -21,6 +21,8 @@ struct ChatBridgeTabs {
     /// the connected bridges by their domains; as the last run left them until each is asked again
     private(set) var networks: [String: ChatNetwork] = [:]
     var asked: [BareJID: Set<String>] = [:]
+    /// the accounts whose gateways were asked this session: what has not answered by then is judged by the chats
+    var heard: Set<BareJID> = []
     var hasRead = false
 
     /// Take the gateways' answers in; an unknown one stays as it was. True when a bridge came or went.
@@ -30,7 +32,7 @@ struct ChatBridgeTabs {
             var isUnknown = false
             var network: ChatNetwork?
             for (account, names) in domains where names.contains(domain) {
-                switch Self.standing(of: domain, on: account) {
+                switch standing(of: domain, on: account) {
                 case .unknown: isUnknown = true
                 case .noBridge: break
                 case .bridge(let found): network = found
@@ -43,13 +45,14 @@ struct ChatBridgeTabs {
         return true
     }
 
-    /// The account's own gateways say whether it is linked; one elsewhere is connected once a chat goes through it.
-    private static func standing(of domain: String, on account: BareJID) -> Standing {
+    /// The account's own gateways say whether it is linked; one elsewhere, or one that does not say, is connected once a chat goes through it.
+    private func standing(of domain: String, on account: BareJID) -> Standing {
         let list = GatewayList.shared
-        guard list.isLoaded(account) else { return .unknown }
+        guard list.isLoaded(account) || heard.contains(account) else { return .unknown }
         if let gateway = list.gateways(of: account).first(where: { $0.jid == domain }) {
             if gateway.isConnected { return .bridge(gateway.network) }
-            return gateway.registered == nil ? .unknown : .noBridge
+            guard gateway.registered == nil else { return .noBridge }
+            return heard.contains(account) ? .bridge(gateway.network) : .unknown
         }
         guard let known = GatewayDomains.shared.knownGateway(domain, acc: account.rawValue) else { return .unknown }
         return known.map(Standing.bridge) ?? .noBridge
@@ -111,6 +114,7 @@ extension ChatsListViewModel {
         bridges.asked[owner, default: []].formUnion(new)
         Task { [weak self] in
             await GatewayList.shared.learn(owner, api: api)
+            self?.bridges.heard.insert(owner)
             self?.bridgesLearned()
             let listed = Set(GatewayList.shared.gateways(of: owner).map(\.jid))
             for domain in new.subtracting(listed) where GatewayDomains.shared.knownGateway(domain, acc: owner.rawValue) == nil {

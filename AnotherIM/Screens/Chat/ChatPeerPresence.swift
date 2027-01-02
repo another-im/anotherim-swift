@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// The 1:1 chat header's line under the name (anotherim-js views/chat-view.ts
@@ -352,6 +353,8 @@ final class ChatPeerPresence: ObservableObject {
 @MainActor
 final class GatewayDomains {
     static let shared = GatewayDomains()
+    /// a domain turned out to be a gateway
+    let learned = PassthroughSubject<Void, Never>()
 
     /// What a domain turned out to be: a gateway of this identity type
     /// ("" when it names none), or nil for no gateway.
@@ -428,7 +431,7 @@ final class GatewayDomains {
         let answer = await task.value
         asking[place.key] = nil
         guard let answer else { return nil }
-        known[place.key] = answer
+        if known.updateValue(answer, forKey: place.key) == nil, answer != nil { learned.send() }
         return answer
     }
 

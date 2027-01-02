@@ -266,21 +266,18 @@ extension ChatMessageRow {
                 }
                 .padding(contentPadding)
                 .layoutValue(key: ChatBubbleSpans.self, value: .fitted)
+            } else if isSticker {
+                // at the row's own side under a wider quote, the reactions with it
+                sticker
+                    .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
+                    .layoutValue(key: ChatBubbleSpans.self, value: .natural)
             } else {
                 ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
                     content
                 }
                 .padding(contentPadding)
-                .overlay(alignment: .bottomTrailing) {
-                    if isSticker {
-                        ChatBubbleMeta(message: message, isPinned: config.isPinned, readBy: config.readBy, tint: SharedStyle.Colors.Text.white)
-                            .padding(SharedStyle.Label.badge)
-                            .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
-                            .padding(SharedStyle.Space.x6)
-                    }
-                }
             }
-            if !timeIsInWords && (!isSticker || !$container.reactionKinds.isEmpty) {
+            if !timeIsInWords && !isSticker {
                 foot
                     .layoutValue(key: ChatBubbleSpans.self, value: .natural)
             }
@@ -290,6 +287,25 @@ extension ChatMessageRow {
         .contentShape(shape)
         // one element for VoiceOver: the sender, the words, the time and the marks in the order drawn
         .accessibilityElement(children: .combine)
+    }
+
+    private var sticker: some View {
+        ChatBubbleColumn {
+            ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
+                content
+            }
+            .padding(contentPadding)
+            .overlay(alignment: .bottomTrailing) {
+                ChatBubbleMeta(message: message, isPinned: config.isPinned, readBy: config.readBy, tint: SharedStyle.Colors.Text.white)
+                    .padding(SharedStyle.Label.badge)
+                    .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
+                    .padding(SharedStyle.Space.x6)
+            }
+            if !$container.reactionKinds.isEmpty {
+                foot
+                    .layoutValue(key: ChatBubbleSpans.self, value: .natural)
+            }
+        }
     }
 
     /// a hidden sender's row, folded as a withdrawn one is: the name, and "Hidden message"

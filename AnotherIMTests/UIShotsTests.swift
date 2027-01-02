@@ -39,7 +39,7 @@ final class UIShotsTests: XCTestCase {
                             avatars: env.avatars,
                             model: ChatListRowModel(
                                 item: item, today: ChatsListScreen.startOfToday,
-                                isBlocked: item.entry.blocked, isOpen: item.entry.jid.hasPrefix("open")
+                                isBlocked: item.entry.blocked, isAsking: true, isOpen: item.entry.jid.hasPrefix("open")
                             ),
                             onAction: { _ in }
                         )

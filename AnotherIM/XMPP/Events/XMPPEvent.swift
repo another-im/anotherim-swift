@@ -72,6 +72,8 @@ enum XMPPEventKind: Equatable, Sendable {
     /// The people hidden in a room changed, here or on another of our devices (the sync store's
     /// `hide/<room>/…`, anotherim-js state/hidden-senders.ts): the room reads its list again.
     case hiddenSenders(room: String)
+    /// Who waits for an answer to their contact request now, told by XMPPRuntime as one comes, is answered or goes.
+    case openRequests(Set<BareJID>)
     /// `sync Changed {ns, key, …}`: an entry of the account's sync store
     /// changed (XMPPRuntime keeps the copy and tells the kinds above).
     case syncChanged(key: String, remote: Bool)

@@ -291,6 +291,7 @@ struct ChatsListScreen: View {
                 item: item,
                 today: today,
                 isBlocked: viewModel.isBlocked(item),
+                isAsking: viewModel.isAsking(item),
                 canBlock: env.supportsBlocking(item.owner),
                 isOpen: live && chatPane?.isShowing(item) == true
             ),
@@ -330,6 +331,7 @@ struct ChatsListScreen: View {
                     item: target.item,
                     today: today,
                     isBlocked: viewModel.isBlocked(target.item),
+                    isAsking: viewModel.isAsking(target.item),
                     canBlock: env.supportsBlocking(target.item.owner),
                     isLifted: true
                 ),

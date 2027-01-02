@@ -153,10 +153,10 @@ actor XMPPRuntime {
         case "subscribe" where !preauth:
             subscriptionRequests[account, default: [:]][jid] = nick.trimmingCharacters(in: .whitespacesAndNewlines)
             subscriptionRequestLines[account, default: [:]][jid] = Self.requestLine(status)
+            publishOpenRequests(of: account)
 
         case "unsubscribe", "unsubscribed":
-            subscriptionRequests[account]?.removeValue(forKey: jid)
-            subscriptionRequestLines[account]?.removeValue(forKey: jid)
+            forgetSubscriptionRequest(jid, account: account)
 
         default:
             break
@@ -442,8 +442,14 @@ extension XMPPRuntime {
     /// A request answered: here (`roster approve` or `roster deny`), or
     /// elsewhere, as a roster item now `from` or `both` says.
     func forgetSubscriptionRequest(_ jid: BareJID, account: BareJID) {
-        subscriptionRequests[account]?.removeValue(forKey: jid)
+        guard subscriptionRequests[account]?.removeValue(forKey: jid) != nil else { return }
         subscriptionRequestLines[account]?.removeValue(forKey: jid)
+        publishOpenRequests(of: account)
+    }
+
+    private func publishOpenRequests(of account: BareJID) {
+        let raw = TackyEvent(module: "roster", name: "OpenRequests", args: .object(["acc": .string(account.rawValue)]))
+        publish(XMPPEvent(account: account, kind: .openRequests(Set(subscriptionRequests(for: account).keys)), raw: raw))
     }
 
     /// A request's line as it is kept: a stranger wrote it, so it is one

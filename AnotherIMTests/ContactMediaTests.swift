@@ -44,6 +44,35 @@ final class ContactMediaTests: XCTestCase {
         XCTAssertEqual(sender(from: "team@conf.example.org/ben", nick: "ben", peerName: nil), "ben")
     }
 
+    /// the viewer pages older to newer, a message's pictures from its first to its last, on pages read later too
+    func testThePhotoViewerPagesAnAlbumFromItsFirstPicture() async throws {
+        func row(_ stamp: Int, _ names: [String]) -> JSONValue {
+            let files: [JSONValue] = names.map { ["url": .string("https://x/\($0).jpg"), "mime": "image/jpeg", "type": "image"] }
+            return ["timestamp": .number(Double(stamp)), "from_jid": "ann@example.org", "content": ["type": "media", "attachments": .array(files)]]
+        }
+        let older = [row(2, ["c1", "c2"]), row(1, ["d"])]
+        let newest = [row(100, ["after"]), row(99, ["a1", "a2", "a3"])] + (3 ... 60).reversed().map { row($0, ["p\($0)"]) }
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            guard frame.module == "message", frame.method == "media" else { return .null }
+            return .array(frame.args["before"] == 3 ? older : newest)
+        }
+        let runtime = try AppEnvironment.makeForTesting(transport: transport).xmppRuntime()
+        try await runtime.start()
+        let album = TackyMessage(newest[1])
+        let source = try await PhotoViewerSource(
+            opened: PhotoViewerItem(message: album, attachment: album.attachments[0], peerName: "Ann"),
+            api: runtime.api, owner: BareJID("me@example.org"), chat: "ann@example.org"
+        )
+        func names() -> [String] {
+            source.items.map { $0.attachment.url.replacingOccurrences(of: "https://x/", with: "").replacingOccurrences(of: ".jpg", with: "") }
+        }
+        await source.loadAround()
+        XCTAssertEqual(Array(names().suffix(5)), ["p60", "a1", "a2", "a3", "after"])
+        await source.loadOlder()
+        XCTAssertEqual(Array(names().prefix(4)), ["d", "c1", "c2", "p3"])
+    }
+
     /// a stranger's or a room's card waits for a tap
     func testAnyOtherCardWaitsForATap() async throws {
         let sent = try await fetchesOnCard { model in await model.activate() }

@@ -121,7 +121,7 @@ final class ChatDisappearing: ObservableObject {
             try await api.ephemeralSetTimer(owner.rawValue, jid: chat, seconds: value)
         } catch {
             seconds = was
-            let why = (error as? TackyError)?.backendMessage ?? XMPPError.from(error).message
+            let why = XMPPError.from(error).message
             onError(String(localized: "Chat.disappearing.refused", defaultValue: "Could not set the timer: \(why)"))
         }
     }

@@ -92,7 +92,7 @@ struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, Localized
         if let error = error as? XMPPError { return error }
         if let error = error as? TackyError {
             switch error {
-            case .backend(let message): return XMPPError(.backend, message)
+            case .backend: return XMPPError(.backend, error.localizedDescription)
             case .dead(let reason): return XMPPError(.notRunning, "The backend stopped: \(reason)")
             case .notRunning: return .notRunning
             case .timeout(let module, let method): return XMPPError(.timeout, "No reply to \(module) \(method).")

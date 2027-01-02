@@ -833,6 +833,7 @@ final class ChatViewModel: ObservableObject {
             center.addObserver(forName: .appMessagesReopened, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.reconcile()
+                    await self?.room?.reload()
                 }
             },
             center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in

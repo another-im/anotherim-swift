@@ -48,12 +48,20 @@ enum TackyError: Error, Equatable, LocalizedError, Sendable {
 
     var errorDescription: String? {
         switch self {
+        case .backend where isMainTierClosed:
+            return String(localized: "Error.duringCall", defaultValue: "Not available until the call ends")
+
         case .backend(let message): return message
         case .dead(let error): return "The backend stopped: \(error)"
         case .notRunning: return "The backend is not running."
         case .timeout(let module, let method): return "No reply from the backend to \(module) \(method)."
         case .badReply(let what): return "Unexpected reply from the backend: \(what)."
         }
+    }
+
+    /// `TACKY TIER call`: the account has no chats while a call holds it in the call tier. the wire brings the words alone
+    var isMainTierClosed: Bool {
+        backendMessage?.contains("the main tier is closed") == true
     }
 
     /// The backend's own message, for a screen that shows it; `nil` for the

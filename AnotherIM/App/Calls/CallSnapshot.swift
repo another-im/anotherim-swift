@@ -143,6 +143,18 @@ struct CallSnapshot: Equatable, Identifiable, Sendable {
     /// the gateway the peer is behind, on a call that started without video and never takes any: Matrix (libtacky
     /// `RenegBlocked`)
     var noVideoThrough: ChatNetwork?
+    /// the caller is not in the roster
+    var isStranger = false
+
+    /// the peer's address where the name is not it
+    var address: String? {
+        name == peer.rawValue ? nil : peer.rawValue
+    }
+
+    /// the name outside the app: a stranger's own word for themselves comes with the address, as in notices
+    var systemName: String {
+        isStranger ? address.map { "\(name) (\($0))" } ?? name : name
+    }
 
     var isLive: Bool {
         if case .ended = phase { return false }

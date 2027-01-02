@@ -50,7 +50,7 @@ extension CallsModel {
         pending.account = push.account
         pendingVoIPPushes[sid] = pending
         do {
-            try await callKit.reportIncoming(callID: pending.callKitID, name: push.name ?? peer.rawValue, video: pending.isVideo)
+            try await callKit.reportIncoming(callID: pending.callKitID, name: push.name ?? callers.name(peer.rawValue, account: push.account) ?? peer.rawValue, video: pending.isVideo)
         } catch {
             pendingVoIPPushes.removeValue(forKey: sid)
             log("incoming push CallKit report failed", sid: sid, error: error)

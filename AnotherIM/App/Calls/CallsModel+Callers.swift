@@ -16,10 +16,36 @@ extension CallsModel {
         }
     }
 
-    /// The roster name, or the bare JID; the mirror's in the call tier.
+    /// The name the chats show: the roster's, else the nick, or the bare JID; the mirror's in the call tier.
     func contactName(_ peer: BareJID, account: BareJID) async -> String {
-        await rosterRows(account)
-        return callers.name(peer.rawValue, account: account.rawValue) ?? peer.rawValue
+        var nick = ""
+        if await rosterRows(account) != nil, callers.accounts[account.rawValue.lowercased()]?[peer.rawValue.lowercased()]?.isEmpty != false {
+            nick = await readNick(peer.rawValue, account: account) ?? ""
+        }
+        return nick.isEmpty ? callers.name(peer.rawValue, account: account.rawValue) ?? peer.rawValue : nick
+    }
+
+    /// `author get`: the nick someone publishes or their messages carry, '' for none, kept for the call tier where they
+    /// are a contact; nil when it is not served. An incoming call waits for it, as for the roster.
+    @discardableResult
+    func readNick(_ peer: String, account: BareJID) async -> String? {
+        let jid = peer.lowercased()
+        guard let names = try? await api.authorGet(account.rawValue, chat: jid, timeout: .seconds(2)) else { return nil }
+        let name = (names[jid] ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nick = name.lowercased() == jid ? "" : name
+        let key = account.rawValue.lowercased()
+        if callers.accounts[key]?[jid]?.isEmpty == true, callers.nicks[key]?[jid] != nick {
+            callers.nicks[key, default: [:]][jid] = nick
+            saveCallers()
+        }
+        return nick
+    }
+
+    /// the contacts with no name the mirror has not asked about, one after another
+    private func readMissingNicks(_ account: BareJID) async {
+        for jid in callers.unnamed(account: account.rawValue) where callers.nicks[account.rawValue.lowercased()]?[jid] == nil {
+            guard await readNick(jid, account: account) != nil else { return }
+        }
     }
 
     /// A roster item of the account. In the call tier, where the roster cannot be read, the mirror says; an account
@@ -40,7 +66,7 @@ extension CallsModel {
         Task { [weak self] in
             var again = true
             while again, let model = self {
-                await model.rosterRows(account)
+                if await model.rosterRows(account) != nil { await model.readMissingNicks(account) }
                 again = model.rosterReads[account] == true
                 model.rosterReads[account] = again ? false : nil
             }

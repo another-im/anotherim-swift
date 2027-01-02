@@ -220,6 +220,13 @@ private extension CallScreenFace {
             peerTitle
                 .font(SharedStyle.Fonts.largeTitle.weight(.semibold))
                 .foregroundStyle(look.ink)
+            if let address = call.address {
+                Text(address)
+                    .font(SharedStyle.Fonts.subheadline)
+                    .foregroundStyle(look.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
             CallScreenFacts(call: call, look: look, expandSecurity: expandSecurity)
         }
         .padding(.horizontal, SharedStyle.Space.x8)

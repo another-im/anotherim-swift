@@ -14,6 +14,9 @@ struct CallerMirror: Codable, Equatable, Sendable {
     /// account → contact → the roster's name ('' for none), all bare and
     /// lowercased.
     var accounts: [String: [String: String]] = [:]
+    /// account → a contact the roster leaves unnamed → the nick the chats show for them ('' for none), lowercased;
+    /// one never asked about is not here
+    var nicks: [String: [String: String]] = [:]
     /// account → `calls_from_strangers` as last read, lowercased; an account
     /// never read is not here
     var callsFromStrangers: [String: Bool] = [:]
@@ -25,10 +28,17 @@ struct CallerMirror: Codable, Equatable, Sendable {
             contacts[row.jid.lowercased()] = row.name.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         accounts[account.lowercased()] = contacts
+        nicks[account.lowercased()] = nicks[account.lowercased()]?.filter { contacts[$0.key]?.isEmpty == true }
+    }
+
+    /// The contacts of an account with no name in the roster.
+    func unnamed(account: String) -> [String] {
+        accounts[account.lowercased(), default: [:]].filter(\.value.isEmpty).keys.sorted()
     }
 
     mutating func remove(account: String) {
         accounts[account.lowercased()] = nil
+        nicks[account.lowercased()] = nil
         callsFromStrangers[account.lowercased()] = nil
     }
 
@@ -52,20 +62,21 @@ struct CallerMirror: Codable, Equatable, Sendable {
         return contacts[jid] != nil
     }
 
-    /// The roster's name, nil for none or a stranger.
+    /// The roster's name, else the nick; nil for neither or a stranger.
     func name(_ peer: String, account: String) -> String? {
-        guard let name = accounts[account.lowercased()]?[peer.lowercased()], !name.isEmpty else { return nil }
-        return name
+        let (account, peer) = (account.lowercased(), peer.lowercased())
+        return [accounts[account]?[peer], nicks[account]?[peer]].compactMap(\.self).first { !$0.isEmpty }
     }
 
     // MARK: - The file
 
     init() {}
 
-    /// a file from before the stranger rule was kept has none
+    /// a file from before the stranger rule or the nicks were kept has none
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         accounts = try container.decode([String: [String: String]].self, forKey: .accounts)
+        nicks = try container.decodeIfPresent([String: [String: String]].self, forKey: .nicks) ?? [:]
         callsFromStrangers = try container.decodeIfPresent([String: Bool].self, forKey: .callsFromStrangers) ?? [:]
     }
 

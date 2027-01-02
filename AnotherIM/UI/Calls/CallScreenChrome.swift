@@ -59,9 +59,9 @@ struct CallScreenShade: View {
 }
 
 /// The top of the call's screen. On the peer's colour the button that folds the call alone; over video one small
-/// strip: that button, who and how long on one line, the peer's note and the warning under it, and the security
-/// emoji at its end. Where the line has no room the emoji go under it, then the time and the notes too; only where
-/// the name alone does not fit it gives up its middle. Its type grows no further than a bar's
+/// strip: that button, who and how long on one line, the address of a peer with a name, their note and the warning
+/// under it, and the security emoji at its end. Where the line has no room the emoji go under it, then the time and the
+/// notes too; only where the name alone does not fit it gives up its middle. Its type grows no further than a bar's
 /// (`CallScreenLayout.stripTypeCap`).
 struct CallScreenHeader: View {
     let call: CallSnapshot
@@ -118,6 +118,7 @@ struct CallScreenHeader: View {
                 name(fits: true)
                 status
             }
+            address
             notes
         }
         .accessibilityElement(children: .combine)
@@ -133,6 +134,7 @@ struct CallScreenHeader: View {
             }
             VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 VStack(alignment: .leading, spacing: 0) {
+                    address
                     status
                     notes
                 }
@@ -160,6 +162,18 @@ struct CallScreenHeader: View {
             .font(SharedStyle.Fonts.subheadline.monospacedDigit())
             .lineLimit(1)
             .fixedSize()
+    }
+
+    /// gives up its middle and never moves the line over it
+    @ViewBuilder
+    private var address: some View {
+        if let address = call.address {
+            Text(address)
+                .font(SharedStyle.Fonts.footnote)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var notes: some View {

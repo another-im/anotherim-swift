@@ -169,7 +169,7 @@ extension CallsModel {
     /// wake the calls.
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .call, .groupCall, .mediaHostCommand, .connectionState(.ready), .rosterChanged, .accountRemoved:
+        case .call, .groupCall, .mediaHostCommand, .connectionState(.ready), .rosterChanged, .nickChanged, .accountRemoved:
             true
 
         case .messageBlocked(_, let reason):
@@ -202,6 +202,10 @@ extension CallsModel {
         case .rosterChanged:
             guard let account = event.account else { return }
             readRosterSoon(account)
+
+        case .nickChanged(let jid):
+            guard let account = event.account, callers.unnamed(account: account.rawValue).contains(jid.lowercased()) else { return }
+            Task { [weak self] in await self?.readNick(jid, account: account) }
 
         case .accountRemoved:
             guard let account = event.account else { return }
@@ -328,6 +332,7 @@ extension CallsModel {
             direction: .incoming, phase: .ringingIn, route: currentRoute()
         )
         call.isKnownToCallKit = pending != nil
+        call.isStranger = callers.isKnown(peer.rawValue, account: account.rawValue) == false
         setCall(call)
         ledger.offeredVideo = offeredVideo
         ledger.toldCallKitVideo = offeredVideo
@@ -518,7 +523,7 @@ extension CallsModel {
         // the caller gave up or the ring ran out. the backend's full session tells of it by itself; its call
         // session, all there is while the messages are closed, does not
         if neverShown, outcome == .missed, call.direction == .incoming {
-            tellMissed(sid: sid, account: call.account.rawValue, peer: call.peer, video: ledger.offeredVideo, name: call.name)
+            tellMissed(sid: sid, account: call.account.rawValue, peer: call.peer, video: ledger.offeredVideo, name: call.systemName)
         }
         call.phase = .ended(CallEnd(outcome: outcome, reason: reason, failed: failed, at: Date()))
         call.isSelfViewRendering = false

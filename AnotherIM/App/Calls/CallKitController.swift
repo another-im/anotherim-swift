@@ -108,7 +108,7 @@ final class CallKitController: NSObject, CXProviderDelegate, CallKitReporting, @
     func updateIncoming(_ call: CallSnapshot, hasVideo: Bool) {
         let update = CXCallUpdate()
         update.remoteHandle = handle(for: call)
-        update.localizedCallerName = call.name
+        update.localizedCallerName = call.systemName
         update.hasVideo = hasVideo
         provider.reportCall(with: call.callKitID, updated: update)
     }
@@ -228,7 +228,7 @@ final class CallKitController: NSObject, CXProviderDelegate, CallKitReporting, @
     }
 
     private func handle(for call: CallSnapshot) -> CXHandle {
-        CXHandle(type: .generic, value: call.name)
+        CXHandle(type: .generic, value: call.systemName)
     }
 
     private func store(_ action: CXAction) {
@@ -273,6 +273,6 @@ protocol CallKitReporting: AnyObject, Sendable {
 
 extension CallKitReporting {
     func reportIncoming(_ call: CallSnapshot, video: Bool) async throws {
-        try await reportIncoming(callID: call.callKitID, name: call.name, video: video)
+        try await reportIncoming(callID: call.callKitID, name: call.systemName, video: video)
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The user's own folders made, changed, put in order and deleted; the built-in three are nobody's to change.
+/// The user's own folders made, changed and deleted, and every folder put in order; the built-in three are nobody's to change.
 extension ChatsListViewModel {
     var ownFolders: [ChatListFolder] {
         folders.filter { !$0.builtin }
@@ -39,12 +39,15 @@ extension ChatsListViewModel {
         await loadFolders()
     }
 
-    /// The own folders in this order, drawn at once; the order is this device's alone, as in anotherim-js.
-    func orderFolders(_ ids: [String]) async throws {
-        let own = ownFolders
-        folders = folders.filter(\.builtin) + ids.compactMap { id in own.first { $0.id == id } }
-        defer { Task { await loadFolders() } }
-        try await appEnv.api().changeFolders { $0.order(ids) }
+    /// an installation setting, the strip's ids in the user's order; empty until one is moved
+    nonisolated static let folderOrderSetting = "anotherim_folder_order"
+
+    /// The strip in this order, drawn at once; the order is this device's alone.
+    func orderFolders(_ ids: [String]) {
+        folderOrder = ids
+        folderSettingsChanged()
+        guard let api = try? appEnv.api() else { return }
+        Task { await api.settingSet(Self.folderOrderSetting, value: JSONValue.array(ids.map { .string($0) }).serialized()) }
     }
 
     // MARK: - One list or a section for each account
@@ -75,16 +78,19 @@ extension ChatsListViewModel {
             return
         }
         if isSplit { splitFolders.insert(folder.id) } else { splitFolders.remove(folder.id) }
-        splitFoldersChanged()
+        folderSettingsChanged()
         await api.settingSet(Self.splitFoldersSetting, value: JSONValue.array(splitFolders.sorted().map { .string($0) }).serialized())
     }
 
     /// Read before the first rows land: they are drawn once, the way they stay.
-    func readSplitFolders() async {
-        guard !hasReadSplitFolders, let text = try? await appEnv.api().settingGet(Self.splitFoldersSetting) else { return }
-        hasReadSplitFolders = true
-        splitFolders = Set((try? JSONValue.parse(text))?.stringArray ?? [])
-        splitFoldersChanged()
+    func readFolderSettings() async {
+        guard !hasReadFolderSettings, let api = try? appEnv.api(),
+              let split = try? await api.settingGet(Self.splitFoldersSetting),
+              let order = try? await api.settingGet(Self.folderOrderSetting) else { return }
+        hasReadFolderSettings = true
+        splitFolders = Set((try? JSONValue.parse(split))?.stringArray ?? [])
+        folderOrder = (try? JSONValue.parse(order))?.stringArray ?? []
+        folderSettingsChanged()
     }
 
     // MARK: - What a folder can name

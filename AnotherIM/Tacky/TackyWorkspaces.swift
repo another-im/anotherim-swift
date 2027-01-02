@@ -163,14 +163,6 @@ struct TackyWorkspaces: Equatable, Sendable {
     mutating func drop(_ ids: Set<String>) {
         records.removeAll { ids.contains($0.id) }
     }
-
-    /// the named ones in that order, the rest after them
-    mutating func order(_ ids: [String]) {
-        let place = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        records = records.enumerated()
-            .sorted { (place[$0.element.id] ?? .max, $0.offset) < (place[$1.element.id] ?? .max, $1.offset) }
-            .map(\.element)
-    }
 }
 
 // MARK: - This device's copy and the accounts' ones

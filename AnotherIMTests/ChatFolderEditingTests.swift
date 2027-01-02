@@ -59,15 +59,6 @@ final class ChatFolderEditingTests: XCTestCase {
         XCTAssertNil(list.save(id: id, name: "Work", filter: [:], now: now), "deleted meanwhile")
     }
 
-    func testTheOrderIsThisDevicesAlone() throws {
-        var list = try XCTUnwrap(TackyWorkspaces(#"{"workspaces":[{"id":"a","name":"A","ts":1},{"id":"b","name":"B","ts":1},{"id":"c","name":"C","ts":1}]}"#))
-        let published = list.published
-        list.order(["c", "a"])
-        XCTAssertEqual(list.records.map(\.id), ["c", "a", "b"])
-        XCTAssertEqual(list.published, published)
-        XCTAssertEqual(TackyWorkspaces(list.kept)?.records.map(\.id), ["c", "a", "b"])
-    }
-
     func testAnotherimJSsFirstWindowIsNoFolderUntilItHasARule() throws {
         let plain = try XCTUnwrap(TackyWorkspaces(#"{"workspaces":[{"id":"t7505d64a","name":"Chats","ts":1,"filter":{"auto":"default","color":"teal"}}]}"#))
         XCTAssertTrue(TackyAPI.workspaceTags(plain).isEmpty)
@@ -220,19 +211,6 @@ final class ChatFolderSyncTests: XCTestCase {
         items()[4].action?()
         XCTAssertEqual(edits, 1)
         XCTAssertEqual(model.activeFolderID, "w")
-    }
-
-    func testAnOrderIsKeptHereAndNotSent() async throws {
-        let store = FakeSyncStore([TackyAPI.workspacesKey: #"{"workspaces":[{"id":"a","name":"A","ts":1,"filter":{}},{"id":"b","name":"B","ts":1,"filter":{}}]}"#])
-        let (model, transport) = try await model(store)
-        await comeInStep(model, transport)
-        await waitUntil { await MainActor.run { model.ownFolders.count == 2 } }
-        XCTAssertNil(transport.calls("setting", "set").last { $0.args["key"].stringValue == TackyAPI.foldersSetting }, "a device that only reads keeps nothing")
-        try await model.orderFolders(["b", "a"])
-        await waitUntil { await MainActor.run { model.ownFolders.map(\.id) == ["b", "a"] } }
-        XCTAssertTrue(transport.calls("sync", "set").isEmpty)
-        let kept = try XCTUnwrap(transport.calls("setting", "set").last { $0.args["key"].stringValue == TackyAPI.foldersSetting })
-        XCTAssertEqual(TackyWorkspaces(kept.args["value"].stringValue)?.records.map(\.id), ["b", "a"])
     }
 
     func testNothingIsSentBeforeTheAccountIsInStep() async throws {

@@ -315,8 +315,8 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
             && lhs.name == rhs.name && lhs.raw == rhs.raw
     }
 
-    /// Their request to be a contact, still the last thing in the chat: the row's line says so in the
-    /// accent (`Push.contactRequest`'s words) in place of a preview.
+    /// Their request to be a contact is the last thing in the chat, answered or not: while it waits, the
+    /// row's line says so in the accent (`Push.contactRequest`'s words) in place of a preview.
     var lastIsContactRequest: Bool {
         lastMessage?.content?.type == .subscriptionRequest
     }

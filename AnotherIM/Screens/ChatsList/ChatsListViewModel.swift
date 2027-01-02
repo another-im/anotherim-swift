@@ -130,6 +130,8 @@ final class ChatsListViewModel: ObservableObject {
     private(set) var allChats: [BareJID: [String: ChatListItem]] = [:]
     /// published: a contact's row stays when blocked, only its mark changes
     @Published private var blockedJIDs: [BareJID: Set<String>] = [:]
+    /// published: an answered request changes only the row's line
+    @Published private var openRequests: [BareJID: Set<BareJID>] = [:]
     private var enabledOwners: Set<BareJID> = []
     private(set) var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
@@ -240,6 +242,13 @@ final class ChatsListViewModel: ObservableObject {
             blocked: blocked,
             hidden: api.sync.entries(item.owner.rawValue, prefix: ChatHiddenSenders.prefix(room.rawValue))
         )
+    }
+
+    /// Their request to be a contact waits for an answer: libtacky keeps the request's line as history, so the
+    /// last message alone does not say so (anotherim-js `SubscriptionRequests.pending`).
+    func isAsking(_ item: ChatListItem) -> Bool {
+        guard let peer = item.peer, item.entry.subscription != "from", item.entry.subscription != "both" else { return false }
+        return openRequests[item.owner]?.contains(peer) == true
     }
 
     /// A room's private chat goes from the list, the search and the count while blocked: its server refuses nothing. A
@@ -546,6 +555,7 @@ private extension ChatsListViewModel {
         if case .ready = await runtime.state(for: owner) {
             readyOwners.insert(owner)
         }
+        openRequests[owner] = await Set(runtime.subscriptionRequests(for: owner).keys)
         let blockingChanged = await loadBlocking(for: owner, runtime: runtime)
         guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
         var landed = false
@@ -668,7 +678,7 @@ extension ChatsListViewModel {
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
         case .tagsChanged, .chatListItem, .draftStored, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState,
-            .messageOwnRead, .hiddenSenders:
+            .messageOwnRead, .hiddenSenders, .openRequests:
             return true
 
         case .messageBlocked(_, let reason):
@@ -711,6 +721,9 @@ private extension ChatsListViewModel {
         switch event.kind {
         case .chatListItem(let entry):
             enqueue(.item(entry), for: owner)
+
+        case .openRequests(let jids):
+            openRequests[owner] = jids
 
         case .messageBlocked(let from, let reason):
             guard reason == "stranger", let jid = try? BareJID(from) else { return }
@@ -879,6 +892,7 @@ private extension ChatsListViewModel {
     func pruneOwners(keeping owners: Set<BareJID>) {
         allChats = allChats.filter { owners.contains($0.key) }
         blockedJIDs = blockedJIDs.filter { owners.contains($0.key) }
+        openRequests = openRequests.filter { owners.contains($0.key) }
         landedTicket = landedTicket.filter { owners.contains($0.key) }
         landedRead = landedRead.filter { owners.contains($0.key) }
         readyOwners.formIntersection(owners)

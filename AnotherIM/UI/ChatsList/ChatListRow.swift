@@ -7,6 +7,8 @@ struct ChatListRowModel: Equatable {
     /// the start of today, for the time's label: a new day draws the row again
     let today: Date
     var isBlocked = false
+    /// their request to be a contact waits for an answer
+    var isAsking = false
     /// the account's server blocks: the menu offers it
     var canBlock = false
     /// the chat open in the wide window's pane: filled with the accent
@@ -320,9 +322,9 @@ extension ChatListRow {
         }
     }
 
-    /// their request to be a contact, still the last thing in the chat (style guide 4в18)
+    /// their request to be a contact, unanswered and still the last thing in the chat (style guide 4в18)
     var isContactRequest: Bool {
-        entry.lastIsContactRequest
+        model.isAsking && entry.lastIsContactRequest
     }
 
     /// the address under a stranger's own name (style guide 4в16); none behind a gateway, whose mark is before

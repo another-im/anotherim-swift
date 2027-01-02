@@ -431,3 +431,75 @@ extension ChatsListViewModelTests {
         XCTAssertEqual(rows(model).map(\.jid), ["bob@example.org", "carol@example.org", secret, "dave@example.org"])
     }
 }
+
+// MARK: - Contact requests
+extension ChatsListViewModelTests {
+    /// the line a row draws, as the list builds it
+    private func line(_ model: ChatsListViewModel, _ jid: String) -> String? {
+        model.listed.items.first { $0.entry.jid == jid }.map { item in
+            ChatListRow(
+                avatars: model.appEnv.avatars,
+                model: ChatListRowModel(item: item, today: .distantPast, isAsking: model.isAsking(item)),
+                onAction: { _ in }
+            )
+            .previewText
+        }
+    }
+
+    private func requestRow(_ jid: String, subscription: String = "") -> JSONValue {
+        [
+            "jid": .string(jid), "last_activity": 100, "subscription": .string(subscription),
+            "last_message": [
+                "timestamp": 100, "jid": .string(jid),
+                "content": ["type": "subscription_request", "status": "", "body": "Subscription request"], "body": "Subscription request"
+            ]
+        ]
+    }
+
+    private func subscribe(_ transport: FakeTransport, _ jid: String) {
+        transport.emit("roster", "Subscribe", [
+            "acc": .string(account), "jid": .string(jid), "type": "subscribe", "nick": "Reed", "status": "", "preauth": false
+        ])
+    }
+
+    /// a gateway's contacts asking at once: libtacky leaves the request the chat's last line after either answer
+    func testAnAnsweredContactRequestLeavesItsRow() async throws {
+        let (model, transport) = try await model(ChatListServer())
+        let runtime = try await model.appEnv.xmppRuntime()
+        let asking = (1...10).map { "\($0)@telegram.example.org" }
+        for jid in asking {
+            item(transport, requestRow(jid, subscription: "none"))
+            subscribe(transport, jid)
+        }
+        await eventually { asking.allSatisfy { line(model, $0) == "Wants to be your contact" } }
+
+        let accepted = ChatContactRequest(owner: try BareJID(account), peer: try BareJID(asking[0]))
+        await accepted.start(runtime: runtime)
+        await accepted.accept()
+        for subscription in ["from", "both"] { item(transport, requestRow(asking[0], subscription: subscription)) }
+        let declined = ChatContactRequest(owner: try BareJID(account), peer: try BareJID(asking[1]))
+        await declined.start(runtime: runtime)
+        await declined.decline()
+        item(transport, requestRow(asking[1]))
+        await eventually { asking.prefix(2).allSatisfy { line(model, $0) == "Subscription request" } }
+        XCTAssertTrue(asking.dropFirst(2).allSatisfy { line(model, $0) == "Wants to be your contact" }, "the others still wait")
+
+        // accepted on another device: only the roster says so
+        item(transport, requestRow(asking[2], subscription: "from"))
+        await eventually { line(model, asking[2]) == "Subscription request" }
+        accepted.stop()
+        declined.stop()
+    }
+
+    /// a request said before the list was opened
+    func testARequestHeardBeforeTheListIsStillAsked() async throws {
+        let server = ChatListServer()
+        server.rows = [requestRow("lena@example.org")]
+        let (first, transport) = try await model(server)
+        subscribe(transport, "lena@example.org")
+        await eventually { line(first, "lena@example.org") == "Wants to be your contact" }
+        let later = ChatsListViewModel(appEnv: first.appEnv)
+        await later.activate()
+        XCTAssertEqual(line(later, "lena@example.org"), "Wants to be your contact")
+    }
+}

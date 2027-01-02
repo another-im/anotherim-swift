@@ -72,6 +72,15 @@ final class CallScreenShotsTests: XCTestCase {
             for device in [large, small, pad, mac] {
                 try shoot("voice", call(), device: device)
             }
+            for device in [large, small, pad, mac] {
+                try shoot("voice-named", named(call()), device: device)
+                try shoot("both-busy-named", named(both()), device: device)
+            }
+            try shoot("voice-named", named(call()), type: .accessibility5)
+            try shoot("both-busy-named", named(both()), type: .accessibility5)
+            try shoot("both-busy-named-long", named(both(peer: longContact)), device: small)
+            try shoot("both-white-named", named(both()), picture: .white)
+            try shoot("bar-named", named(call()), stage: CallStage(fold: .bar))
             try shoot("voice", call(), type: .accessibility5)
             try shoot("voice-long", call(peer: longContact))
             try shoot("voice-security", call(), security: true)
@@ -157,6 +166,12 @@ final class CallScreenShotsTests: XCTestCase {
             call.connectedAt = Date().addingTimeInterval(-83)
         }
         call.security = CallSecurity(encryption: "omemo", trust: "trusted", sas: ["💡", "☂️", "✈️", "🍌", "🎩", "🌷", "🍄"].map { CallSASEmoji(emoji: $0, name: "") })
+        return call
+    }
+
+    private func named(_ call: CallSnapshot) -> CallSnapshot {
+        var call = call
+        call.name = "Ann Lee"
         return call
     }
 

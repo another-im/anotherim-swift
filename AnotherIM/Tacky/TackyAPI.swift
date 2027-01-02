@@ -856,8 +856,8 @@ extension TackyAPI {
     }
 
     /// `{from_jid: name}` for everyone who has written in a chat.
-    func authorGet(_ acc: String, chat: String) async throws -> [String: String] {
-        try await backend.request(TackyWire.Author.get(acc: acc, chat: chat)).objectValue.mapValues(\.stringValue)
+    func authorGet(_ acc: String, chat: String, timeout: Duration = TackyBackend.defaultTimeout) async throws -> [String: String] {
+        try await backend.request(TackyWire.Author.get(acc: acc, chat: chat), timeout: timeout).objectValue.mapValues(\.stringValue)
     }
 }
 

@@ -19,6 +19,7 @@ final class FakeCallKit: CallKitReporting, @unchecked Sendable {
     private let lock = NSLock()
     private var told: [Report] = []
     private var ringVideo: [UUID: Bool] = [:]
+    private var names: [UUID: String] = [:]
     /// Set to have the next incoming report refused.
     var refusesReports = false
     /// Run inside an incoming report, before it returns: what lands while CallKit is being told.
@@ -33,6 +34,11 @@ final class FakeCallKit: CallKitReporting, @unchecked Sendable {
     /// whether a ring said it was a video call
     func ringsWithVideo(_ callID: UUID) -> Bool? {
         lock.withLock { ringVideo[callID] }
+    }
+
+    /// the name a call was last told under
+    func name(of callID: UUID) -> String? {
+        lock.withLock { names[callID] }
     }
 
     /// The calls reported and not ended.
@@ -79,12 +85,16 @@ final class FakeCallKit: CallKitReporting, @unchecked Sendable {
 
     func reportIncoming(callID: UUID, name: String, video: Bool) async throws {
         if refusesReports { throw CXErrorCodeIncomingCallError(.unknown) }
-        lock.withLock { ringVideo[callID] = video }
+        lock.withLock {
+            ringVideo[callID] = video
+            names[callID] = name
+        }
         note(.incoming(callID))
         await whileReporting?()
     }
 
     func updateIncoming(_ call: CallSnapshot, hasVideo _: Bool) {
+        lock.withLock { names[call.callKitID] = call.systemName }
         note(.updated(call.callKitID))
     }
 

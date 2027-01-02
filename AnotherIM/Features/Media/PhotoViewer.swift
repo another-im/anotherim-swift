@@ -103,7 +103,7 @@ final class PhotoViewerSource {
             return nil
         }
         let pictures = rows.filter { !$0.retracted }.flatMap { message in
-            message.attachments.filter(PhotoViewerItem.shows).map { PhotoViewerItem(message: message, attachment: $0, peerName: items.first?.peerName) }
+            message.attachments.filter(PhotoViewerItem.shows).reversed().map { PhotoViewerItem(message: message, attachment: $0, peerName: items.first?.peerName) }
         }
         return Page(items: pictures, before: rows.last?.timestamp, hasMore: rows.count >= Self.pageSize)
     }

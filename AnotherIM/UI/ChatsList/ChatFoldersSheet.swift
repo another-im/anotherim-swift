@@ -76,8 +76,8 @@ enum ChatFolderMenu {
     }
 }
 
-/// The user's folders in the strip's order: a row opens one, New folder… makes one; Edit puts them in order and
-/// deletes. A sheet over the chat list, or the settings' page.
+/// The strip's folders in its order: an own one's row opens it, New folder… makes one; Edit puts them all in order and
+/// deletes an own one. A sheet over the chat list, or the settings' page.
 struct ChatFoldersList: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: ChatsListViewModel
@@ -85,7 +85,6 @@ struct ChatFoldersList: View {
     @State private var editMode: EditMode
     @State private var editor: ChatFolderSheet?
     @State private var deletedFolder: ChatListFolder?
-    @State private var errorMessage: String?
 
     init(viewModel: ChatsListViewModel, isPage: Bool = false, isEditing: Bool = false) {
         self.viewModel = viewModel
@@ -108,28 +107,22 @@ struct ChatFoldersList: View {
         .folderDeletion($deletedFolder, viewModel: viewModel)
     }
 
-    @ViewBuilder private var editButton: some View {
-        if !viewModel.ownFolders.isEmpty {
-            KitBarTextButton(
-                title: editMode.isEditing ? String(localized: "Folder.done", defaultValue: "Done") : String(localized: "Folder.list.edit", defaultValue: "Edit"),
-                isProminent: editMode.isEditing
-            ) {
-                withAnimation { editMode = editMode.isEditing ? .inactive : .active }
-            }
+    private var editButton: some View {
+        KitBarTextButton(
+            title: editMode.isEditing ? String(localized: "Folder.done", defaultValue: "Done") : String(localized: "Folder.list.edit", defaultValue: "Edit"),
+            isProminent: editMode.isEditing
+        ) {
+            withAnimation { editMode = editMode.isEditing ? .inactive : .active }
         }
     }
 
     private var form: some View {
-        let folders = viewModel.ownFolders
+        let folders = viewModel.folders
         return KitForm {
             KitSection(note: String(localized: "Folder.list.note", defaultValue: "Folders are the same on all your devices, their order is this device’s own")) {
                 ForEach(folders) { folder in
-                    KitNavigationRow {
-                        editor = .editor(folder)
-                    } label: {
-                        KitRow(folder.name, showsChevron: !editMode.isEditing)
-                    }
-                    .disabled(editMode.isEditing)
+                    row(folder)
+                        .deleteDisabled(folder.builtin)
                 }
                 .onMove(perform: move)
                 .onDelete { offsets in deletedFolder = offsets.first.map { folders[$0] } }
@@ -137,24 +130,28 @@ struct ChatFoldersList: View {
                     editor = .editor(nil)
                 }
             }
-            if let errorMessage {
-                Section { KitFormError(text: errorMessage) }
-            }
         }
         .environment(\.editMode, $editMode)
     }
 
-    private func move(_ from: IndexSet, _ to: Int) {
-        var ids = viewModel.ownFolders.map(\.id)
-        ids.move(fromOffsets: from, toOffset: to)
-        Task {
-            do {
-                try await viewModel.orderFolders(ids)
-                errorMessage = nil
-            } catch {
-                errorMessage = XMPPError.from(error).message
+    @ViewBuilder
+    private func row(_ folder: ChatListFolder) -> some View {
+        if folder.builtin {
+            KitRow(folder.title)
+        } else {
+            KitNavigationRow {
+                editor = .editor(folder)
+            } label: {
+                KitRow(folder.title, showsChevron: !editMode.isEditing)
             }
+            .disabled(editMode.isEditing)
         }
+    }
+
+    private func move(_ from: IndexSet, _ to: Int) {
+        var ids = viewModel.folders.map(\.id)
+        ids.move(fromOffsets: from, toOffset: to)
+        viewModel.orderFolders(ids)
     }
 }
 

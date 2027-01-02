@@ -164,7 +164,9 @@ final class ChatsListViewModel: ObservableObject {
     private var neighborChats: [String: ChatListRows] = [:]
     /// The folders with no record of their own that are split by account, this device's (`splitFoldersSetting`).
     var splitFolders: Set<String> = []
-    var hasReadSplitFolders = false
+    /// The ids of the strip's folders once the user moved one, this device's (`folderOrderSetting`).
+    var folderOrder: [String] = []
+    var hasReadFolderSettings = false
     /// The chats whose read point moved since the last burst landed, as their
     /// notification threads: withdrawn together when it lands (`flushChanges`).
     private var pendingReadThreads: Set<String> = []
@@ -282,7 +284,9 @@ final class ChatsListViewModel: ObservableObject {
             do {
                 let runtime = try appEnv.xmppRuntime()
                 await startEventsIfNeeded(runtime: runtime)
-                await readSplitFolders()
+                await readFolderSettings()
+                // the strip is whole when the first rows land, an own folder in front of it too
+                await loadFolders()
                 try await loadAll(runtime: runtime)
                 await loadFolders()
                 loadError = nil
@@ -1047,8 +1051,8 @@ extension ChatsListViewModel {
         applyFilter()
     }
 
-    /// `splitFolders` was read or changed.
-    func splitFoldersChanged() {
+    /// `splitFolders` or `folderOrder` was read or changed.
+    func folderSettingsChanged() {
         if settleFolders() { applyFilter() }
     }
 
@@ -1113,7 +1117,7 @@ private extension ChatsListViewModel {
         applyFilter()
     }
 
-    /// The strip put together: the built-in folders, the bridges' tabs, the user's own. True when it changed.
+    /// The strip put together: the built-in folders, the bridges' tabs, the user's own, or as the user ordered them. True when it changed.
     @discardableResult
     func settleFolders() -> Bool {
         let builtIn = folderTags.isEmpty ? ChatListFolder.builtIn : folderTags.filter(\.builtin).map { ChatListFolder($0) }
@@ -1125,6 +1129,7 @@ private extension ChatsListViewModel {
         }
         let filters = own.map { ($0.id, $0.filter.raw) } + tabs.map { ($0.folder.id, ["domains": [.string($0.domain)]]) }
         folderFilters = Dictionary(filters.map { ($0.0, ChatListTagFilter.Compiled($0.1)) }, uniquingKeysWith: { _, last in last })
+        list = ChatListFolder.ordered(list, by: folderOrder)
         guard folders != list else { return false }
         folders = list
         return true

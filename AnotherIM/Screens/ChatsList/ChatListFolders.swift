@@ -40,6 +40,14 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
         isSplit = tag.filter.raw[Self.splitKey].boolValue
     }
 
+    /// the named ones in that order, the rest after them as they came
+    static func ordered(_ folders: [ChatListFolder], by ids: [String]) -> [ChatListFolder] {
+        let place = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return folders.enumerated()
+            .sorted { (place[$0.element.id] ?? .max, $0.offset) < (place[$1.element.id] ?? .max, $1.offset) }
+            .map(\.element)
+    }
+
     /// the count beside its name; All's is the Chats tab's own
     func unread(in counts: [String: Int]) -> Int {
         id == Self.allID ? 0 : counts[id] ?? 0

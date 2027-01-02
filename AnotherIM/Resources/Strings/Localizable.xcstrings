@@ -7487,6 +7487,17 @@
         }
       }
     },
+    "Error.duringCall" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available until the call ends"
+          }
+        }
+      }
+    },
     "Chat.Error.blocked" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -204,6 +204,8 @@ final class AppEnvironment: ObservableObject {
     private var pushWakes = 0
     /// the lock after a background wake, while it is at work (`relockAfterBackgroundWake`)
     private var relock: Task<Void, Never>?
+    /// the store was opened while a call was on: the account of the call gets its chats only at the call's end (`readAfterCall`)
+    private var openedDuringCall = false
     /// the lock (`lock`) while the backend is at it: the person's unlock waits for its end
     private var locking: Task<Void, Never>?
     /// how long after the way out the messages close (`awayCloseDelay`); shorter in the tests
@@ -293,6 +295,8 @@ final class AppEnvironment: ObservableObject {
                 await self?.closeLeftOpen()
             }
             self?.suspendAfterCall()
+            // beside the call's end, which waits for this
+            Task { await self?.readAfterCall() }
         }
         calls?.onPersonActed = { [weak self] in
             Task { await self?.personActedOnCall() }
@@ -1282,6 +1286,7 @@ extension AppEnvironment {
     }
 
     private func readUnlocked(rebuildingScreens: Bool) async {
+        openedDuringCall = calls?.hasLiveCall == true
         if rebuildingScreens {
             clientScopeRevision &+= 1
         }
@@ -1298,6 +1303,35 @@ extension AppEnvironment {
         await pullOMEMOPrompts(enabled)
         Task { await ownVerify.pull(enabled) }
         Task { await syncPushRegistrations() }
+    }
+
+    /// libtacky keeps the account of a call in the call tier through the person's unlock, and builds it full once the
+    /// call is over (client.tcl `PromoteIfOver`), on the same stream and telling nobody: what the unlock could not read
+    /// is read then
+    private func readAfterCall() async {
+        guard openedDuringCall, calls?.hasLiveCall != true, let runtime else { return }
+        openedDuringCall = false
+        for account in accounts where account.enabled {
+            await waitForChats(of: account.bareJID, runtime: runtime)
+        }
+        // closed again meanwhile: the next opening reads it all
+        guard pinGatePassed, !closedWhileAway else { return }
+        await onUnlocked(rebuildingScreens: false)
+        NotificationCenter.default.post(name: .appMessagesReopened, object: self)
+    }
+
+    /// bounded: the call's end comes a moment before the account is built again
+    private func waitForChats(of account: BareJID, runtime: XMPPRuntime) async {
+        for _ in 0..<20 {
+            do {
+                _ = try await runtime.api.bookmarksDefaultNick(account.rawValue)
+                return
+            } catch {
+                guard (error as? TackyError)?.isMainTierClosed == true else { return }
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        logger.log("[storage]", .warn, "the account's chats did not open after the call", ["account": account.rawValue])
     }
 
     /// Lock now: the backend drops every session and the key. The lock screen comes first, as the backend may be long.

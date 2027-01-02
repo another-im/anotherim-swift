@@ -150,6 +150,23 @@ final class UIShotsTests: XCTestCase {
         try both("account-privacy-own", page { AccountPrivacyScreen(account: work) }, height: 1000)
     }
 
+    /// Debug with no push token, then with two made up
+    func testTheDebugPage() async throws {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let page = RouterView { _ in DebugSettingsScreen(accounts: []) }
+            .environmentObject(env)
+            .environmentObject(env.avatars)
+        func both(_ name: String) throws {
+            try shoot("\(name)-light", page, style: .light, height: 900)
+            try shoot("\(name)-dark", page, style: .dark, height: 900)
+            try shoot("\(name)-wide-light", page, style: .light, height: 900, width: 640)
+        }
+        try both("debug-no-token")
+        await env.registerPushToken(Data((0 ..< 32).map { $0 * 7 }))
+        await env.registerVoIPPushToken(Data((0 ..< 32).map { 255 - $0 * 5 }))
+        try both("debug-tokens")
+    }
+
     func testTheChat() throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let owner = try BareJID("me@example.org")

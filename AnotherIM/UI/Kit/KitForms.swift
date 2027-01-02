@@ -312,12 +312,14 @@ struct KitActionTiles: Layout {
 }
 
 /// A fact on a card: the caption over the value (a link opens), copied from its menu; an action at the trailing edge
-/// when there is one. An address too long to stand beside its actions takes the row's whole width under them.
+/// when there is one. An address too long to stand beside its actions takes the row's whole width under them;
+/// a token keeps to one line, cut in the middle.
 struct KitFactRow<Trailing: View>: View {
     let caption: String
     let value: String
     var link: URL?
     var isAddress = false
+    var isMonospaced = false
     let onCopy: () -> Void
     @ViewBuilder var trailing: () -> Trailing
 
@@ -337,7 +339,7 @@ struct KitFactRow<Trailing: View>: View {
                     }
                 }
             } else {
-                beside(lines: nil)
+                beside(lines: isMonospaced ? 1 : nil)
             }
         }
         .kitHoldMenu {
@@ -375,7 +377,7 @@ struct KitFactRow<Trailing: View>: View {
                     .accessibilityLabel(value)
             }
         }
-        .font(SharedStyle.Fonts.body)
+        .font(isMonospaced ? SharedStyle.Fonts.subheadline.monospaced() : SharedStyle.Fonts.body)
         .lineLimit(lines)
         .truncationMode(.middle)
         .help(isAddress ? value : "")

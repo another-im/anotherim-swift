@@ -331,4 +331,18 @@ extension TieredPinGateTests {
         // libtacky sends no enable again for the one that stands (push.tcl Declare)
         XCTAssertEqual(transport.calls("push", "set_target").map { $0.args["node"] }, ["a1b2", "c0de"])
     }
+
+    /// what the Debug page shows and copies
+    func testTheTokensAreKeptWholeAndTheCallTokenGoesWhenInvalidated() async {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        XCTAssertNil(env.regularPushTokenHex)
+        XCTAssertNil(env.voIPPushTokenHex)
+        await env.registerPushToken(Data(repeating: 0x0A, count: 32))
+        await env.registerVoIPPushToken(Data(repeating: 0xB0, count: 32))
+        XCTAssertEqual(env.regularPushTokenHex, String(repeating: "0a", count: 32))
+        XCTAssertEqual(env.voIPPushTokenHex, String(repeating: "b0", count: 32))
+        await env.invalidateVoIPPushToken()
+        XCTAssertNil(env.voIPPushTokenHex)
+        XCTAssertNotNil(env.regularPushTokenHex)
+    }
 }

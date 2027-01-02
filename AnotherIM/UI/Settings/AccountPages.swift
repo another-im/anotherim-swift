@@ -400,8 +400,8 @@ private struct BackupShareItem: Identifiable {
     let url: URL
 }
 
-/// The debugging tools: each account's server, the logs (collect, and while on share and delete), and in a debug
-/// build the push diagnostics.
+/// The debugging tools: each account's server, the logs (collect, and while on share and delete), the push tokens, and
+/// in a debug build the push diagnostics.
 struct DebugSettingsScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -429,6 +429,7 @@ struct DebugSettingsScreen: View {
                 }
             }
             logsSection
+            pushSection
             #if DEBUG
                 pushDiagnosticsSection
             #endif
@@ -472,6 +473,36 @@ struct DebugSettingsScreen: View {
         }
     }
 
+    private var pushSection: some View {
+        KitSection(title: String(localized: "Settings.push.header", defaultValue: "Push notifications")) {
+            tokenRow(String(localized: "Settings.push.token", defaultValue: "Notification token"), env.regularPushTokenHex)
+            tokenRow(String(localized: "Settings.push.callToken", defaultValue: "Call token"), env.voIPPushTokenHex)
+            KitValueRow(
+                title: String(localized: "Settings.push.environment", defaultValue: "APNs environment"),
+                value: AppPushConfiguration.isSandbox
+                    ? String(localized: "Settings.push.environment.sandbox", defaultValue: "Sandbox")
+                    : String(localized: "Settings.push.environment.production", defaultValue: "Production")
+            )
+            KitValueRow(title: String(localized: "Settings.push.service", defaultValue: "Push service"), value: AppPushConfiguration.serviceJID)
+        }
+    }
+
+    @ViewBuilder
+    private func tokenRow(_ title: String, _ token: String?) -> some View {
+        if let token {
+            KitFactRow(caption: title, value: token, isMonospaced: true, onCopy: { copy(token) }, trailing: {
+                KitBarButton(systemImage: "document.on.document", label: String(localized: .chatMessageActionsCopy)) { copy(token) }
+            })
+        } else {
+            KitValueRow(title: title, value: String(localized: "Settings.push.noToken", defaultValue: "Not received yet"))
+        }
+    }
+
+    private func copy(_ token: String) {
+        UIPasteboard.general.string = token
+        router.showStatusToast(.normal(iconName: "document.on.document", title: String(localized: .chatCardCopied)))
+    }
+
     private func collectLogs(_ on: Bool) async {
         collectsLogs = on
         do {
@@ -507,12 +538,8 @@ struct DebugSettingsScreen: View {
 
         private static func rows(_ snapshot: AppPushDiagnosticsSnapshot) -> [(String, String)] {
             [
-                ("APNs environment (project)", snapshot.apsEnvironment),
                 ("Notification authorization", snapshot.authorization),
                 ("Alerts / sounds", "\(snapshot.alerts) / \(snapshot.sounds)"),
-                ("APNs token", snapshot.regularToken),
-                ("PushKit token", snapshot.voIPToken),
-                ("Service", snapshot.serviceJID),
                 ("Push module (APNs token)", snapshot.pushModule),
                 ("Push module (PushKit token)", snapshot.voipPushModule),
                 ("Regular call-push", snapshot.regularCallPush),

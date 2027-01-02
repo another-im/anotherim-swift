@@ -76,8 +76,8 @@ final class AppEnvironment: ObservableObject {
     let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?
     private var runtimeEventTask: Task<Void, Never>?
-    private var regularPushTokenHex: String?
-    private var voIPPushTokenHex: String?
+    private(set) var regularPushTokenHex: String?
+    private(set) var voIPPushTokenHex: String?
     /// push for accounts on servers that are not ours (PublicPush.swift)
     private lazy var publicPush: PublicPush = {
         let push = PublicPush { [logger] tags in
@@ -2203,13 +2203,9 @@ extension AppEnvironment {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             let stored = AppPushDiagnosticsStore.snapshot()
             return AppPushDiagnosticsSnapshot(
-                apsEnvironment: "development",
                 authorization: Self.authorizationLabel(settings.authorizationStatus),
                 alerts: Self.notificationSettingLabel(settings.alertSetting),
                 sounds: Self.notificationSettingLabel(settings.soundSetting),
-                regularToken: Self.shortPushToken(regularPushTokenHex),
-                voIPToken: Self.shortPushToken(voIPPushTokenHex),
-                serviceJID: AppPushConfiguration.serviceJID,
                 pushModule: AppPushConfiguration.pushModule,
                 voipPushModule: AppPushConfiguration.voipPushModule,
                 regularCallPush: "<none> (normal-only)",
@@ -2224,12 +2220,6 @@ extension AppEnvironment {
                 voIPCallKit: stored.voIPCallKit,
                 voIPJMI: stored.voIPJMI
             )
-        }
-
-        private static func shortPushToken(_ value: String?) -> String {
-            guard let value else { return "unavailable" }
-            guard value.count > 24 else { return value }
-            return "\(value.prefix(12))…\(value.suffix(8))"
         }
 
         private static func authorizationLabel(_ status: UNAuthorizationStatus) -> String {
@@ -2256,13 +2246,9 @@ extension AppEnvironment {
 
 #if DEBUG
     struct AppPushDiagnosticsSnapshot {
-        let apsEnvironment: String
         let authorization: String
         let alerts: String
         let sounds: String
-        let regularToken: String
-        let voIPToken: String
-        let serviceJID: String
         let pushModule: String
         let voipPushModule: String
         let regularCallPush: String

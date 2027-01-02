@@ -162,6 +162,19 @@ final class ChatForwardTests: XCTestCase {
         XCTAssertTrue(transport.calls("message", "send").isEmpty)
     }
 
+    func testThePendingForwardsCommentGoesAheadOfAllItsForwards() async throws {
+        let (model, transport) = try await viewModel(peer: "bob@example.org")
+        await model.start()
+        model.pendingForward = ChatPendingForward([message(7), message(5), message(6)], sourceChat: source) { _ in "Ann" }
+        let sent = await model.sendPendingForward(comment: " look ", options: ChatSendOptions())
+        XCTAssertTrue(sent)
+        await waitUntil { transport.calls("message", "forward").count == 3 && transport.calls("message", "send").count == 1 }
+        let order = transport.sent.filter { $0.module == "message" && ["send", "forward"].contains($0.method) }
+            .map { $0.method == "send" ? $0.args["body"].stringValue : $0.args["id"].stringValue }
+        XCTAssertEqual(order, ["look", "r5", "r6", "r7"])
+        model.stop()
+    }
+
     // MARK: - Encrypted into the clear
 
     func testOnlyAnEncryptedForwardMarksThePlaintextChats() {

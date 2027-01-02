@@ -2147,7 +2147,9 @@ final class ChatViewModel: ObservableObject {
     /// Send the composer's words; `replyTo` makes it a XEP-0461 reply,
     /// `options` send it with no sound at the other end, or as a spoiler.
     /// Returns whether it went out (the composer clears itself then).
-    func sendMessage(_ text: String, replyTo: TackyMessage? = nil, options: ChatSendOptions = ChatSendOptions()) async -> Bool {
+    func sendMessage(
+        _ text: String, replyTo: TackyMessage? = nil, options: ChatSendOptions = ChatSendOptions(), thenForward pending: ChatPendingForward? = nil
+    ) async -> Bool {
         // In a room the mentions' offsets are counted on the body as the backend will send it.
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let words = isGroupChat ? RoomMentions.xmlSafe(trimmed) : trimmed
@@ -2174,6 +2176,8 @@ final class ChatViewModel: ObservableObject {
             } catch {
                 self?.setError(error, operation: "message.send")
             }
+            // from this same task: sent beside it, they overtook the words
+            if let pending { await api.messageForward(sendAcc, pending, to: sendChat) }
         }
         return true
     }
@@ -2723,14 +2727,12 @@ final class ChatViewModel: ObservableObject {
     /// there are any, then the messages, oldest first.
     func sendPendingForward(comment: String, options: ChatSendOptions) async -> Bool {
         guard let pending = pendingForward, let api = try? appEnv.api() else { return false }
-        if !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            guard await sendMessage(comment, options: options) else { return false }
-        }
-        pendingForward = nil
-        let acc = owner.rawValue
-        let target = chatJID
-        for id in pending.ids {
-            await api.messageForward(acc, chat: pending.sourceChat, id: id, to: target)
+        if comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            pendingForward = nil
+            await api.messageForward(owner.rawValue, pending, to: chatJID)
+        } else {
+            guard await sendMessage(comment, options: options, thenForward: pending) else { return false }
+            pendingForward = nil
         }
         return true
     }

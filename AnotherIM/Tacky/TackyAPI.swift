@@ -716,6 +716,13 @@ extension TackyAPI {
         await backend.tell(TackyWire.Message.forward(acc: acc, chat: chat, to: to, id: id))
     }
 
+    /// Every message of a pending forward, oldest first.
+    func messageForward(_ acc: String, _ pending: ChatPendingForward, to: String) async {
+        for id in pending.ids {
+            await messageForward(acc, chat: pending.sourceChat, id: id, to: to)
+        }
+    }
+
     func messageMarkOwnRead(_ acc: String, chat: String, id: String) async {
         await backend.tell(TackyWire.Message.markOwnRead(acc: acc, chat: chat, id: id))
     }

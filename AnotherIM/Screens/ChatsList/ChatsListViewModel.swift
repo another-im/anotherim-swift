@@ -183,10 +183,11 @@ final class ChatsListViewModel: ObservableObject {
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
-        // a bridge linked or unlinked on its page; a turn later, as it is published before it is set
-        gatewayChanges = GatewayList.shared.$byAccount.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
-            self?.bridgesLearned()
-        }
+        // a bridge linked or unlinked on its page, or learned by a row; a turn later, as it is published before it is set
+        gatewayChanges = GatewayList.shared.$byAccount.dropFirst().map { _ in }.merge(with: GatewayDomains.shared.learned)
+            .receive(on: DispatchQueue.main).sink { [weak self] in
+                self?.bridgesLearned()
+            }
     }
 
     deinit {

@@ -11,6 +11,36 @@ final class ChatBridgeTabsTests: XCTestCase {
     private var telegram: String { "telegram.\(server)" }
     private var whatsapp: String { "whatsapp.\(server)" }
 
+    /// the questions no server answers, until `clear`
+    private final class Refusals: @unchecked Sendable {
+        private let lock = NSLock()
+        private var methods: Set<String>
+
+        init(_ methods: Set<String> = []) {
+            self.methods = methods
+        }
+
+        func holds(_ method: String) -> Bool {
+            lock.withLock { methods.contains(method) }
+        }
+
+        func clear() {
+            lock.withLock { methods = [] }
+        }
+    }
+
+    /// each kind of chat tackygram has, by its address there
+    private func telegramChats(_ domain: String) -> [JSONValue] {
+        [
+            row(domain), row("123@\(domain)"), row("-123@\(domain)?join", fields: ["groupchat": true]),
+            row("-100123@\(domain)?join", fields: ["groupchat": true, "channel": true]),
+            row("-100124.7@\(domain)?join", fields: ["groupchat": true, "mux_room": .string("-100124@\(domain)")]),
+            row("-100124.voice@\(domain)?join", fields: ["groupchat": true]),
+            row("123+e2e-9@\(domain)", fields: ["kind": "mtproto", "peer": .string("123@\(domain)")]),
+            row("-123@\(domain)/tg")
+        ]
+    }
+
     private func row(_ jid: String, unread: Int = 0, fields: TackyArgs = [:]) -> JSONValue {
         .object(["jid": .string(jid), "last_activity": 5, "unread": .number(Double(unread))].merging(fields) { $1 })
     }
@@ -21,7 +51,7 @@ final class ChatBridgeTabsTests: XCTestCase {
 
     private func model(
         _ name: String, rows: [JSONValue], services: [JSONValue], unlinked: Set<String> = [], folders: String = "", settings: [String: String] = [:],
-        gatewaysElsewhere: [String: String] = [:], online: Bool = true
+        gatewaysElsewhere: [String: String] = [:], others: [String: [JSONValue]] = [:], refused: Refusals = Refusals(), online: Bool = true
     ) async throws -> (ChatsListViewModel, FakeTransport) {
         server = name
         let account = account
@@ -29,24 +59,34 @@ final class ChatBridgeTabsTests: XCTestCase {
         let transport = FakeTransport()
         transport.answerRequests { frame in
             if let answer = store.reply(frame) { return answer }
+            let owner = frame.args["acc"].stringValue
             let elsewhere = gatewaysElsewhere[frame.args["jid"].stringValue]
             switch "\(frame.module) \(frame.method)" {
-            case "account list": return [.string(account)]
-            case "account get": return ["jid": .string(account), "enabled": true]
+            case "account list": return .array(([account] + others.keys.sorted()).map(JSONValue.string))
+            case "account get": return ["jid": .string(owner.isEmpty ? account : owner), "enabled": true]
             case "blocking list": return []
-            case "chatlist get": return .array(rows)
-            case "search services": return .array(services)
+            case "chatlist get": return .array(others[owner] ?? rows)
+            case "search services": return .array(others[owner] == nil ? services : [])
             case "gateway registration": return ["registered": .bool(!unlinked.contains(frame.args["jid"].stringValue))]
             case "setting get": return .string(settings[frame.args["key"].stringValue] ?? "")
             case "disco info": return ["identities": [["category": elsewhere == nil ? "server" : "gateway", "type": .string(elsewhere ?? "im")]]]
             default: return .null
             }
         }
+        let answer = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token, refused.holds("\(frame.module) \(frame.method)") else { answer?(frame); return }
+            transport?.fail(token, "remote-server-timeout")
+        }
         let env = AppEnvironment.makeForTesting(transport: transport)
         try await env.xmppRuntime().start()
         let model = ChatsListViewModel(appEnv: env)
         await model.activate()
-        if online { transport.emit("conn", "State", ["acc": .string(account), "state": "connected"]) }
+        if online {
+            for owner in [account] + others.keys.sorted() {
+                transport.emit("conn", "State", ["acc": .string(owner), "state": "connected"])
+            }
+        }
         return (model, transport)
     }
 
@@ -150,5 +190,57 @@ final class ChatBridgeTabsTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(titles(model), ["All", "Unread", "Groups"])
         XCTAssertTrue(transport.calls("search", "services").isEmpty)
+    }
+
+    func testTheTabHasEveryKindOfChatOfItsGatewayOnEitherAccount() async throws {
+        let name = "kinds.example"
+        let domain = "telegram.\(name)"
+        let (model, _) = try await model(name, rows: telegramChats(domain) + [row("ann@\(name)")], services: [service(domain, "telegram")], gatewaysElsewhere: [domain: "telegram"], others: [
+            "me@second.example": [row("bob@second.example"), row("77@\(domain)")]
+        ])
+        await waitUntil { await MainActor.run { model.folders.count == 4 && model.allChats.count == 2 } }
+        model.selectFolder("bridge." + domain)
+        let rows: [ChatListItem] = model.allChats.values.flatMap { $0.values }
+        let all = Set(rows.filter { ChatsListViewModel.isShown($0.entry, searching: false) }.map(\.entry.jid))
+        XCTAssertEqual(jids(model), all.subtracting(["ann@\(name)", "bob@second.example"]))
+        XCTAssertTrue(jids(model).isSuperset(of: [domain, "123@\(domain)", "-123@\(domain)?join", "123+e2e-9@\(domain)", "77@\(domain)"]))
+    }
+
+    func testAGatewayThatDoesNotTellTheRegistrationHasATabByItsChats() async throws {
+        let name = "untold.example"
+        let (model, _) = try await model(
+            name, rows: [row("7@telegram.\(name)"), row("tg.\(name)")],
+            services: [service("telegram.\(name)", "telegram"), service("tg.\(name)", "telegram", registers: false)],
+            refused: Refusals(["gateway registration"])
+        )
+        await waitUntil { await MainActor.run { model.folders.count == 5 } }
+        XCTAssertEqual(titles(model).suffix(2), ["Telegram · telegram.\(name)", "Telegram · tg.\(name)"], "not the gateway's own chat alone")
+    }
+
+    func testAServerThatDoesNotListItsGatewaysLeavesTheTabToTheGateway() async throws {
+        let name = "unlisted.example"
+        let (model, _) = try await model(
+            name, rows: [row("7@telegram.\(name)")], services: [], gatewaysElsewhere: ["telegram.\(name)": "telegram"], refused: Refusals(["search services"])
+        )
+        await waitUntil { await MainActor.run { model.folders.count == 4 } }
+        XCTAssertEqual(titles(model).last, "Telegram")
+    }
+
+    func testAGatewayLearnedLateByARowGetsItsTabThen() async throws {
+        let name = "late.example"
+        let refused = Refusals(["disco info"])
+        let (model, transport) = try await model(
+            name, rows: [row("7@tg.late-elsewhere.example")], services: [], gatewaysElsewhere: ["tg.late-elsewhere.example": "telegram"], refused: refused
+        )
+        await waitUntil { !transport.calls("disco", "info").isEmpty }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(model.folders.count, 3)
+
+        refused.clear()
+        let api = try model.appEnv.api()
+        let mark = await GatewayDomains.shared.network(of: "7@tg.late-elsewhere.example", acc: account, api: api)
+        XCTAssertEqual(mark, .telegram)
+        await waitUntil { await MainActor.run { model.folders.count == 4 } }
+        XCTAssertEqual(titles(model).last, "Telegram")
     }
 }
